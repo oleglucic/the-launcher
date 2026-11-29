@@ -59,6 +59,9 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import kotlinx.coroutines.delay
 
+/** Darkening at the left edge, behind the hero title and the clock. */
+const val LEFT_SCRIM = 0.82f
+
 /** Mutable "last time the user pressed a key", read by the carousel; never triggers recomposition. */
 class Idle {
 	var lastInputAt: Long = 0L
@@ -69,8 +72,12 @@ class Idle {
  * (~600 ms) between slides, fading to pure black at the left (behind the text) and bottom.
  */
 @Composable
-fun HeroBackdrop(item: HeroItem?, modifier: Modifier = Modifier) {
+fun HeroBackdrop(item: HeroItem?, modifier: Modifier = Modifier, onTones: (TopBarTones) -> Unit = {}) {
 	val context = LocalContext.current
+	val url = item?.backdropUrl
+	LaunchedEffect(url) {
+		onTones(if (url == null) TopBarTones.Light else runCatching { BackdropTone.tones(context, url, LEFT_SCRIM) }.getOrDefault(TopBarTones.Light))
+	}
 	Box(modifier) {
 		Crossfade(targetState = item?.backdropUrl, animationSpec = tween(LauncherMotion.Crossfade), label = "backdrop") { url ->
 			if (url != null) {
@@ -86,20 +93,11 @@ fun HeroBackdrop(item: HeroItem?, modifier: Modifier = Modifier) {
 		// Readability scrims: left (behind title/text) and bottom (into the black page).
 		Box(
 			Modifier.fillMaxSize().background(
-				Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.85f), 0.36f to Color.Black.copy(alpha = 0.45f), 0.62f to Color.Transparent),
+				Brush.horizontalGradient(0f to Color.Black.copy(alpha = LEFT_SCRIM), 0.36f to Color.Black.copy(alpha = 0.45f), 0.62f to Color.Transparent),
 			),
 		)
-		// Top: behind the clock, dock and weather. Bottom: into the black page.
-		Box(
-			Modifier.fillMaxSize().background(
-				Brush.verticalGradient(
-					0f to Color.Black.copy(alpha = 0.72f),
-					0.24f to Color.Black.copy(alpha = 0.12f),
-					0.5f to Color.Transparent,
-					1f to Color.Black,
-				),
-			),
-		)
+		// Bottom: into the black page. (No top scrim: the top bar adapts its colour instead.)
+		Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black)))
 	}
 }
 

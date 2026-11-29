@@ -18,7 +18,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.Color
 import app.thelauncher.designsystem.LauncherColors
+import app.thelauncher.hero.TopBarTones
 import app.thelauncher.designsystem.LauncherType
 import app.thelauncher.weather.Weather
 import nl.ndat.tvlauncher.util.composable.SystemBroadcastReceiver
@@ -33,23 +37,27 @@ import java.time.format.DateTimeFormatter
 fun TopBar(
 	weather: Weather?,
 	modifier: Modifier = Modifier,
+	tones: TopBarTones = TopBarTones.Light,
 	dock: @Composable () -> Unit,
 ) {
+	// Adaptive text: dark over bright backdrops, white over dark ones; eased, no scrim.
+	val left by animateColorAsState(tones.left, tween(400), label = "toneLeft")
+	val right by animateColorAsState(tones.right, tween(400), label = "toneRight")
 	Box(modifier.fillMaxWidth()) {
-		Row(Modifier.align(Alignment.CenterStart)) { ClockAndDate() }
+		Row(Modifier.align(Alignment.CenterStart)) { ClockAndDate(left) }
 		Box(Modifier.align(Alignment.Center)) { dock() }
 		if (weather != null) {
 			Row(Modifier.align(Alignment.CenterEnd)) {
-				BasicText(weather.condition, Modifier.alignByBaseline(), style = LauncherType.WeatherCondition, color = { LauncherColors.TextSecondary })
+				BasicText(weather.condition, Modifier.alignByBaseline(), style = LauncherType.WeatherCondition, color = { right.copy(alpha = 0.72f) })
 				Spacer(Modifier.width(10.dp))
-				BasicText(weather.temperature, Modifier.alignByBaseline(), style = LauncherType.WeatherTemp, color = { LauncherColors.TextPrimary })
+				BasicText(weather.temperature, Modifier.alignByBaseline(), style = LauncherType.WeatherTemp, color = { right })
 			}
 		}
 	}
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.ClockAndDate() {
+private fun androidx.compose.foundation.layout.RowScope.ClockAndDate(color: Color) {
 	val context = LocalContext.current
 	val timeFormat = remember(context) {
 		DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm")
@@ -71,7 +79,7 @@ private fun androidx.compose.foundation.layout.RowScope.ClockAndDate() {
 		},
 	) { _, _ -> time = now() }
 
-	BasicText(time.format(timeFormat), Modifier.alignByBaseline(), style = LauncherType.Clock, color = { LauncherColors.TextPrimary })
+	BasicText(time.format(timeFormat), Modifier.alignByBaseline(), style = LauncherType.Clock, color = { color })
 	Spacer(Modifier.width(10.dp))
-	BasicText(time.format(dateFormat), Modifier.alignByBaseline(), style = LauncherType.Date, color = { LauncherColors.TextSecondary })
+	BasicText(time.format(dateFormat), Modifier.alignByBaseline(), style = LauncherType.Date, color = { color.copy(alpha = 0.72f) })
 }
