@@ -47,7 +47,9 @@ private val CardHeight = 90.dp
 @Composable
 fun ContinueWatchingRow(
 	items: List<ProgressItem>,
+	simkl: SimklState,
 	onOpen: (ProgressItem) -> Unit,
+	onConnectSimkl: () -> Unit,
 	onDown: () -> Unit,
 	modifier: Modifier = Modifier,
 ) {
@@ -64,6 +66,9 @@ fun ContinueWatchingRow(
 					if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) { onDown(); true } else false
 				},
 		) {
+			if (simkl is SimklState.SignedOut || simkl is SimklState.Pin) {
+				item(key = "simkl", contentType = "simkl") { ConnectSimklCard(simkl, onConnectSimkl) }
+			}
 			items(items, key = { it.key }, contentType = { "cw" }) { item -> Card(item, onOpen) }
 		}
 	}
@@ -96,6 +101,29 @@ private fun Card(item: ProgressItem, onOpen: (ProgressItem) -> Unit) {
 			if (item.progress != null) {
 				Spacer(Modifier.height(5.dp))
 				ProgressBar(item.progress)
+			}
+		}
+	}
+}
+
+/** Sign-in card: OK shows a code to enter at simkl.com/pin (Simkl's TV sign-in). */
+@Composable
+private fun ConnectSimklCard(state: SimklState, onConnect: () -> Unit) {
+	val interaction = remember { MutableInteractionSource() }
+	Box(
+		Modifier
+			.launcherFocus(interaction, cornerRadius = 8.dp)
+			.size(CardWidth * 1.4f, CardHeight)
+			.tvClickable(interaction, onClick = onConnect),
+	) {
+		Tile(Modifier.fillMaxSize()) {}
+		Column(Modifier.align(Alignment.CenterStart).padding(horizontal = 12.dp)) {
+			if (state is SimklState.Pin) {
+				BasicText("Enter at " + state.url.removePrefix("https://"), style = LauncherType.CardSubtitle, color = { LauncherColors.TextSecondary })
+				BasicText(state.code, style = LauncherType.Clock, color = { LauncherColors.TextPrimary })
+			} else {
+				BasicText("Connect Simkl", style = LauncherType.CardTitle, color = { LauncherColors.TextPrimary })
+				BasicText("to see what you are watching", style = LauncherType.CardSubtitle, color = { LauncherColors.TextSecondary })
 			}
 		}
 	}

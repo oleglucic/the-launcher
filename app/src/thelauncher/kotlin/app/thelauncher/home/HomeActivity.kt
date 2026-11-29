@@ -25,6 +25,7 @@ import app.thelauncher.hero.HeroItem
 import app.thelauncher.icons.IconDatabase
 import app.thelauncher.images.Images
 import app.thelauncher.progress.ProgressItem
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
@@ -32,6 +33,7 @@ import timber.log.Timber
 class HomeActivity : ComponentActivity() {
 	private val model by lazy { LauncherModel(applicationContext, lifecycleScope) }
 	private val homeFocusNonce = mutableIntStateOf(0)
+	private var simklSignIn: Job? = null
 
 	/** New/removed/updated apps show up without polling. */
 	private val packageCallback = object : LauncherApps.Callback() {
@@ -67,6 +69,10 @@ class HomeActivity : ComponentActivity() {
 		override fun openProgress(item: ProgressItem) {
 			model.continueWatching.launchIntent(item)?.let(::start)
 		}
+		override fun connectSimkl() {
+			if (simklSignIn?.isActive == true) return
+			simklSignIn = lifecycleScope.launch { runCatching { model.simkl.signIn() }.onFailure { Timber.w(it, "Simkl sign-in failed") } }
+		}
 	}
 
 	override fun onCreate(savedInstanceState: Bundle?) {
@@ -85,7 +91,8 @@ class HomeActivity : ComponentActivity() {
 			val playStationOn by remember { model.playStation.isOn() }.collectAsState(initial = false)
 			val heroItems by model.hero.items.collectAsState()
 			val progress by model.progress.collectAsState()
-			val media = remember(heroItems, progress) { HomeMedia(heroItems, model.hero.catalogLabel, progress) }
+			val simklState by model.simkl.state.collectAsState()
+			val media = remember(heroItems, progress, simklState) { HomeMedia(heroItems, model.hero.catalogLabel, progress, simklState) }
 			LauncherTheme {
 				HomeRoot(
 					items = items,
@@ -106,12 +113,18 @@ class HomeActivity : ComponentActivity() {
 		model.refresh()
 		lifecycleScope.launch { model.weather.refreshIfStale() }
 		lifecycleScope.launch { model.hero.refreshIfStale() }
+		lifecycleScope.launch { model.simkl.refresh() }
 	}
 
 	override fun onNewIntent(intent: Intent) {
 		super.onNewIntent(intent)
 		// Home pressed while already home: close All apps, back to the hero's main button.
 		homeFocusNonce.intValue++
+	}
+
+	override fun onStop() {
+		simklSignIn?.cancel() // the PIN code is only polled while Home is on screen
+		super.onStop()
 	}
 
 	override fun onTrimMemory(level: Int) {

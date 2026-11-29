@@ -10,7 +10,7 @@ import java.net.URL
 object Http {
 	val json = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true }
 
-	suspend fun get(url: String, timeoutMs: Int = 10_000): String = withContext(Dispatchers.IO) {
+	suspend fun get(url: String, timeoutMs: Int = 10_000, headers: Map<String, String> = emptyMap()): String = withContext(Dispatchers.IO) {
 		require(url.startsWith("https://")) { "HTTPS only" }
 		val connection = URL(url).openConnection() as HttpURLConnection
 		try {
@@ -18,6 +18,7 @@ object Http {
 			connection.readTimeout = timeoutMs
 			connection.setRequestProperty("Accept", "application/json")
 			connection.setRequestProperty("User-Agent", "TheLauncher/1.0 (Android TV)")
+			headers.forEach { (k, v) -> connection.setRequestProperty(k, v) }
 			val code = connection.responseCode
 			check(code == 200) { "HTTP $code" }
 			connection.inputStream.bufferedReader().use { it.readText() }

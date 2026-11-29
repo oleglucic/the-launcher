@@ -60,6 +60,7 @@ class HeroRepository(context: Context) {
 	private val catalogFile = File(context.filesDir, "hero_catalog.json")
 	private val tmdbFile = File(context.filesDir, "tmdb_cache.json")
 	private val mutex = Mutex()
+	private val tmdbMutex = Mutex() // guards tmdb_cache.json read-modify-write
 
 	private val _items = MutableStateFlow(readCatalog())
 	val items: StateFlow<List<HeroItem>> = _items.asStateFlow()
@@ -146,8 +147,23 @@ class HeroRepository(context: Context) {
 	@Serializable
 	private data class Art(val backdrop: String? = null, val logo: String? = null, val at: Long = 0)
 
-	private suspend fun enrich() {
-		val key = config.tmdbKey ?: return
+	/** Textless TMDB backdrop for any title (also used by Continue watching), cached 30 days. */
+	suspend fun backdropFor(id: String, type: String): String? {
+		val key = config.tmdbKey ?: return null
+		return tmdbMutex.withLock {
+			val cache = readTmdbCache().toMutableMap()
+			val now = System.currentTimeMillis()
+			cache[id]?.takeIf { now - it.at < TMDB_TTL_MS }?.let { return@withLock it.backdrop }
+			val art = runCatching { fetchArt(key, HeroItem(id = id, type = type, title = "")) }
+				.onFailure { Timber.w(it, "TMDB failed for %s", id) }.getOrNull() ?: return@withLock null
+			cache[id] = art.copy(at = now)
+			tmdbFile.writeText(Http.json.encodeToString(MapSerializer(String.serializer(), Art.serializer()), cache))
+			art.backdrop
+		}
+	}
+
+	private suspend fun enrich() = tmdbMutex.withLock {
+		val key = config.tmdbKey ?: return@withLock
 		val cache = readTmdbCache().toMutableMap()
 		val now = System.currentTimeMillis()
 		var changed = false

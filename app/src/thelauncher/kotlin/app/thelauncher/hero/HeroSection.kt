@@ -86,10 +86,10 @@ fun HeroBackdrop(item: HeroItem?, modifier: Modifier = Modifier) {
 		// Readability scrims: left (behind title/text) and bottom (into the black page).
 		Box(
 			Modifier.fillMaxSize().background(
-				Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.92f), 0.45f to Color.Black.copy(alpha = 0.55f), 0.8f to Color.Transparent),
+				Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.78f), 0.38f to Color.Black.copy(alpha = 0.35f), 0.65f to Color.Transparent),
 			),
 		)
-		Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black)))
+		Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black)))
 	}
 }
 
@@ -137,7 +137,7 @@ fun HeroContent(
 			label = "heroText",
 		) { shown ->
 			Column {
-				Box(Modifier.height(96.dp).widthIn(max = 420.dp), contentAlignment = Alignment.BottomStart) {
+				Box(Modifier.height(96.dp).widthIn(max = 460.dp), contentAlignment = Alignment.BottomStart) {
 					HeroTitle(shown)
 				}
 				Spacer(Modifier.height(14.dp))

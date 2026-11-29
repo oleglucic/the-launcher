@@ -50,6 +50,7 @@ import app.thelauncher.hero.Idle
 import app.thelauncher.hero.rememberHeroIndex
 import app.thelauncher.progress.ContinueWatchingRow
 import app.thelauncher.progress.ProgressItem
+import app.thelauncher.progress.SimklState
 import app.thelauncher.topbar.TopBar
 import app.thelauncher.weather.Weather
 import kotlinx.coroutines.delay
@@ -65,6 +66,7 @@ interface HomeActions {
 	fun setDockOrder(keys: List<String>)
 	fun openHero(item: HeroItem)
 	fun openProgress(item: ProgressItem)
+	fun connectSimkl()
 }
 
 /** What the hero and Continue watching show. */
@@ -73,7 +75,12 @@ data class HomeMedia(
 	val hero: List<HeroItem> = emptyList(),
 	val heroLabel: String = "",
 	val continueWatching: List<ProgressItem> = emptyList(),
-)
+	val simkl: SimklState = SimklState.Off,
+) {
+	/** Show the row when there's something to continue, or a "Connect Simkl" card to offer. */
+	val showsContinueRow: Boolean
+		get() = continueWatching.isNotEmpty() || simkl is SimklState.SignedOut || simkl is SimklState.Pin
+}
 
 /**
  * Home and All apps as one vertical sheet: Down past Home's last row slides Home up and
@@ -127,6 +134,10 @@ fun HomeRoot(
 		moveOrder = null
 		requestWithRetry(heroFocus)
 	}
+	// The hero's main button replaces the stand-in when the catalog first arrives: focus it.
+	LaunchedEffect(media.hero.isNotEmpty()) {
+		if (!allAppsOpen && movingKey == null) requestWithRetry(heroFocus)
+	}
 	LaunchedEffect(allAppsOpen) {
 		if (allAppsOpen) requestWithRetry(allAppsFocus)
 		else if (dockFocus == null) requestWithRetry(heroFocus)
@@ -146,6 +157,7 @@ fun HomeRoot(
 				idle = idle,
 				onOpenHero = actions::openHero,
 				onOpenProgress = actions::openProgress,
+				onConnectSimkl = actions::connectSimkl,
 				dock = moveOrder ?: dock,
 				playStationOn = playStationOn,
 				weather = weather,
@@ -216,6 +228,7 @@ private fun HomeContent(
 	idle: Idle,
 	onOpenHero: (HeroItem) -> Unit,
 	onOpenProgress: (ProgressItem) -> Unit,
+	onConnectSimkl: () -> Unit,
 	dock: List<DockApp>,
 	playStationOn: Boolean,
 	weather: Weather?,
@@ -254,7 +267,7 @@ private fun HomeContent(
 					idle = idle,
 					mainButtonFocus = heroFocus,
 					onOpen = onOpenHero,
-					onDownFromButtons = { if (media.continueWatching.isEmpty()) { onOpenAllApps(); true } else false },
+					onDownFromButtons = { if (!media.showsContinueRow) { onOpenAllApps(); true } else false },
 				)
 			} else {
 				// No catalog configured yet (or never loaded): a quiet stand-in hero.
@@ -267,13 +280,19 @@ private fun HomeContent(
 					modifier = Modifier
 						.focusRequester(heroFocus)
 						.onPreviewKeyEvent { e ->
-							if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown && media.continueWatching.isEmpty()) { onOpenAllApps(); true } else false
+							if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown && !media.showsContinueRow) { onOpenAllApps(); true } else false
 						},
 				)
 			}
-			if (media.continueWatching.isNotEmpty()) {
+			if (media.showsContinueRow) {
 				Spacer(Modifier.height(22.dp))
-				ContinueWatchingRow(items = media.continueWatching, onOpen = onOpenProgress, onDown = onOpenAllApps)
+				ContinueWatchingRow(
+					items = media.continueWatching,
+					simkl = media.simkl,
+					onOpen = onOpenProgress,
+					onConnectSimkl = onConnectSimkl,
+					onDown = onOpenAllApps,
+				)
 			}
 		}
 	}

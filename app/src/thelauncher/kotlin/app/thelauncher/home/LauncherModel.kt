@@ -11,6 +11,7 @@ import app.thelauncher.dock.toDockApp
 import app.thelauncher.hero.HeroRepository
 import app.thelauncher.progress.ContinueWatching
 import app.thelauncher.progress.ProgressItem
+import app.thelauncher.progress.SimklRepository
 import app.thelauncher.tvinput.PlayStationInput
 import app.thelauncher.weather.WeatherRepository
 import kotlinx.coroutines.CoroutineScope
@@ -31,9 +32,15 @@ class LauncherModel(private val context: Context, private val scope: CoroutineSc
 	val hero = HeroRepository(context)
 	val continueWatching = ContinueWatching(context)
 
-	/** Continue watching from Nuvio's Watch Next (live via ContentObserver). */
-	val progress: StateFlow<List<ProgressItem>> = continueWatching.items()
-		.stateIn(scope, SharingStarted.Eagerly, emptyList())
+	val simkl = SimklRepository(context, hero)
+
+	/**
+	 * Continue watching: Nuvio's own Watch Next rows if Android lets us read them (live via
+	 * ContentObserver), otherwise Simkl, which Nuvio syncs to.
+	 */
+	val progress: StateFlow<List<ProgressItem>> = combine(continueWatching.items(), simkl.items) { watchNext, fromSimkl ->
+		watchNext.ifEmpty { fromSimkl }
+	}.stateIn(scope, SharingStarted.Eagerly, emptyList())
 	private val dockStore = DockStore(context)
 
 	private val _items = MutableStateFlow<List<LauncherItem>>(emptyList())
