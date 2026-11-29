@@ -1,0 +1,77 @@
+name: The Launcher / Release
+
+# Push a tag like v0.1.0 → signed release APK + update.json on GitHub Releases.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build signed release
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Setup Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: 25
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+
+      - name: Decode signing key
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$SIGNING_KEYSTORE_BASE64" ]; then
+            echo "::error::SIGNING_KEYSTORE_BASE64 secret is missing. Run scripts/new-signing-key.ps1 first."
+            exit 1
+          fi
+          echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+
+      - name: Assemble release APK
+        env:
+          VERSION_NAME: ${{ github.ref_name }}
+          SIGNING_KEYSTORE_FILE: ${{ runner.temp }}/release.keystore
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          export VERSION_NAME="${VERSION_NAME#v}"
+          ./gradlew assembleRelease
+
+      - name: Prepare release files
+        id: files
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          APK_SRC=$(find app/build/outputs/apk/release -name "*.apk" | head -1)
+          if [ -z "$APK_SRC" ] || [[ "$APK_SRC" == *unsigned* ]]; then
+            echo "::error::No signed release APK found ($APK_SRC)"; exit 1
+          fi
+          mkdir -p dist
+          APK="launcher-$VERSION.apk"
+          cp "$APK_SRC" "dist/$APK"
+          SHA=$(sha256sum "dist/$APK" | cut -d' ' -f1)
+          IFS=. read -r MA MI PA <<< "${VERSION%%-*}"
+          CODE=$(( MA * 10000 + MI * 100 + PA ))
+          cat > dist/update.json <<EOF
+          {
+            "versionCode": $CODE,
+            "versionName": "$VERSION",
+            "apkUrl": "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/$APK",
+            "sha256": "$SHA",
+            "minSdk": 24
+          }
+          EOF
+          cat dist/update.json
+          rm -f "$RUNNER_TEMP/release.keystore"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "The Launcher $GITHUB_REF_NAME" --generate-notes

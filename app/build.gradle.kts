@@ -60,3 +60,6 @@ dependencies {
 	implementation(libs.coil.compose)
 	debugImplementation(libs.androidx.compose.ui.tooling)
 }
+
+// The Launcher customizations (kept in a separate file for easy upstream merges)
+apply(from = "thelauncher.gradle")

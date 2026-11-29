@@ -1,0 +1,54 @@
+// The Launcher: our build customizations, kept out of upstream's build.gradle.kts
+// so upstream merges stay conflict-free. Applied at the end of app/build.gradle.kts.
+//
+// Groovy on purpose: a Groovy script plugin can configure `android { }` dynamically,
+// a Kotlin script plugin can't see AGP's classes without extra wiring.
+
+// Version comes from the git tag in CI (VERSION_NAME=1.2.3), else a dev version.
+def versionNameEnv = System.getenv("VERSION_NAME") ?: "0.0.0-dev"
+def parts = versionNameEnv.tokenize("-")[0].tokenize(".").collect { it.toInteger() }
+while (parts.size() < 3) parts << 0
+def versionCodeFromName = parts[0] * 10000 + parts[1] * 100 + parts[2]
+
+// Release signing comes from CI secrets (see .github/workflows/release.yml).
+def keystorePath = System.getenv("SIGNING_KEYSTORE_FILE")
+def hasSigning = keystorePath != null && new File(keystorePath).exists()
+
+android {
+	defaultConfig {
+		applicationId = "app.thelauncher.tv"
+		versionCode = Math.max(versionCodeFromName, 1)
+		versionName = versionNameEnv
+	}
+
+	if (hasSigning) {
+		signingConfigs {
+			release {
+				storeFile = file(keystorePath)
+				storePassword = System.getenv("SIGNING_STORE_PASSWORD")
+				keyAlias = System.getenv("SIGNING_KEY_ALIAS")
+				keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+			}
+		}
+	}
+
+	buildTypes {
+		debug {
+			// Lets a debug build sit next to the signed release on the TV.
+			applicationIdSuffix = ".debug"
+		}
+		release {
+			minifyEnabled = true
+			shrinkResources = true
+			proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "thelauncher-rules.pro"
+			if (hasSigning) signingConfig = signingConfigs.release
+		}
+	}
+
+	// Resource overlay ("The Launcher" label etc.). Build-type source sets override main,
+	// so upstream's strings.xml stays untouched.
+	sourceSets {
+		getByName("debug").res.srcDir("src/thelauncher/res")
+		getByName("release").res.srcDir("src/thelauncher/res")
+	}
+}
