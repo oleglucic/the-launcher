@@ -63,6 +63,7 @@ import app.thelauncher.dock.DockApp
 import app.thelauncher.dock.DockStore
 import app.thelauncher.icons.Glyph
 import app.thelauncher.icons.IconDatabase
+import nl.ndat.tvlauncher.R
 
 /** What the All apps screen can ask Home to do. */
 interface AllAppsActions {
@@ -252,6 +253,7 @@ private fun FallbackArt(item: LauncherItem, monochrome: ImageBitmap?) {
 			entry?.glyph is Glyph.Drawable -> Image(painterResource((entry.glyph as Glyph.Drawable).resId), null, center, contentScale = ContentScale.Fit, colorFilter = tint)
 			entry?.glyph is Glyph.Vector -> Image((entry.glyph as Glyph.Vector).image, null, center, contentScale = ContentScale.Fit, colorFilter = tint)
 			monochrome != null -> Image(monochrome, null, center, contentScale = ContentScale.Fit, colorFilter = tint)
+			item.isInput -> Image(painterResource(R.drawable.ic_hdmi), null, center, contentScale = ContentScale.Fit, colorFilter = tint)
 			else -> BasicText(item.label.take(1).uppercase(), Modifier.align(Alignment.Center), style = LauncherType.ScreenTitle, color = { LauncherColors.TextSecondary })
 		}
 	}

@@ -19,16 +19,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import app.thelauncher.allapps.AllAppsActions
 import app.thelauncher.allapps.AllAppsScreen
@@ -80,6 +78,14 @@ fun HomeRoot(
 	val heroFocus = remember { FocusRequester() }
 	val allAppsFocus = remember { FocusRequester() }
 
+	// Build the All apps grid quietly once Home has settled, so the first slide-up doesn't
+	// have to compose it (that frame took ~400 ms). It stays hidden (alpha 0) until opened.
+	var allAppsReady by remember { mutableStateOf(false) }
+	LaunchedEffect(Unit) {
+		delay(1500)
+		allAppsReady = true
+	}
+
 	// Dock move mode: the live order while moving; committed on OK, dropped on Back.
 	var movingKey by remember { mutableStateOf<String?>(null) }
 	var moveOrder by remember { mutableStateOf<List<DockApp>?>(null) }
@@ -128,12 +134,15 @@ fun HomeRoot(
 				onOpenNuvio = actions::openNuvio,
 			)
 		}
-		if (allAppsOpen || slide > 0f) {
+		if (allAppsReady || allAppsOpen || slide > 0f) {
 			AllAppsScreen(
 				items = items,
 				dock = dock,
 				firstFocus = allAppsFocus,
-				modifier = Modifier.graphicsLayer { translationY = (1f - slide) * size.height },
+				modifier = Modifier.graphicsLayer {
+					translationY = (1f - slide) * size.height
+					alpha = if (slide == 0f) 0f else 1f // closed: skip drawing entirely
+				},
 				actions = object : AllAppsActions {
 					override fun open(item: LauncherItem) = actions.open(item)
 					override fun addToDock(key: String, replacing: String?) = actions.addToDock(key, replacing)
@@ -181,21 +190,10 @@ private fun HomeContent(
 	onOpenAllApps: () -> Unit,
 	onOpenNuvio: () -> Unit,
 ) {
-	val focusManager = LocalFocusManager.current
 	Box(
 		Modifier
 			.fillMaxSize()
-			.padding(horizontal = LauncherSpacing.SafeHorizontal, vertical = LauncherSpacing.SafeVertical)
-			.onKeyEvent { event ->
-				// Down with nothing below → All apps.
-				if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown && movingKey == null &&
-					!focusManager.moveFocus(FocusDirection.Down)
-				) {
-					onOpenAllApps(); true
-				} else {
-					false
-				}
-			},
+			.padding(horizontal = LauncherSpacing.SafeHorizontal, vertical = LauncherSpacing.SafeVertical),
 	) {
 		Column {
 			TopBar(weather = weather) {
@@ -217,7 +215,10 @@ private fun HomeContent(
 				onClick = onOpenNuvio,
 				icon = LauncherIcons.Play,
 				onImagery = false,
-				modifier = Modifier.focusRequester(heroFocus),
+				// Home's last row: Down opens All apps.
+				modifier = Modifier
+					.focusRequester(heroFocus)
+					.onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) { onOpenAllApps(); true } else false },
 			)
 		}
 	}

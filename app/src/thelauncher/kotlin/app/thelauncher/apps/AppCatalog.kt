@@ -39,6 +39,8 @@ object AppCatalog {
 			}
 			.distinctBy { it.activityInfo.packageName }
 			.filter { it.activityInfo.packageName != context.packageName }
+			// This ROM still returns user-disabled apps (e.g. stock YouTube); hide them.
+			.filter { it.activityInfo.applicationInfo.enabled && pm.isEnabled(it.activityInfo.packageName) }
 			.mapNotNull { info ->
 				val pkg = info.activityInfo.packageName
 				val intent = (pm.getLeanbackLaunchIntentForPackage(pkg) ?: pm.getLaunchIntentForPackage(pkg))
@@ -52,6 +54,14 @@ object AppCatalog {
 				)
 			}
 	}
+
+	private fun PackageManager.isEnabled(pkg: String): Boolean = runCatching {
+		getApplicationEnabledSetting(pkg) !in setOf(
+			PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+			PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER,
+			PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED,
+		)
+	}.getOrDefault(true)
 
 	/**
 	 * HDMI inputs. A console announced over HDMI-CEC gets its own input whose parent is the
