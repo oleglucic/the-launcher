@@ -41,6 +41,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,7 +54,7 @@ import app.thelauncher.icons.Glyph
 import timber.log.Timber
 
 private val HitSize = 30.dp // ~60 design px
-private val GlyphBox = 16.dp // every glyph fits this box (Fit), then IconEntry.glyphScale
+private val GlyphPad = 7.dp // each side: equal visible gaps between logos, whatever their width
 private val PillPadding = 14.dp
 private val DotSize = 5.dp
 
@@ -125,6 +126,7 @@ private fun DockItem(
 	)
 	val arrows by animateFloatAsState(if (moving) 1f else 0f, tween(LauncherMotion.FocusIn), label = "moveArrows")
 	val moveConfirm = remember { MoveConfirm() }
+	val glyphBounds = remember { IntArray(2) } // set in layout, read when drawing the status dot
 	LaunchedEffect(moving) { moveConfirm.armed = false }
 
 	Layout(
@@ -150,7 +152,7 @@ private fun DockItem(
 					val r = DotSize.toPx() / 2
 					val p = widthProgress
 					// Rest: top-right of the glyph. Focused: inside the pill, after the wordmark.
-					val rest = Offset(size.width / 2 + GlyphBox.toPx() / 2, size.height / 2 - GlyphBox.toPx() / 2 + r)
+					val rest = Offset(size.width / 2 + glyphBounds[0] / 2f, size.height / 2 - glyphBounds[1] / 2f + r)
 					val pill = Offset(size.width - PillPadding.toPx() / 2 - r / 2, size.height / 2)
 					drawCircle(LauncherColors.StatusOn, radius = r, center = rest + (pill - rest) * p)
 				}
@@ -219,10 +221,12 @@ private fun DockItem(
 		val loose = Constraints(maxHeight = constraints.maxHeight)
 		val glyph = measurables[0].measure(loose)
 		val wordmark = measurables[1].measure(loose)
-		val hit = HitSize.roundToPx()
+		val restWidth = glyph.width + 2 * GlyphPad.roundToPx()
 		val pillWidth = wordmark.width + 2 * PillPadding.roundToPx()
-		val width = lerp(hit.toFloat(), maxOf(hit, pillWidth).toFloat(), widthProgress).toInt()
-		val height = hit
+		val width = lerp(restWidth.toFloat(), maxOf(restWidth, pillWidth).toFloat(), widthProgress).toInt()
+		val height = HitSize.roundToPx()
+		glyphBounds[0] = glyph.width
+		glyphBounds[1] = glyph.height
 		layout(width, height) {
 			glyph.place((width - glyph.width) / 2, (height - glyph.height) / 2)
 			wordmark.place((width - wordmark.width) / 2, (height - wordmark.height) / 2)
@@ -233,10 +237,10 @@ private fun DockItem(
 @Composable
 private fun DockGlyph(app: DockApp, modifier: Modifier) {
 	val tint = ColorFilter.tint(LauncherColors.White)
-	val box = GlyphBox * (app.icon?.glyphScale ?: 1f)
+	val size = app.icon?.glyphSize ?: DpSize(16.dp, 16.dp)
 	when (val glyph = app.icon?.glyph) {
-		is Glyph.Drawable -> Image(painterResource(glyph.resId), null, modifier.size(box), contentScale = ContentScale.Fit, colorFilter = tint)
-		is Glyph.Vector -> Image(glyph.image, null, modifier.size(box), contentScale = ContentScale.Fit, colorFilter = tint)
+		is Glyph.Drawable -> Image(painterResource(glyph.resId), null, modifier.size(size), contentScale = ContentScale.Fit, colorFilter = tint)
+		is Glyph.Vector -> Image(glyph.image, null, modifier.size(size), contentScale = ContentScale.Fit, colorFilter = tint)
 		null -> BasicText(app.label.take(1), modifier, style = PillLabel, color = { LauncherColors.White })
 	}
 }
