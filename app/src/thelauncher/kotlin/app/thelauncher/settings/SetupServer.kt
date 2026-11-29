@@ -54,7 +54,9 @@ class SetupServer(private val handler: suspend (Request) -> Response) {
 		socket = null
 	}
 
-	private suspend fun serve(client: Socket) = client.use {
+	private suspend fun serve(client: Socket): Unit = client.use { serveOn(client) }
+
+	private suspend fun serveOn(client: Socket) {
 		client.soTimeout = 15_000
 		client.tcpNoDelay = true
 		val input = BufferedInputStream(client.getInputStream())
