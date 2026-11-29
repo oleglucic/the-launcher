@@ -42,6 +42,7 @@ import timber.log.Timber
 class HomeActivity : ComponentActivity() {
 	private val model by lazy { LauncherModel(applicationContext, lifecycleScope) }
 	private val homeFocusNonce = mutableIntStateOf(0)
+	private val updater by lazy { app.thelauncher.update.Updater(applicationContext) }
 	private var simklSignIn: Job? = null
 
 	/** New/removed/updated apps show up without polling. */
@@ -162,6 +163,11 @@ class HomeActivity : ComponentActivity() {
 		lifecycleScope.launch { model.weather.refreshIfStale() }
 		lifecycleScope.launch { model.hero.refreshIfStale() }
 		lifecycleScope.launch { model.simkl.refresh() }
+		// Self-update: show a pending one-time confirmation, announce a finished update,
+		// and (once a day) look for a new release in the background.
+		updater.showPendingConfirmation()
+		updater.announceIfUpdated()
+		lifecycleScope.launch { updater.checkIfDue() }
 	}
 
 	override fun onNewIntent(intent: Intent) {
@@ -172,6 +178,8 @@ class HomeActivity : ComponentActivity() {
 
 	override fun onStop() {
 		simklSignIn?.cancel() // the PIN code is only polled while Home is on screen
+		// You just opened another app: the best moment to install a downloaded update unnoticed.
+		if (!isChangingConfigurations) updater.installIfReady()
 		super.onStop()
 	}
 

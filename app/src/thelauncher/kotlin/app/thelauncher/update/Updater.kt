@@ -1,0 +1,178 @@
+package app.thelauncher.update
+
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.os.Build
+import android.widget.Toast
+import androidx.core.content.edit
+import app.thelauncher.net.Http
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import nl.ndat.tvlauncher.BuildConfig
+import timber.log.Timber
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+
+/**
+ * Self-updater (ARCHITECTURE §8.1). No background job:
+ * - [checkIfDue] (on Home resume, at most once a day) reads the latest release's update.json,
+ *   downloads a newer APK to the cache and verifies its SHA-256.
+ * - [installIfReady] (when Home goes to the background, i.e. you opened an app) installs it via
+ *   PackageInstaller, so the update never interrupts you. Android only accepts an APK signed
+ *   with the same key. Self-updates need no confirmation (USER_ACTION_NOT_REQUIRED); if the
+ *   system still asks (first time), the prompt shows next time Home opens.
+ * - [announceIfUpdated] shows "Updated to x.y.z" once after an update.
+ */
+class Updater(private val context: Context) {
+	private val prefs = context.getSharedPreferences("updater", Context.MODE_PRIVATE)
+	private val apk = File(context.cacheDir, "update.apk")
+	private val mutex = Mutex()
+
+	suspend fun checkIfDue(now: Long = System.currentTimeMillis()) = mutex.withLock {
+		if (now - prefs.getLong(KEY_CHECKED_AT, 0L) < CHECK_EVERY_MS) return@withLock
+		prefs.edit { putLong(KEY_CHECKED_AT, now) }
+		runCatching {
+			val info = Http.json.parseToJsonElement(Http.get(UPDATE_JSON)).jsonObject
+			val code = info.str("versionCode")?.toIntOrNull() ?: return@runCatching
+			if (code <= BuildConfig.VERSION_CODE) {
+				apk.delete()
+				return@runCatching
+			}
+			val sha = info.str("sha256") ?: return@runCatching
+			val url = info.str("apkUrl")?.takeIf { it.startsWith("https://github.com/oleglucic/the-launcher/") } ?: return@runCatching
+			if (prefs.getString(KEY_READY_SHA, null) == sha && apk.exists()) return@runCatching
+			download(url, apk)
+			check(sha256(apk).equals(sha, ignoreCase = true)) { "SHA-256 mismatch" }
+			prefs.edit {
+				putString(KEY_READY_SHA, sha)
+				putString(KEY_READY_VERSION, info.str("versionName"))
+			}
+			Timber.i("Update %s downloaded and verified", info.str("versionName"))
+		}.onFailure {
+			apk.delete()
+			Timber.w(it, "Update check failed; will retry tomorrow")
+		}
+	}
+
+	/** Install a verified update now (call when Home is in the background). */
+	fun installIfReady() {
+		val sha = prefs.getString(KEY_READY_SHA, null) ?: return
+		if (!apk.exists() || runCatching { sha256(apk) }.getOrNull()?.equals(sha, true) != true) return
+		runCatching {
+			val installer = context.packageManager.packageInstaller
+			val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+				setAppPackageName(context.packageName)
+				if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+			}
+			val id = installer.createSession(params)
+			installer.openSession(id).use { session ->
+				session.openWrite("launcher.apk", 0, apk.length()).use { out -> apk.inputStream().use { it.copyTo(out) }; session.fsync(out) }
+				val status = PendingIntent.getBroadcast(
+					context, 0, Intent(context, UpdateStatusReceiver::class.java),
+					PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+				)
+				session.commit(status.intentSender)
+			}
+			prefs.edit { putString(KEY_PREVIOUS_VERSION, BuildConfig.VERSION_NAME) }
+			Timber.i("Installing update…")
+		}.onFailure { Timber.w(it, "Update install failed; will retry") }
+	}
+
+	/** If the system wanted a confirmation, show it now (Home is in front). */
+	fun showPendingConfirmation(): Boolean {
+		val intent = pendingConfirmation ?: return false
+		pendingConfirmation = null
+		return runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+	}
+
+	fun announceIfUpdated() {
+		val previous = prefs.getString(KEY_PREVIOUS_VERSION, null) ?: return
+		if (previous != BuildConfig.VERSION_NAME) {
+			Toast.makeText(context, "Updated to ${BuildConfig.VERSION_NAME}", Toast.LENGTH_LONG).show()
+			prefs.edit { remove(KEY_PREVIOUS_VERSION); remove(KEY_READY_SHA); remove(KEY_READY_VERSION) }
+			apk.delete()
+		}
+	}
+
+	val readyVersion: String? get() = prefs.getString(KEY_READY_VERSION, null)?.takeIf { apk.exists() }
+
+	private suspend fun download(url: String, to: File) = withContext(Dispatchers.IO) {
+		var current = URL(url)
+		repeat(5) { // follow GitHub's redirects to its CDN (HTTPS only)
+			val c = current.openConnection() as HttpURLConnection
+			c.instanceFollowRedirects = false
+			c.connectTimeout = 15_000
+			c.readTimeout = 30_000
+			try {
+				when (c.responseCode) {
+					in 300..399 -> {
+						val next = URL(current, c.getHeaderField("Location"))
+						check(next.protocol == "https") { "Insecure redirect" }
+						current = next
+					}
+					200 -> {
+						c.inputStream.use { input -> to.outputStream().use { input.copyTo(it) } }
+						return@withContext
+					}
+					else -> error("HTTP ${c.responseCode}")
+				}
+			} finally {
+				c.disconnect()
+			}
+		}
+		error("Too many redirects")
+	}
+
+	private fun sha256(file: File): String {
+		val digest = MessageDigest.getInstance("SHA-256")
+		file.inputStream().use { input ->
+			val buf = ByteArray(64 * 1024)
+			while (true) {
+				val n = input.read(buf)
+				if (n < 0) break
+				digest.update(buf, 0, n)
+			}
+		}
+		return digest.digest().joinToString("") { "%02x".format(it) }
+	}
+
+	private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
+
+	companion object {
+		private const val UPDATE_JSON = "https://github.com/oleglucic/the-launcher/releases/latest/download/update.json"
+		private const val CHECK_EVERY_MS = 24 * 60 * 60 * 1000L
+		private const val KEY_CHECKED_AT = "checked_at"
+		private const val KEY_READY_SHA = "ready_sha"
+		private const val KEY_READY_VERSION = "ready_version"
+		private const val KEY_PREVIOUS_VERSION = "previous_version"
+
+		/** Set by [UpdateStatusReceiver] when the system wants the user to confirm. */
+		@Volatile var pendingConfirmation: Intent? = null
+	}
+}
+
+/** Install result from PackageInstaller. */
+class UpdateStatusReceiver : BroadcastReceiver() {
+	override fun onReceive(context: Context, intent: Intent) {
+		when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999)) {
+			PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+				@Suppress("DEPRECATION")
+				Updater.pendingConfirmation = intent.getParcelableExtra(Intent.EXTRA_INTENT)
+				Timber.i("Update needs a one-time confirmation; shown next time Home opens")
+			}
+			PackageInstaller.STATUS_SUCCESS -> Timber.i("Update installed")
+			else -> Timber.w("Update failed: %d %s", status, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
+		}
+	}
+}

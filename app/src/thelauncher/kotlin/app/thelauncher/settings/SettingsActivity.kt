@@ -254,7 +254,9 @@ private fun SettingsScreen(
 					Section("TMDB", if (tmdb) "Your key: textless backdrops and title logos" else "Not set: using the addon's artwork") {}
 					Section(
 						"About",
-						"The Launcher ${BuildConfig.VERSION_NAME} · based on tv-launcher by Niels van Velzen (GPL-3.0)\n" +
+						"The Launcher ${BuildConfig.VERSION_NAME}" +
+							(app.thelauncher.update.Updater(LocalContextAsApp.current).readyVersion?.let { " · update $it installs when you open an app" } ?: " · updates itself") +
+							"\nBased on tv-launcher by Niels van Velzen (GPL-3.0)\n" +
 							"This product uses the TMDB API but is not endorsed or certified by TMDB.",
 					) {}
 				}
@@ -289,4 +291,10 @@ private fun QrCode(text: String, modifier: Modifier) {
 			if (matrix[x, y]) drawRect(Color.Black, Offset(x * cell, y * cell), Size(cell + 0.5f, cell + 0.5f))
 		}
 	}
+}
+
+/** Application context for small reads in composition. */
+private object LocalContextAsApp {
+	val current: android.content.Context
+		@Composable get() = androidx.compose.ui.platform.LocalContext.current.applicationContext
 }
