@@ -1,0 +1,100 @@
+package app.thelauncher.designsystem
+
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+
+/*
+ * Design tokens for The Launcher.
+ *
+ * Sizes come from the 1920×1080 design references (design/), halved: the TV is 1280×720 at
+ * density 213, i.e. 960×540 dp, so 1 dp = 2 design px.
+ */
+
+/** Pure black base. Everything else is white at an opacity, so blacks stay truly black. */
+@Immutable
+object LauncherColors {
+	val Black = Color(0xFF000000)
+	val White = Color(0xFFFFFFFF)
+
+	val TextPrimary = Color(0xFFFFFFFF)
+	val TextSecondary = Color(0xB3FFFFFF) // 70 %: date, metadata, artist
+	val TextTertiary = Color(0x8CFFFFFF) // 55 %: quiet labels ("Top picks for you", hints)
+	val OnFocus = Color(0xFF000000) // text/icons on the white focused element
+
+	/** Subtle solid surface for tiles on plain black (no glass there, per design rules). */
+	val Tile = Color(0xFF101112)
+	val TileBorder = Color(0x14FFFFFF)
+
+	/** Glass: only on top of imagery (hero, now playing). */
+	val GlassFill = Color(0x1AFFFFFF)
+	val GlassFillStrong = Color(0x29FFFFFF)
+	val GlassBorder = Color(0x24FFFFFF)
+
+	val FocusRing = Color(0xFFFFFFFF)
+	val ProgressTrack = Color(0x33FFFFFF)
+	val ProgressFill = Color(0xFFFFFFFF)
+	val StatusOn = Color(0xFF3DDC84) // PlayStation "on" dot
+
+	/** Scrim under text on artwork: strong enough to read from the couch. */
+	val Scrim = Color(0xCC000000)
+}
+
+@Immutable
+object LauncherShapes {
+	val Card = RoundedCornerShape(8.dp) // continue watching cards, app banners
+	val Panel = RoundedCornerShape(14.dp) // up next panel, album art, backdrop
+	val Pill = RoundedCornerShape(percent = 50) // buttons, dock focus pill
+}
+
+@Immutable
+object LauncherSpacing {
+	/** TV safe area: 5 % of 960×540 dp. */
+	val SafeHorizontal = 48.dp
+	val SafeVertical = 27.dp
+
+	val XSmall = 4.dp
+	val Small = 8.dp
+	val Medium = 12.dp
+	val Large = 16.dp
+	val XLarge = 24.dp
+
+	val ButtonHeight = 30.dp
+	val IconButtonSize = 32.dp
+	val IconButtonSizeLarge = 46.dp
+	val ProgressHeight = 3.dp
+}
+
+/**
+ * Motion tokens (brief: "Motion and transitions"). Compose scales all of these by the system
+ * animator duration scale, so "Remove animations" in Android settings is respected.
+ */
+@Immutable
+object LauncherMotion {
+	const val FocusIn = 150
+	const val FocusOut = 120
+	const val DockMorph = 220
+	const val Crossfade = 600 // hero backdrops
+	const val PanelInOut = 300 // now playing panel, track art
+	const val AmbientColor = 1000 // album palette shift
+	const val ScreenSlide = 350 // home ↔ all apps
+	const val ReturnFade = 200 // back to home, image fade-in
+	const val Stagger = 60 // hero title / text
+	const val AmbientModeDissolve = 1500
+	const val CarouselInterval = 8000L
+
+	/** Focus scale: content items grow ~8 %, dock pill ~6 %. */
+	const val FocusScale = 1.08f
+	const val DockFocusScale = 1.06f
+
+	val EaseOut: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+	val EaseInOut: Easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
+
+	/** Marquee for long titles: wait 2 s, glide ~35 dp/s, pause 2 s, at most 3 loops. */
+	const val MarqueeDelay = 2000
+	const val MarqueeIterations = 3
+	val MarqueeVelocity = 35.dp
+}
