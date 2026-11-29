@@ -1,6 +1,5 @@
 package app.thelauncher.allapps
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +30,7 @@ import app.thelauncher.designsystem.LauncherShapes
 import app.thelauncher.designsystem.LauncherType
 import app.thelauncher.designsystem.component.Tile
 import app.thelauncher.designsystem.component.animateFocus
+import app.thelauncher.designsystem.component.tvClickable
 
 data class MenuEntry(val label: String, val onSelect: () -> Unit)
 
@@ -91,7 +91,8 @@ private fun MenuRow(entry: MenuEntry, modifier: Modifier) {
 			.drawBehind {
 				if (progress > 0f) drawRoundRect(LauncherColors.White.copy(alpha = progress), cornerRadius = CornerRadius(size.height / 2))
 			}
-			.clickable(interactionSource = interaction, indication = null, onClick = entry.onSelect)
+			// tvClickable ignores the held OK that opened this menu (it started on the tile).
+			.tvClickable(interactionSource = interaction, onClick = entry.onSelect)
 			.padding(horizontal = 12.dp, vertical = 7.dp),
 	)
 }

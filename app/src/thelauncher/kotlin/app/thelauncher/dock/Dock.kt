@@ -1,23 +1,22 @@
 package app.thelauncher.dock
 
 import android.content.ActivityNotFoundException
+import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.nativeKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
+import app.thelauncher.designsystem.component.SelectKeys
+import app.thelauncher.designsystem.component.isFreshSelectDown
+import app.thelauncher.designsystem.component.tvClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -100,7 +99,8 @@ fun Dock(
 	}
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+private class MoveConfirm { var armed = false }
+
 @Composable
 private fun DockItem(
 	app: DockApp,
@@ -125,6 +125,8 @@ private fun DockItem(
 		label = "dockWidth",
 	)
 	val arrows by animateFloatAsState(if (moving) 1f else 0f, tween(LauncherMotion.FocusIn), label = "moveArrows")
+	val moveConfirm = remember { MoveConfirm() }
+	LaunchedEffect(moving) { moveConfirm.armed = false }
 
 	Layout(
 		modifier = Modifier
@@ -171,22 +173,35 @@ private fun DockItem(
 			.clipToBounds()
 			.focusRequester(focusRequester)
 			.onPreviewKeyEvent { event ->
-				if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent moving
-				when {
-					event.key == Key.Menu && !moving -> { onLongPress(); true }
-					!moving -> false
-					event.key == Key.DirectionLeft -> { onMoveBy(-1); true }
-					event.key == Key.DirectionRight -> { onMoveBy(1); true }
-					event.key == Key.DirectionCenter || event.key == Key.Enter -> { onMoveEnd(true); true }
-					event.key == Key.Back -> { onMoveEnd(false); true }
-					else -> true // stay put while moving
+				val n = event.nativeKeyEvent
+				if (!moving) {
+					// Menu key = long press. Everything else goes to tvClickable / focus.
+					if (n.keyCode == AndroidKeyEvent.KEYCODE_MENU && n.action == AndroidKeyEvent.ACTION_DOWN && n.repeatCount == 0) {
+						onLongPress(); true
+					} else {
+						false
+					}
+				} else {
+					val down = n.action == AndroidKeyEvent.ACTION_DOWN
+					when (n.keyCode) {
+						AndroidKeyEvent.KEYCODE_DPAD_LEFT -> { if (down) onMoveBy(-1); true }
+						AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> { if (down) onMoveBy(1); true }
+						AndroidKeyEvent.KEYCODE_BACK -> { if (down && n.repeatCount == 0) onMoveEnd(false); true }
+						in SelectKeys -> {
+							// Confirm only on a NEW press: the held OK that started move mode keeps
+							// sending repeats and a release, which must not confirm.
+							if (n.isFreshSelectDown()) moveConfirm.armed = true
+							if (n.action == AndroidKeyEvent.ACTION_UP && moveConfirm.armed) {
+								moveConfirm.armed = false
+								onMoveEnd(true)
+							}
+							true
+						}
+						else -> true // stay put while moving
+					}
 				}
 			}
-			.combinedClickable(
-				interactionSource = interaction,
-				indication = null,
-				onLongClick = onLongPress,
-			) {
+			.tvClickable(interactionSource = interaction, onLongClick = onLongPress) {
 				try {
 					context.startActivity(app.launchIntent)
 				} catch (e: ActivityNotFoundException) {

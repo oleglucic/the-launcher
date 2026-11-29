@@ -1,9 +1,7 @@
 package app.thelauncher.allapps
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +38,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.nativeKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
@@ -59,6 +58,7 @@ import app.thelauncher.designsystem.LauncherType
 import app.thelauncher.designsystem.component.Tile
 import app.thelauncher.designsystem.component.animateFocus
 import app.thelauncher.designsystem.component.launcherFocus
+import app.thelauncher.designsystem.component.tvClickable
 import app.thelauncher.dock.DockApp
 import app.thelauncher.dock.DockStore
 import app.thelauncher.icons.Glyph
@@ -187,7 +187,6 @@ private sealed interface Art {
 	data class Fallback(val monochrome: ImageBitmap?) : Art
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AppTile(
 	item: LauncherItem,
@@ -215,8 +214,11 @@ private fun AppTile(
 				.launcherFocus(interaction, cornerRadius = 8.dp)
 				.fillMaxWidth()
 				.aspectRatio(16f / 9f)
-				.onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.Menu) { onMenu(); true } else false }
-				.combinedClickable(interactionSource = interaction, indication = null, onLongClick = onMenu, onClick = onOpen),
+				.onPreviewKeyEvent { e ->
+					val n = e.nativeKeyEvent
+					if (n.keyCode == android.view.KeyEvent.KEYCODE_MENU && n.action == android.view.KeyEvent.ACTION_DOWN && n.repeatCount == 0) { onMenu(); true } else false
+				}
+				.tvClickable(interactionSource = interaction, onLongClick = onMenu, onClick = onOpen),
 		) {
 			when (val a = art) {
 				is Art.Banner -> Image(
