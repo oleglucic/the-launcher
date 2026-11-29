@@ -178,7 +178,7 @@ private fun menuEntries(
 	} else {
 		add(MenuEntry("Add to dock") { if (dockSize >= DockStore.MAX_APPS) askReplace() else { actions.addToDock(item.key); dismiss() } })
 	}
-	if (!item.isInput) add(MenuEntry("App info") { dismiss(); actions.appInfo(item) })
+	if (item.packageName != null) add(MenuEntry("App info") { dismiss(); actions.appInfo(item) })
 	if (!item.isInput && !item.isSystemApp) add(MenuEntry("Uninstall") { dismiss(); actions.uninstall(item) })
 }
 
@@ -204,7 +204,7 @@ private fun AppTile(
 	val art by produceState<Art>(Art.Loading, item.key) {
 		val w = with(density) { TileWidth.roundToPx() }
 		val h = w * 9 / 16
-		val banner = if (item.isInput) null else Banners.banner(context, item, w, h)
+		val banner = if (item.isInput || item.packageName == null) null else Banners.banner(context, item, w, h)
 		value = banner?.let { Art.Banner(it) }
 			?: Art.Fallback(if (IconDatabase[item.key] == null) Banners.monochromeIcon(context, item, h / 2) else null)
 	}

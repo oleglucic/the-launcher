@@ -73,6 +73,7 @@ object IconDatabase {
 			Glyph.Drawable(R.drawable.dock_glyph_playstation), R.drawable.dock_wordmark_playstation,
 			glyphSize = DpSize(19.0.dp, 14.7.dp), wordmarkHeight = 13.dp, dockLabel = "PlayStation",
 		),
+		app.thelauncher.apps.AppCatalog.SETTINGS_KEY to IconEntry(Glyph.Vector(LauncherIcons.Settings), glyphSize = DpSize(17.3.dp, 17.3.dp), dockLabel = "Launcher"),
 		SETTINGS to IconEntry(Glyph.Vector(LauncherIcons.Settings), glyphSize = DpSize(17.3.dp, 17.3.dp), dockLabel = "Settings"),
 	)
 

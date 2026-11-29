@@ -133,7 +133,7 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 		}
 	}
 
-	private fun signOut() {
+	fun signOut() {
 		prefs.edit { remove(KEY_TOKEN); remove(KEY_REFRESH); remove(KEY_EXPIRES) }
 		_state.value = currentState()
 	}

@@ -28,6 +28,12 @@
 			</intent-filter>
 		</activity>
 
+		<!-- Launcher settings: QR code for phone setup, Simkl, About. Opened from All apps. -->
+		<activity
+			android:name="app.thelauncher.settings.SettingsActivity"
+			android:exported="false"
+			android:theme="@style/Theme.TVLauncher" />
+
 		<!-- Personal config (addon URL, TMDB key…) set over adb; DUMP = adb shell only. -->
 		<receiver
 			android:name="app.thelauncher.config.ConfigReceiver"

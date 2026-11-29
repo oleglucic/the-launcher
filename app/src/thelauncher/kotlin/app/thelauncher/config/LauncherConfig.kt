@@ -22,8 +22,24 @@ class LauncherConfig(context: Context) {
 	val catalogNames: List<String>
 		get() = (prefs.getString(KEY_CATALOG_NAME, null) ?: "")
 			.split("|").map { it.trim() }.filter { it.isNotEmpty() && it != "*" }
+	/** The user's own TMDB key (user-level, optional). Without it the addon's artwork is used. */
 	val tmdbKey: String? get() = prefs.getString(KEY_TMDB, null)?.takeIf { it.isNotBlank() }
-	val simklClientId: String? get() = prefs.getString(KEY_SIMKL, null)?.takeIf { it.isNotBlank() }
+	val hasOwnTmdbKey: Boolean get() = tmdbKey != null
+
+	/**
+	 * The launcher's Simkl app id (app-level, like Nuvio's): built in from the SIMKL_CLIENT_ID
+	 * CI secret, so every user only signs in with their own Simkl account. adb can override.
+	 */
+	val simklClientId: String?
+		get() = prefs.getString(KEY_SIMKL, null)?.takeIf { it.isNotBlank() }
+			?: nl.ndat.tvlauncher.BuildConfig.SIMKL_CLIENT_ID.takeIf { it.isNotBlank() }
+
+	/** From the phone setup page. Empty names = all catalogs; null tmdb = keep the current key. */
+	fun save(catalogUrl: String, catalogNames: String, tmdb: String?) = prefs.edit {
+		if (catalogUrl.isEmpty()) remove(KEY_CATALOG_URL) else putString(KEY_CATALOG_URL, catalogUrl)
+		putString(KEY_CATALOG_NAME, catalogNames)
+		if (!tmdb.isNullOrBlank()) putString(KEY_TMDB, tmdb.trim())
+	}
 
 	fun apply(intent: Intent): List<String> {
 		val changed = mutableListOf<String>()
