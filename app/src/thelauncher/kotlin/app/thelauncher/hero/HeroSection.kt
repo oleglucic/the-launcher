@@ -86,10 +86,20 @@ fun HeroBackdrop(item: HeroItem?, modifier: Modifier = Modifier) {
 		// Readability scrims: left (behind title/text) and bottom (into the black page).
 		Box(
 			Modifier.fillMaxSize().background(
-				Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.78f), 0.38f to Color.Black.copy(alpha = 0.35f), 0.65f to Color.Transparent),
+				Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.85f), 0.36f to Color.Black.copy(alpha = 0.45f), 0.62f to Color.Transparent),
 			),
 		)
-		Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black)))
+		// Top: behind the clock, dock and weather. Bottom: into the black page.
+		Box(
+			Modifier.fillMaxSize().background(
+				Brush.verticalGradient(
+					0f to Color.Black.copy(alpha = 0.72f),
+					0.24f to Color.Black.copy(alpha = 0.12f),
+					0.5f to Color.Transparent,
+					1f to Color.Black,
+				),
+			),
+		)
 	}
 }
 
