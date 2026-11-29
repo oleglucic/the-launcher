@@ -5,7 +5,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import timber.log.Timber
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
@@ -42,7 +41,8 @@ class SetupServer(private val handler: suspend (Request) -> Response) {
 		job = scope.launch(Dispatchers.IO) {
 			while (isActive) {
 				val client = runCatching { server.accept() }.getOrNull() ?: break
-				runCatching { client.use { serve(it) } }.onFailure { Timber.w(it, "Setup request failed") }
+				// Each request on its own coroutine: a slow addon fetch never blocks the page.
+				launch { runCatching { serve(client) }.onFailure { Timber.w(it, "Setup request failed") } }
 			}
 		}
 		return server.localPort
@@ -54,8 +54,9 @@ class SetupServer(private val handler: suspend (Request) -> Response) {
 		socket = null
 	}
 
-	private fun serve(client: Socket) {
-		client.soTimeout = 10_000
+	private suspend fun serve(client: Socket) = client.use {
+		client.soTimeout = 15_000
+		client.tcpNoDelay = true
 		val input = BufferedInputStream(client.getInputStream())
 		val requestLine = readLine(input) ?: return
 		val parts = requestLine.split(" ")
@@ -68,20 +69,28 @@ class SetupServer(private val handler: suspend (Request) -> Response) {
 		val query = parts[1].substringAfter("?", "").split("&").filter { "=" in it }
 			.associate { java.net.URLDecoder.decode(it.substringBefore("="), "UTF-8") to java.net.URLDecoder.decode(it.substringAfter("="), "UTF-8") }
 
-		val response = if (!MessageDigest.isEqual(query["k"].orEmpty().toByteArray(), key.toByteArray())) {
-			Response(403, "text/plain; charset=utf-8", "Open the link from the QR code on the TV.")
-		} else {
-			runBlocking { handler(Request(parts[0], path, query, String(body))) }
+		val response = when {
+			path == "/favicon.ico" -> Response(204, "text/plain", "")
+			!MessageDigest.isEqual(query["k"].orEmpty().toByteArray(), key.toByteArray()) ->
+				Response(403, "text/plain; charset=utf-8", "Open the link from the QR code on the TV.")
+			else -> handler(Request(parts[0], path, query, String(body)))
 		}
 		val bytes = response.body.toByteArray()
 		val out = client.getOutputStream()
 		out.write(
-			("HTTP/1.1 ${response.status} ${if (response.status == 200) "OK" else "Error"}\r\n" +
+			("HTTP/1.1 ${response.status} ${if (response.status in 200..299) "OK" else "Error"}\r\n" +
 				"Content-Type: ${response.contentType}\r\nContent-Length: ${bytes.size}\r\n" +
 				"Cache-Control: no-store\r\nConnection: close\r\n\r\n").toByteArray(),
 		)
 		out.write(bytes)
 		out.flush()
+		// Close cleanly: half-close and drain, so the browser never gets a reset (which makes
+		// phone browsers stall and retry).
+		runCatching {
+			client.shutdownOutput()
+			client.soTimeout = 300
+			while (input.read() >= 0) Unit
+		}
 	}
 
 	private fun readLine(input: BufferedInputStream): String? {

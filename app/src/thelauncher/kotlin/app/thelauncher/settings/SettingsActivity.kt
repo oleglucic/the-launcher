@@ -72,6 +72,7 @@ class SettingsActivity : ComponentActivity() {
 	private val setupUrl = mutableStateOf<String?>(null)
 	private val revision = mutableStateOf(0) // bumps when the phone saved something
 	private var signIn: Job? = null
+	@Volatile private var manifestCache: Pair<String, String>? = null
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
@@ -126,7 +127,8 @@ class SettingsActivity : ComponentActivity() {
 				val url = runCatching { Http.json.parseToJsonElement(req.body).jsonObject["url"].str() }.getOrNull()
 				if (url == null || !url.startsWith("https://")) return err("Enter an https:// manifest URL")
 				runCatching {
-					val manifest = Http.json.parseToJsonElement(Http.get(url)).jsonObject
+					val text = manifestCache?.takeIf { it.first == url }?.second ?: Http.get(url, timeoutMs = 8_000).also { manifestCache = url to it }
+					val manifest = Http.json.parseToJsonElement(text).jsonObject
 					val catalogs = manifest["catalogs"]?.jsonArray.orEmpty().mapNotNull { it as? JsonObject }
 						.filter { c -> (c["extraRequired"] as? JsonArray).isNullOrEmpty() && (c["extra"] as? JsonArray).orEmpty().none { ((it as? JsonObject)?.get("isRequired") as? JsonPrimitive)?.contentOrNull == "true" } }
 					json(buildJsonObject {
