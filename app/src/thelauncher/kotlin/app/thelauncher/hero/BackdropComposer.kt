@@ -25,7 +25,7 @@ import kotlinx.coroutines.withContext
  * full-screen gradients every frame (that ran at ~14 fps on this TV).
  */
 object BackdropComposer {
-	private val cache = LruCache<String, ImageBitmap>(3) // current, previous, next
+	private val cache = LruCache<String, ImageBitmap>(2) // current + next
 
 	fun cached(url: String, w: Int, h: Int): ImageBitmap? = cache.get(key(url, w, h))
 

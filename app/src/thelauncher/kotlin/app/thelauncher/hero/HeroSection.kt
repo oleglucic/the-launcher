@@ -80,11 +80,12 @@ class Idle {
 fun HeroBackdrop(item: HeroItem?, modifier: Modifier = Modifier, next: HeroItem? = null) {
 	val context = LocalContext.current
 	val url = item?.backdropUrl
-	// One pre-composed image per slide (backdrop + all scrims baked in), at 75 % of the box's
-	// pixel size; the crossfade only blends two finished images (cheap on this GPU).
+	// One pre-composed image per slide (backdrop + all scrims baked in), at 60 % of the box's
+	// pixel size (≈ the 780 px source, so no visible loss); the crossfade only blends two
+	// finished images (cheap on this GPU).
 	var boxSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
-	val w = (boxSize.width * 0.75f).toInt()
-	val h = (boxSize.height * 0.75f).toInt()
+	val w = (boxSize.width * 0.6f).toInt()
+	val h = (boxSize.height * 0.6f).toInt()
 	var composed by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
 	LaunchedEffect(url, w, h) {
 		if (url == null || w <= 0 || h <= 0) { composed = null; return@LaunchedEffect }
@@ -208,8 +209,13 @@ fun HeroContent(
 			Spacer(Modifier.weight(1f))
 			if (items.size > 1) {
 				// The catalog the current title comes from (mixed catalogs: changes per slide).
-				(item?.catalog ?: catalogLabel.takeIf { it.isNotBlank() })?.let {
-					BasicText(it, style = LauncherType.Label, color = { LauncherColors.TextTertiary })
+				// Fades with the title when the slide changes catalog.
+				Crossfade(
+					targetState = item?.catalog ?: catalogLabel.takeIf { it.isNotBlank() },
+					animationSpec = tween(LauncherMotion.HeroTextIn, easing = LauncherMotion.EaseInOut),
+					label = "catalogLabel",
+				) { label ->
+					if (label != null) BasicText(label, style = LauncherType.Label, color = { LauncherColors.TextTertiary })
 				}
 				Spacer(Modifier.width(LauncherSpacing.Medium))
 				CarouselDots(count = items.size, selected = index)
