@@ -25,6 +25,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -181,7 +183,14 @@ private fun UpNextPanel(music: NowPlaying.Music, onOpenApp: () -> Unit, downKey:
 		Column(Modifier.padding(14.dp)) {
 			BasicText("Up next", style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
 			Spacer(Modifier.height(8.dp))
-			music.upNext.forEach { track -> QueueRow(track, { music.controls.skipTo(track.id) }, downKey) }
+			val scope = rememberCoroutineScope()
+			music.upNext.forEach { track ->
+				QueueRow(track, {
+					// Web API queue (has artUrl): id = position → skip ahead; session queue: real queue id.
+					if (track.artUrl != null || track.art == null) scope.launch { music.controls.skipAhead(track.id.toInt() + 1) }
+					else music.controls.skipTo(track.id)
+				}, downKey)
+			}
 			Spacer(Modifier.height(8.dp))
 			PillButton("Open Spotify", onOpenApp, onImagery = false, modifier = downKey)
 		}
@@ -203,7 +212,18 @@ private fun QueueRow(track: QueueTrack, onClick: () -> Unit, downKey: Modifier) 
 			.padding(6.dp),
 		verticalAlignment = Alignment.CenterVertically,
 	) {
-		ArtBox(track.art, Modifier.size(34.dp))
+		if (track.artUrl != null) {
+			val context = androidx.compose.ui.platform.LocalContext.current
+			coil.compose.AsyncImage(
+				model = coil.request.ImageRequest.Builder(context).data(track.artUrl).size(96, 96).build(),
+				imageLoader = app.thelauncher.images.Images.loader(context),
+				contentDescription = null,
+				contentScale = ContentScale.Crop,
+				modifier = Modifier.size(34.dp).clip(LauncherShapes.Card).background(LauncherColors.Tile),
+			)
+		} else {
+			ArtBox(track.art, Modifier.size(34.dp))
+		}
 		Spacer(Modifier.width(10.dp))
 		Column {
 			BasicText(track.title, style = LauncherType.CardTitle, color = { lerp(LauncherColors.TextPrimary, LauncherColors.OnFocus, progress) }, maxLines = 1, overflow = TextOverflow.Ellipsis)

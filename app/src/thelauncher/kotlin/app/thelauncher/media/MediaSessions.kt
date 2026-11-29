@@ -31,6 +31,12 @@ class SessionControls internal constructor(private val controller: MediaControll
 	fun next() = controller.transportControls.skipToNext()
 	fun previous() = controller.transportControls.skipToPrevious()
 	fun skipTo(queueId: Long) = controller.transportControls.skipToQueueItem(queueId)
+
+	/** Jump N tracks ahead with plain "next" (works for the Web API queue too). */
+	suspend fun skipAhead(count: Int) = repeat(count.coerceIn(1, 10)) {
+		controller.transportControls.skipToNext()
+		kotlinx.coroutines.delay(350)
+	}
 	fun play() = controller.transportControls.play()
 	fun seekTo(ms: Long) = controller.transportControls.seekTo(ms)
 	val packageName: String get() = controller.packageName
@@ -39,7 +45,7 @@ class SessionControls internal constructor(private val controller: MediaControll
 }
 
 @Immutable
-data class QueueTrack(val id: Long, val title: String, val subtitle: String?, val art: Bitmap?)
+data class QueueTrack(val id: Long, val title: String, val subtitle: String?, val art: Bitmap?, val artUrl: String? = null)
 
 @Immutable
 sealed interface NowPlaying {

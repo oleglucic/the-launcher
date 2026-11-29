@@ -69,6 +69,8 @@ class SettingsActivity : ComponentActivity() {
 	private val config by lazy { LauncherConfig(applicationContext) }
 	private val simkl by lazy { app.thelauncher.home.Repos.simkl(applicationContext) }
 	private val hero by lazy { app.thelauncher.home.Repos.hero(applicationContext) }
+	private val spotify by lazy { app.thelauncher.home.Repos.spotify(applicationContext) }
+	private val spotifyLogin = mutableStateOf<String?>(null) // Spotify login URL shown as QR
 	private var server: SetupServer? = null
 	private val setupUrl = mutableStateOf<String?>(null)
 	private val revision = mutableStateOf(0) // bumps when the phone saved something
@@ -79,9 +81,26 @@ class SettingsActivity : ComponentActivity() {
 		super.onCreate(savedInstanceState)
 		setContent {
 			val simklState by simkl.state.collectAsState()
+			val spotifyConnected by spotify.connected.collectAsState()
 			LauncherTheme {
 				SettingsScreen(
-					setupUrl = setupUrl.value,
+					setupUrl = spotifyLogin.value ?: setupUrl.value,
+					qrCaption = if (spotifyLogin.value != null) "Scan to sign in to Spotify" else null,
+					spotify = when {
+						!spotify.available -> null
+						spotifyConnected -> true
+						else -> false
+					},
+					onSpotify = {
+						when {
+							spotifyConnected -> spotify.signOut()
+							spotifyLogin.value != null -> spotifyLogin.value = null
+							else -> spotifyLogin.value = setupUrl.value?.let { url ->
+								val hostPort = url.removePrefix("http://").substringBefore("/")
+								spotify.authorizeUrl("$hostPort|${server?.key}")
+							}
+						}
+					},
 					config = config,
 					revision = revision.value,
 					simkl = simklState,
@@ -117,6 +136,15 @@ class SettingsActivity : ComponentActivity() {
 		fun err(msg: String) = json(buildJsonObject { put("error", msg) }, 400)
 		return when {
 			req.method == "GET" && req.path == "/" -> SetupServer.Response(200, "text/html; charset=utf-8", SetupPage.html(server?.key.orEmpty()))
+			req.method == "GET" && req.path == "/spotify" -> {
+				val ok = req.query["code"]?.let { runCatching { spotify.exchange(it) }.getOrDefault(false) } ?: false
+				kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { if (ok) spotifyLogin.value = null }
+				SetupServer.Response(
+					200, "text/html; charset=utf-8",
+					"<!doctype html><meta name=viewport content='width=device-width'><body style='background:#000;color:#fff;font:18px system-ui;display:grid;place-items:center;min-height:90vh;text-align:center'>" +
+						(if (ok) "<div><h2>Spotify connected</h2><p>You can close this page.</p></div>" else "<div><h2>Couldn't connect Spotify</h2><p>Try again from the TV.</p></div>"),
+				)
+			}
 			req.path == "/api/state" -> json(
 				buildJsonObject {
 					put("catalog_url", config.catalogManifestUrl.orEmpty())
@@ -157,7 +185,16 @@ class SettingsActivity : ComponentActivity() {
 }
 
 @Composable
-private fun SettingsScreen(setupUrl: String?, config: LauncherConfig, revision: Int, simkl: SimklState, onSimkl: () -> Unit) {
+private fun SettingsScreen(
+	setupUrl: String?,
+	qrCaption: String?,
+	spotify: Boolean?, // null = not in this build, false = not connected, true = connected
+	onSpotify: () -> Unit,
+	config: LauncherConfig,
+	revision: Int,
+	simkl: SimklState,
+	onSimkl: () -> Unit,
+) {
 	val firstFocus = remember { FocusRequester() }
 	LaunchedEffect(Unit) { runCatching { firstFocus.requestFocus() } }
 	// Re-read config whenever the phone saved something.
@@ -177,7 +214,7 @@ private fun SettingsScreen(setupUrl: String?, config: LauncherConfig, revision: 
 						else BasicText("No network", style = LauncherType.Body, color = { Color.Black })
 					}
 					Spacer(Modifier.height(LauncherSpacing.Medium))
-					BasicText("Set up from your phone", style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
+					BasicText(qrCaption ?: "Set up from your phone", style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
 					BasicText(
 						"Scan the code on the same Wi-Fi. Works while this screen is open.",
 						style = LauncherType.CardSubtitle,
@@ -201,6 +238,15 @@ private fun SettingsScreen(setupUrl: String?, config: LauncherConfig, revision: 
 								onClick = onSimkl,
 								onImagery = false,
 								modifier = Modifier.focusRequester(firstFocus),
+							)
+						}
+					}
+					if (spotify != null) {
+						Section("Spotify", if (spotify) "Connected: Up next shows your queue" else if (qrCaption != null) "Scan the code with your phone and approve" else "Connect to show Up next while music plays") {
+							PillButton(
+								text = when { spotify -> "Sign out"; qrCaption != null -> "Cancel"; else -> "Connect" },
+								onClick = onSpotify,
+								onImagery = false,
 							)
 						}
 					}

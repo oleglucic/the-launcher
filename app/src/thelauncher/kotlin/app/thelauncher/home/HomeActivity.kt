@@ -15,7 +15,10 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.core.content.getSystemService
 import androidx.lifecycle.lifecycleScope
 import app.thelauncher.apps.Banners
@@ -124,7 +127,19 @@ class HomeActivity : ComponentActivity() {
 			val heroItems by model.hero.items.collectAsState()
 			val progress by model.progress.collectAsState()
 			val simklState by model.simkl.state.collectAsState()
-			val nowPlaying by remember { model.media.state() }.collectAsState(initial = NowPlaying.None)
+			val session by remember { model.media.state() }.collectAsState(initial = NowPlaying.None)
+			// Spotify's session has no queue: fetch "Up next" from the Web API on each track change.
+			val spotifyConnected by model.spotify.connected.collectAsState()
+			var webQueue by remember { mutableStateOf(emptyList<app.thelauncher.media.QueueTrack>()) }
+			val trackKey = (session as? NowPlaying.Music)?.let { it.title + "|" + it.artist }
+			LaunchedEffect(trackKey, spotifyConnected) {
+				webQueue = emptyList()
+				if (trackKey != null && spotifyConnected) {
+					kotlinx.coroutines.delay(1_500) // the Web API lags the session by a moment
+					webQueue = model.spotify.upNext()
+				}
+			}
+			val nowPlaying = session.let { s -> if (s is NowPlaying.Music && s.upNext.isEmpty() && webQueue.isNotEmpty()) s.copy(upNext = webQueue) else s }
 			val media = remember(heroItems, progress, simklState, nowPlaying) { HomeMedia(heroItems, model.hero.catalogLabel, progress, simklState, nowPlaying) }
 			LauncherTheme {
 				HomeRoot(

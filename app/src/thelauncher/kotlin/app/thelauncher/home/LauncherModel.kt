@@ -34,6 +34,7 @@ class LauncherModel(private val context: Context, private val scope: CoroutineSc
 
 	val simkl = Repos.simkl(context)
 	val media = app.thelauncher.media.MediaSessions(context)
+	val spotify = Repos.spotify(context)
 
 	/**
 	 * Continue watching: Nuvio's own Watch Next rows if Android lets us read them (live via
