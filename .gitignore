@@ -8,3 +8,12 @@ local.properties
 build/
 
 java_*.hprof
+
+# The Launcher: local-only files
+# Raw TV dumps (getprop contains the TV's serial number). Only the .md summaries are committed.
+/device/*.txt
+/Claude outputs/
+/.remember/
+/.claude/settings.local.json
+*.keystore
+*.jks
