@@ -262,6 +262,8 @@ private fun HomeContent(
 	val heroKind = playing::class
 	LaunchedEffect(heroKind) { if (playing != NowPlaying.None) requestWithRetry(heroFocus) }
 	val downFromHero = { if (!media.showsContinueRow) { onOpenAllApps(); true } else false }
+	val dockEntry = remember { FocusRequester() }
+	val upToDock = { runCatching { dockEntry.requestFocus() }; Unit }
 	Box(Modifier.fillMaxSize()) {
 		when (playing) {
 			is NowPlaying.Music -> AmbientGlow(playing.art, Modifier.fillMaxSize())
@@ -275,6 +277,7 @@ private fun HomeContent(
 		Column(Modifier.fillMaxSize().padding(horizontal = LauncherSpacing.SafeHorizontal, vertical = LauncherSpacing.SafeVertical)) {
 			TopBar(weather = weather) {
 				Dock(
+					modifier = Modifier.focusRequester(dockEntry),
 					apps = dock,
 					playStationOn = playStationOn,
 					movingKey = movingKey,
@@ -287,7 +290,7 @@ private fun HomeContent(
 			// The hero takes all the space the Continue watching row (pinned to the bottom) leaves.
 			Spacer(Modifier.weight(1f))
 			if (playing is NowPlaying.Music) {
-				MusicHero(playing, mainFocus = heroFocus, onOpenApp = actions::openSpotify, onDown = downFromHero)
+				MusicHero(playing, mainFocus = heroFocus, onOpenApp = actions::openSpotify, onDown = downFromHero, onUp = upToDock)
 			} else if (playing is NowPlaying.VideoPaused) {
 				VideoPausedHero(
 					playing,
@@ -295,6 +298,7 @@ private fun HomeContent(
 					onResume = { actions.resumeVideo(playing) },
 					onStartOver = { actions.startOverVideo(playing) },
 					onDown = downFromHero,
+					onUp = upToDock,
 				)
 			} else if (media.hero.isNotEmpty()) {
 				HeroContent(

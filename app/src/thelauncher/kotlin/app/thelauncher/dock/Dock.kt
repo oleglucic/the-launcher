@@ -13,6 +13,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import app.thelauncher.designsystem.component.SelectKeys
@@ -87,7 +89,10 @@ fun Dock(
 	glyphColor: Color = LauncherColors.White,
 ) {
 	val tint by animateColorAsState(glyphColor, tween(400), label = "dockTone")
-	Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+	Row(
+		modifier = modifier.focusRestorer().focusGroup(),
+		horizontalArrangement = Arrangement.spacedBy(6.dp),
+	) {
 		apps.forEach { app ->
 			key(app.key) {
 				DockItem(
