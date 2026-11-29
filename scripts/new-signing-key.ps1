@@ -5,7 +5,8 @@
 # If the key is lost, the TV can never install an update without uninstalling the launcher first.
 param(
     [string]$Repo = "oleglucic/the-launcher",
-    [string]$OutDir = (Join-Path $env:USERPROFILE "Documents\the-launcher-signing")
+    # Not under Documents: Windows "Controlled folder access" blocks keytool (java.exe) from writing there.
+    [string]$OutDir = (Join-Path $env:USERPROFILE "the-launcher-signing")
 )
 $ErrorActionPreference = "Stop"
 
