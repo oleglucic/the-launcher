@@ -174,8 +174,11 @@ class HeroRepository(context: Context) {
 		val year: String? = null,
 		val genres: List<String> = emptyList(),
 		val runtime: String? = null,
+		/** IMDb rating (from Cinemeta, Stremio's public metadata service; TMDB has none). */
 		val rating: String? = null,
 		val at: Long = 0,
+		/** Cache format; older entries (with TMDB scores) are refetched. */
+		val v: Int = 0,
 	)
 
 	/** Textless TMDB backdrop for any title (also used by Continue watching), cached 30 days. */
@@ -184,10 +187,10 @@ class HeroRepository(context: Context) {
 		return tmdbMutex.withLock {
 			val cache = readTmdbCache().toMutableMap()
 			val now = System.currentTimeMillis()
-			cache[id]?.takeIf { now - it.at < TMDB_TTL_MS }?.let { return@withLock it.backdrop }
+			cache[id]?.takeIf { it.v >= ART_VERSION && now - it.at < TMDB_TTL_MS }?.let { return@withLock it.backdrop }
 			val art = runCatching { fetchArt(key, HeroItem(id = id, type = type, title = "")) }
 				.onFailure { Timber.w(it, "TMDB failed for %s", id) }.getOrNull() ?: return@withLock null
-			cache[id] = art.copy(at = now)
+			cache[id] = art.copy(at = now, v = ART_VERSION)
 			tmdbFile.writeText(Http.json.encodeToString(MapSerializer(String.serializer(), Art.serializer()), cache))
 			art.backdrop
 		}
@@ -200,9 +203,9 @@ class HeroRepository(context: Context) {
 		var changed = false
 		for (item in _items.value) {
 			val cached = cache[item.id]
-			if (cached != null && now - cached.at < TMDB_TTL_MS) continue
+			if (cached != null && cached.v >= ART_VERSION && now - cached.at < TMDB_TTL_MS) continue
 			val art = runCatching { fetchArt(key, item) }.onFailure { Timber.w(it, "TMDB failed for %s", item.id) }.getOrNull() ?: continue
-			cache[item.id] = art.copy(at = now)
+			cache[item.id] = art.copy(at = now, v = ART_VERSION)
 			changed = true
 		}
 		if (changed) tmdbFile.writeText(Http.json.encodeToString(MapSerializer(String.serializer(), Art.serializer()), cache))
@@ -215,7 +218,7 @@ class HeroRepository(context: Context) {
 				genres = art.genres.ifEmpty { item.genres },
 				runtime = art.runtime ?: item.runtime,
 				rating = art.rating ?: item.rating,
-				ratingSource = if (art.rating != null) "tmdb" else item.ratingSource,
+				ratingSource = "imdb",
 				backdropUrl = art.backdrop ?: item.backdropUrl,
 				logoUrl = art.logo ?: item.logoUrl,
 			)
@@ -243,7 +246,7 @@ class HeroRepository(context: Context) {
 			}
 		}
 		val details = Http.json.parseToJsonElement(
-			Http.get("$TMDB/$tmdbType/$tmdbId?api_key=$key&language=en-US&append_to_response=images&include_image_language=en,null"),
+			Http.get("$TMDB/$tmdbType/$tmdbId?api_key=$key&language=en-US&append_to_response=images,external_ids&include_image_language=en,null"),
 		).jsonObject
 		val images = details["images"] as? JsonObject ?: JsonObject(emptyMap())
 		fun best(list: String, language: (String?) -> Boolean) = images[list]?.jsonArray.orEmpty()
@@ -255,7 +258,16 @@ class HeroRepository(context: Context) {
 		val logo = best("logos") { it == "en" }?.takeIf { it.endsWith(".png") } ?: best("logos") { it == "en" }
 		val minutes = details.str("runtime")?.toIntOrNull()
 			?: (details["episode_run_time"] as? JsonArray)?.firstOrNull()?.let { (it as? JsonPrimitive)?.contentOrNull?.toIntOrNull() }
-		val vote = details.str("vote_average")?.toDoubleOrNull()?.takeIf { it > 0 }
+		// IMDb rating by IMDb id from Cinemeta (public, no key). TMDB's own score isn't used.
+		val imdbId = item.id.takeIf { it.startsWith("tt") }?.substringBefore(":")
+			?: (details["external_ids"] as? JsonObject)?.str("imdb_id")
+		val imdbRating = imdbId?.let { id ->
+			runCatching {
+				val type = if (tmdbType == "movie") "movie" else "series"
+				(Http.json.parseToJsonElement(Http.get("https://v3-cinemeta.strem.io/meta/$type/$id.json")).jsonObject["meta"] as? JsonObject)
+					?.str("imdbRating")
+			}.getOrNull()
+		}
 		return Art(
 			backdrop = backdrop?.let { "$IMG/w780$it" },
 			logo = logo?.let { "$IMG/w500$it" },
@@ -264,7 +276,7 @@ class HeroRepository(context: Context) {
 			year = (details.str("release_date") ?: details.str("first_air_date"))?.take(4),
 			genres = (details["genres"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.str("name") }.take(2),
 			runtime = minutes?.let { if (it >= 60) "${it / 60} h ${"%02d".format(it % 60)} min" else "$it min" },
-			rating = vote?.let { "%.1f".format(java.util.Locale.US, it) },
+			rating = imdbRating,
 		)
 	}
 
@@ -280,6 +292,7 @@ class HeroRepository(context: Context) {
 
 	companion object {
 		private const val TMDB = "https://api.themoviedb.org/3"
+		private const val ART_VERSION = 2
 		private const val IMG = "https://image.tmdb.org/t/p"
 		private const val CATALOG_TTL_MS = 6 * 60 * 60 * 1000L
 		private const val TMDB_TTL_MS = 30L * 24 * 60 * 60 * 1000

@@ -48,6 +48,10 @@ import app.thelauncher.hero.HeroContent
 import app.thelauncher.hero.HeroItem
 import app.thelauncher.hero.Idle
 import app.thelauncher.hero.rememberHeroIndex
+import app.thelauncher.media.AmbientGlow
+import app.thelauncher.media.MusicHero
+import app.thelauncher.media.NowPlaying
+import app.thelauncher.media.VideoPausedHero
 import app.thelauncher.progress.ContinueWatchingRow
 import app.thelauncher.progress.ProgressItem
 import app.thelauncher.progress.SimklState
@@ -68,6 +72,9 @@ interface HomeActions {
 	fun infoHero(item: HeroItem)
 	fun openProgress(item: ProgressItem)
 	fun connectSimkl()
+	fun openSpotify()
+	fun resumeVideo(video: NowPlaying.VideoPaused)
+	fun startOverVideo(video: NowPlaying.VideoPaused)
 }
 
 /** What the hero and Continue watching show. */
@@ -77,6 +84,8 @@ data class HomeMedia(
 	val heroLabel: String = "",
 	val continueWatching: List<ProgressItem> = emptyList(),
 	val simkl: SimklState = SimklState.Off,
+	/** Hero priority: Nuvio paused > Spotify playing > Top picks carousel. */
+	val nowPlaying: NowPlaying = NowPlaying.None,
 ) {
 	/** Show the row when there's something to continue, or a "Connect Simkl" card to offer. */
 	val showsContinueRow: Boolean
@@ -160,6 +169,7 @@ fun HomeRoot(
 				onInfoHero = actions::infoHero,
 				onOpenProgress = actions::openProgress,
 				onConnectSimkl = actions::connectSimkl,
+				actions = actions,
 				dock = moveOrder ?: dock,
 				playStationOn = playStationOn,
 				weather = weather,
@@ -232,6 +242,7 @@ private fun HomeContent(
 	onInfoHero: (HeroItem) -> Unit,
 	onOpenProgress: (ProgressItem) -> Unit,
 	onConnectSimkl: () -> Unit,
+	actions: HomeActions,
 	dock: List<DockApp>,
 	playStationOn: Boolean,
 	weather: Weather?,
@@ -246,8 +257,17 @@ private fun HomeContent(
 ) {
 	val heroIndex = rememberHeroIndex(media.hero)
 	val current = media.hero.getOrNull(heroIndex.intValue)
+	val playing = media.nowPlaying
+	// When the hero kind changes (music starts/stops, video paused), put focus on its main control.
+	val heroKind = playing::class
+	LaunchedEffect(heroKind) { if (playing != NowPlaying.None) requestWithRetry(heroFocus) }
+	val downFromHero = { if (!media.showsContinueRow) { onOpenAllApps(); true } else false }
 	Box(Modifier.fillMaxSize()) {
-		if (current != null) HeroBackdrop(current, Modifier.fillMaxWidth().height(if (media.showsContinueRow) 430.dp else 540.dp))
+		when (playing) {
+			is NowPlaying.Music -> AmbientGlow(playing.art, Modifier.fillMaxSize())
+			is NowPlaying.VideoPaused -> AmbientGlow(playing.art, Modifier.fillMaxSize())
+			NowPlaying.None -> if (current != null) HeroBackdrop(current, Modifier.fillMaxWidth().height(if (media.showsContinueRow) 430.dp else 540.dp))
+		}
 		Column(Modifier.fillMaxSize().padding(horizontal = LauncherSpacing.SafeHorizontal, vertical = LauncherSpacing.SafeVertical)) {
 			TopBar(weather = weather) {
 				Dock(
@@ -262,7 +282,17 @@ private fun HomeContent(
 			}
 			// The hero takes all the space the Continue watching row (pinned to the bottom) leaves.
 			Spacer(Modifier.weight(1f))
-			if (media.hero.isNotEmpty()) {
+			if (playing is NowPlaying.Music) {
+				MusicHero(playing, mainFocus = heroFocus, onOpenApp = actions::openSpotify, onDown = downFromHero)
+			} else if (playing is NowPlaying.VideoPaused) {
+				VideoPausedHero(
+					playing,
+					mainFocus = heroFocus,
+					onResume = { actions.resumeVideo(playing) },
+					onStartOver = { actions.startOverVideo(playing) },
+					onDown = downFromHero,
+				)
+			} else if (media.hero.isNotEmpty()) {
 				HeroContent(
 					items = media.hero,
 					index = heroIndex.intValue,
