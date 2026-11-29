@@ -1,5 +1,8 @@
 package app.thelauncher.home
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,43 +13,204 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
+import app.thelauncher.allapps.AllAppsActions
+import app.thelauncher.allapps.AllAppsScreen
+import app.thelauncher.apps.LauncherItem
 import app.thelauncher.designsystem.LauncherColors
+import app.thelauncher.designsystem.LauncherMotion
 import app.thelauncher.designsystem.LauncherSpacing
 import app.thelauncher.designsystem.LauncherType
 import app.thelauncher.designsystem.component.LauncherIcons
 import app.thelauncher.designsystem.component.PillButton
+import app.thelauncher.dock.Dock
 import app.thelauncher.dock.DockApp
+import app.thelauncher.dock.DockFocusRequest
 import app.thelauncher.topbar.TopBar
 import app.thelauncher.weather.Weather
+import kotlinx.coroutines.delay
+
+/** Callbacks into the activity (launching, settings screens) and the model (dock changes). */
+interface HomeActions {
+	fun open(item: LauncherItem)
+	fun openNuvio()
+	fun appInfo(item: LauncherItem)
+	fun uninstall(item: LauncherItem)
+	fun addToDock(key: String, replacing: String?)
+	fun removeFromDock(key: String)
+	fun setDockOrder(keys: List<String>)
+}
 
 /**
- * Home. Milestone 4: top bar + dock. The hero (Top picks carousel, now playing) arrives in
- * milestone 5; until then a stand-in hero button holds the "main button" focus position, so
- * Up → dock and Down → back work as they will.
+ * Home and All apps as one vertical sheet: Down past Home's last row slides Home up and
+ * All apps in from below (~350 ms, translation only); Up from All apps' first row or Back
+ * slides back and focus returns to Home.
  */
 @Composable
-fun HomeScreen(
-	apps: List<DockApp>,
+fun HomeRoot(
+	items: List<LauncherItem>,
+	dock: List<DockApp>,
+	playStationOn: Boolean,
+	weather: Weather?,
+	homeFocusNonce: Int,
+	actions: HomeActions,
+) {
+	var allAppsOpen by remember { mutableStateOf(false) }
+	// Read only inside graphicsLayer lambdas (and through derivedStateOf), so the slide never
+	// recomposes Home or All apps: it only moves two layers.
+	val slide = animateFloatAsState(
+		targetValue = if (allAppsOpen) 1f else 0f,
+		animationSpec = tween(LauncherMotion.ScreenSlide, easing = LauncherMotion.EaseInOut),
+		label = "allAppsSlide",
+	)
+	val sliding by remember { derivedStateOf { slide.value > 0f } }
+	val heroFocus = remember { FocusRequester() }
+	val allAppsFocus = remember { FocusRequester() }
+
+	// Build the All apps grid quietly once Home has settled, so the first slide-up doesn't
+	// have to compose it (that frame took ~400 ms). It stays hidden (alpha 0) until opened.
+	var allAppsReady by remember { mutableStateOf(false) }
+	LaunchedEffect(Unit) {
+		delay(1500)
+		allAppsReady = true
+	}
+
+	// Dock move mode: the live order while moving; committed on OK, dropped on Back.
+	var movingKey by remember { mutableStateOf<String?>(null) }
+	var moveOrder by remember { mutableStateOf<List<DockApp>?>(null) }
+	var dockFocus by remember { mutableStateOf<DockFocusRequest?>(null) }
+	var focusNonce by remember { mutableIntStateOf(0) }
+	fun startMove(key: String) {
+		movingKey = key
+		moveOrder = dock
+	}
+
+	LaunchedEffect(homeFocusNonce) {
+		allAppsOpen = false
+		movingKey = null
+		moveOrder = null
+		requestWithRetry(heroFocus)
+	}
+	LaunchedEffect(allAppsOpen) {
+		if (allAppsOpen) requestWithRetry(allAppsFocus)
+		else if (dockFocus == null) requestWithRetry(heroFocus)
+	}
+	BackHandler(enabled = allAppsOpen) { allAppsOpen = false }
+
+	Box(Modifier.fillMaxSize().background(LauncherColors.Black)) {
+		Box(Modifier.fillMaxSize().graphicsLayer { translationY = -slide.value * size.height }) {
+			HomeContent(
+				dock = moveOrder ?: dock,
+				playStationOn = playStationOn,
+				weather = weather,
+				heroFocus = heroFocus,
+				movingKey = movingKey,
+				dockFocus = dockFocus,
+				onDockLongPress = ::startMove,
+				onDockMoveBy = { delta ->
+					moveOrder = moveOrder?.let { list ->
+						val from = list.indexOfFirst { it.key == movingKey }
+						val to = (from + delta).coerceIn(0, list.lastIndex)
+						if (from < 0 || from == to) list else list.toMutableList().apply { add(to, removeAt(from)) }
+					}
+				},
+				onDockMoveEnd = { commit ->
+					if (commit) moveOrder?.let { order -> actions.setDockOrder(order.map { it.key }) }
+					movingKey = null
+					moveOrder = null
+				},
+				onOpenAllApps = { dockFocus = null; allAppsOpen = true },
+				onOpenNuvio = actions::openNuvio,
+			)
+		}
+		if (allAppsReady || allAppsOpen || sliding) {
+			AllAppsScreen(
+				items = items,
+				dock = dock,
+				firstFocus = allAppsFocus,
+				modifier = Modifier.graphicsLayer {
+					translationY = (1f - slide.value) * size.height
+					alpha = if (slide.value == 0f) 0f else 1f // closed: skip drawing entirely
+				},
+				actions = object : AllAppsActions {
+					override fun open(item: LauncherItem) = actions.open(item)
+					override fun addToDock(key: String, replacing: String?) = actions.addToDock(key, replacing)
+					override fun removeFromDock(key: String) = actions.removeFromDock(key)
+					override fun appInfo(item: LauncherItem) = actions.appInfo(item)
+					override fun uninstall(item: LauncherItem) = actions.uninstall(item)
+					override fun close() { allAppsOpen = false }
+					override fun moveInDock(key: String) {
+						dockFocus = DockFocusRequest(key, ++focusNonce)
+						startMove(key)
+						allAppsOpen = false
+					}
+				},
+			)
+		}
+	}
+}
+
+/** Focus targets may not be composed in the very first frame (e.g. lazy grid items). */
+private suspend fun requestWithRetry(requester: FocusRequester) {
+	repeat(10) {
+		// requestFocus() returns false (or throws, depending on Compose version) when not attached yet.
+		val result: Any? = runCatching { requester.requestFocus() }.getOrNull()
+		if (result != null && result != false) return
+		delay(16)
+	}
+}
+
+/**
+ * Home content. Milestone 4b: top bar + dock. The hero (Top picks carousel, now playing)
+ * arrives in milestone 5; until then a stand-in hero button holds the "main button" focus
+ * position, and it's Home's last row, so Down from it opens All apps.
+ */
+@Composable
+private fun HomeContent(
+	dock: List<DockApp>,
 	playStationOn: Boolean,
 	weather: Weather?,
 	heroFocus: FocusRequester,
-	focusRequestKey: Int,
+	movingKey: String?,
+	dockFocus: DockFocusRequest?,
+	onDockLongPress: (String) -> Unit,
+	onDockMoveBy: (Int) -> Unit,
+	onDockMoveEnd: (Boolean) -> Unit,
+	onOpenAllApps: () -> Unit,
 	onOpenNuvio: () -> Unit,
 ) {
-	LaunchedEffect(focusRequestKey) { runCatching { heroFocus.requestFocus() } }
-
 	Box(
 		Modifier
 			.fillMaxSize()
-			.background(LauncherColors.Black)
 			.padding(horizontal = LauncherSpacing.SafeHorizontal, vertical = LauncherSpacing.SafeVertical),
 	) {
 		Column {
-			TopBar(apps = apps, playStationOn = playStationOn, weather = weather)
+			TopBar(weather = weather) {
+				Dock(
+					apps = dock,
+					playStationOn = playStationOn,
+					movingKey = movingKey,
+					focusRequest = dockFocus,
+					onLongPress = onDockLongPress,
+					onMoveBy = onDockMoveBy,
+					onMoveEnd = onDockMoveEnd,
+				)
+			}
 			Spacer(Modifier.height(150.dp))
 			BasicText("Top picks arrive in the next milestone.", style = LauncherType.Body, color = { LauncherColors.TextTertiary })
 			Spacer(Modifier.height(LauncherSpacing.Medium))
@@ -55,7 +219,10 @@ fun HomeScreen(
 				onClick = onOpenNuvio,
 				icon = LauncherIcons.Play,
 				onImagery = false,
-				modifier = Modifier.focusRequester(heroFocus),
+				// Home's last row: Down opens All apps.
+				modifier = Modifier
+					.focusRequester(heroFocus)
+					.onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) { onOpenAllApps(); true } else false },
 			)
 		}
 	}

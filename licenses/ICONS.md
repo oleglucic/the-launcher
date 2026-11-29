@@ -8,7 +8,7 @@ Generated into `app/src/thelauncher/res/drawable*/dock_*` by `scripts/icons/buil
 | YouTube (opens TizenTube) | Simple Icons `youtube.svg` (CC0 1.0) | Wikimedia Commons `YouTube_Logo_2017.svg` (public domain) |
 | PlayStation | Simple Icons `playstation.svg` (CC0 1.0) | Wikimedia Commons `PlayStation_logo_and_wordmark.svg` (public domain) |
 | Nuvio | NuvioMedia/NuvioTV `assets/brand/app_logo_mark.png` (GPL-3.0), turned into a white alpha mask | NuvioMedia/NuvioTV `assets/brand/app_logo_wordmark.png` (GPL-3.0), alpha mask |
-| Live TV (opens Move) | Drawn for The Launcher (`LauncherIcons.LiveTv`) | none: name in the launcher font |
+| Move | move.tv `cropped-move-favicon-192x192.png` (official site, Telekom Srbija), white alpha mask | move.tv `move-logo.png` (official site header), alpha mask |
 | Settings | Drawn for The Launcher (`LauncherIcons.Settings`) | none: name in the launcher font |
 
 Brand names and logos are trademarks of their owners; they're used only to label the apps they open.

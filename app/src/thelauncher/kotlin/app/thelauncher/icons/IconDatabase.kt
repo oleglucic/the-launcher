@@ -3,6 +3,7 @@ package app.thelauncher.icons
 import androidx.annotation.DrawableRes
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import app.thelauncher.designsystem.component.LauncherIcons
 import nl.ndat.tvlauncher.R
@@ -26,12 +27,15 @@ data class IconEntry(
 	/** true for PNG alpha masks (Nuvio): tinted black on the pill instead of drawn as-is. */
 	val wordmarkIsMask: Boolean = false,
 	/**
-	 * Optical balancing, measured on the TV. Glyphs fit a 16 dp box, then [glyphScale] evens out
-	 * visual weight (big solid shapes smaller, light outlines bigger). [wordmarkHeight] is set so
-	 * the lettering in every wordmark has about the same cap height (~7.5 dp).
+	 * Harmonised resting size (scripts/icons/dock_metrics.py method, measured on the TV): every
+	 * logo gets the same bounding *area* (w = B·√ratio, h = B/√ratio), then dense/solid logos are
+	 * nudged smaller and open/outline ones bigger (k = (mean density / density)^0.35, capped),
+	 * circles +4 %. [wordmarkHeight] gives every wordmark the same cap height (~7.5 dp).
 	 */
-	val glyphScale: Float = 1f,
+	val glyphSize: DpSize = DpSize(16.dp, 16.dp),
 	val wordmarkHeight: Dp = 13.dp,
+	/** Name in the dock when it differs from the app's own (TizenTube → "YouTube"). */
+	val dockLabel: String? = null,
 )
 
 object IconDatabase {
@@ -47,26 +51,29 @@ object IconDatabase {
 
 	private val youtube = IconEntry(
 		Glyph.Drawable(R.drawable.dock_glyph_youtube), R.drawable.dock_wordmark_youtube,
-		glyphScale = 0.97f, wordmarkHeight = 9.5.dp,
+		glyphSize = DpSize(16.0.dp, 11.3.dp), wordmarkHeight = 9.5.dp, dockLabel = "YouTube",
 	)
 
 	private val entries: Map<String, IconEntry> = mapOf(
 		NUVIO to IconEntry(
 			Glyph.Drawable(R.drawable.dock_glyph_nuvio), R.drawable.dock_wordmark_nuvio, wordmarkIsMask = true,
-			glyphScale = 1f, wordmarkHeight = 15.dp,
+			glyphSize = DpSize(14.8.dp, 16.4.dp), wordmarkHeight = 15.dp,
 		),
 		SPOTIFY to IconEntry(
 			Glyph.Drawable(R.drawable.dock_glyph_spotify), R.drawable.dock_wordmark_spotify,
-			glyphScale = 0.94f, wordmarkHeight = 14.5.dp,
+			glyphSize = DpSize(15.6.dp, 15.6.dp), wordmarkHeight = 14.5.dp,
 		),
 		TIZENTUBE to youtube,
 		STOCK_YOUTUBE to youtube,
-		MOVE to IconEntry(Glyph.Vector(LauncherIcons.LiveTv), glyphScale = 1.12f), // vector has padding in its 24 grid
+		MOVE to IconEntry(
+			Glyph.Drawable(R.drawable.dock_glyph_move), R.drawable.dock_wordmark_move, wordmarkIsMask = true,
+			glyphSize = DpSize(16.6.dp, 16.7.dp), wordmarkHeight = 8.5.dp, dockLabel = "Move", // all-caps wordmark: cap height = its height
+		),
 		PLAYSTATION_INPUT to IconEntry(
 			Glyph.Drawable(R.drawable.dock_glyph_playstation), R.drawable.dock_wordmark_playstation,
-			glyphScale = 0.92f, wordmarkHeight = 13.dp,
+			glyphSize = DpSize(19.0.dp, 14.7.dp), wordmarkHeight = 13.dp, dockLabel = "PlayStation",
 		),
-		SETTINGS to IconEntry(Glyph.Vector(LauncherIcons.Settings), glyphScale = 0.98f),
+		SETTINGS to IconEntry(Glyph.Vector(LauncherIcons.Settings), glyphSize = DpSize(17.3.dp, 17.3.dp), dockLabel = "Settings"),
 	)
 
 	operator fun get(packageName: String): IconEntry? = entries[packageName]

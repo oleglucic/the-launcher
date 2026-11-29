@@ -34,3 +34,14 @@ PSS 49 MB. Debug build for comparison: 11 % janky, 89 MB.
 | GPU p50 / p90 | 2 / 9 ms (vs 16–18 ms in the catalog: confirms the full-screen gradient was the GPU cost) |
 
 The janky frames are likely first-run JIT (no baseline profile yet, milestone 8).
+
+## 2026-11-29: All apps + dock customisation, test build 0.2.9
+
+| Metric | Result |
+|---|---|
+| Home → All apps slide (350 ms) | ~15 frames, 1–3 janky, p99 48–77 ms (first version: one 400 ms frame) |
+| All apps → Home | ~15 frames, 2 janky, p99 53 ms |
+| PSS with All apps built (13 banners as hardware bitmaps) | 48 MB |
+
+Fixes that got here: All apps grid pre-built 1.5 s after Home settles (hidden), slide value read only in layer lambdas (no recomposition per frame).
+**Open:** the slide runs ~43 fps, not 60. Revisit in the performance pass (milestone 8): baseline profile for this path, and check GPU cost of two full-screen layers.

@@ -3,6 +3,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
 	xmlns:tools="http://schemas.android.com/tools">
 
+	<!-- All apps → Uninstall (the system shows its own confirmation). -->
+	<uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+
 	<application>
 		<!-- Our Home replaces upstream's LauncherActivity (its code stays, unused, for easy merges). -->
 		<activity
