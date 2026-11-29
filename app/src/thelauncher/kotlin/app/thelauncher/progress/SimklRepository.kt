@@ -152,7 +152,9 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 			// Simkl's rule: check /sync/activities first, fetch lists only when something changed.
 			val activities = Http.json.parseToJsonElement(Http.get("$API/sync/activities?client_id=$clientId&$APP", headers = headers)).jsonObject
 			val all = activities.str("all")
-			if (!force && all != null && all == prefs.getString(KEY_ACTIVITY, null) && _items.value.isNotEmpty()) {
+			// Cards saved by an older version (old link format) are refetched once.
+			val upToDate = _items.value.all { it.intentUri == null || it.intentUri.contains("launchMode") }
+			if (!force && upToDate && all != null && all == prefs.getString(KEY_ACTIVITY, null) && _items.value.isNotEmpty()) {
 				prefs.edit { putLong(KEY_AT, now) }
 				// Nothing new on Simkl, but fill in TMDB art for cached cards that lack it.
 				if (_items.value.any { it.artUri?.contains("image.tmdb.org") != true }) {
@@ -217,7 +219,7 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 		return m.key to ProgressItem(
 			key = "simkl:p:${m.key}",
 			title = m.title,
-			subtitle = listOfNotNull(ep, "${(progress * 100).toInt()}% watched").joinToString(", "),
+			subtitle = listOfNotNull(ep, "${(progress * 100).toInt()}% watched".takeIf { progress >= 0.01f }).joinToString(", "),
 			progress = progress.takeIf { it > 0f },
 			artUri = m.poster,
 			intentUri = playIntent(m, season, number),

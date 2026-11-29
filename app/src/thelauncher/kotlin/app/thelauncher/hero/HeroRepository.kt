@@ -82,7 +82,9 @@ class HeroRepository(context: Context) {
 		val fetchedAt = prefs.getLong(KEY_FETCHED_AT, 0L)
 		val source = manifest + "#" + config.catalogNames.joinToString("|")
 		val sameSource = prefs.getString(KEY_SOURCE, null) == source
-		if (sameSource && now - fetchedAt < CATALOG_TTL_MS && _items.value.isNotEmpty()) {
+		// Items saved by an older version (no source catalog recorded) are refetched once.
+		val upToDate = _items.value.all { it.catalog != null }
+		if (sameSource && upToDate && now - fetchedAt < CATALOG_TTL_MS && _items.value.isNotEmpty()) {
 			enrich() // finish artwork for anything still missing
 			return@withLock
 		}
