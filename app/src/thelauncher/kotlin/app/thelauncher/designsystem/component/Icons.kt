@@ -1,6 +1,9 @@
 package app.thelauncher.designsystem.component
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
@@ -30,5 +33,52 @@ object LauncherIcons {
 	val SkipPrevious: ImageVector = icon("skip_previous") {
 		moveTo(18f, 6f); lineTo(9.5f, 12f); lineTo(18f, 18f); close()
 		moveTo(6f, 6f); lineTo(8f, 6f); lineTo(8f, 18f); lineTo(6f, 18f); close()
+	}
+
+	/** Live TV: a bold-framed screen, antenna and a "live" dot. Weight matched to the brand glyphs. */
+	val LiveTv: ImageVector = ImageVector.Builder("live_tv", 24.dp, 24.dp, 24f, 24f)
+		.path(fill = SolidColor(Color.White), pathFillType = PathFillType.EvenOdd) {
+			roundRect(2f, 7f, 22f, 21f, 3f) // outer frame
+			roundRect(4.6f, 9.6f, 19.4f, 18.4f, 1.2f) // inner (hole)
+			// live dot
+			moveTo(14.2f, 14f); arcTo(2.2f, 2.2f, 0f, true, true, 9.8f, 14f); arcTo(2.2f, 2.2f, 0f, true, true, 14.2f, 14f); close()
+		}
+		.path(
+			stroke = SolidColor(Color.White),
+			strokeLineWidth = 2.2f,
+			strokeLineCap = StrokeCap.Round,
+			strokeLineJoin = StrokeJoin.Round,
+		) {
+			moveTo(8f, 2.5f); lineTo(12f, 6.5f); lineTo(16f, 2.5f)
+		}
+		.build()
+
+	/** Settings: a solid gear with trapezoid teeth and a round hole. */
+	val Settings: ImageVector = ImageVector.Builder("settings", 24.dp, 24.dp, 24f, 24f)
+		.path(fill = SolidColor(Color.White), pathFillType = PathFillType.EvenOdd) {
+			val teeth = 8
+			val outer = 11f
+			val inner = 8.6f
+			val topHalf = 7.0 // degrees: half-width of a tooth's top
+			val baseHalf = 13.0 // degrees: half-width of a tooth's base
+			fun pt(r: Float, deg: Double) = Pair(
+				12f + r * kotlin.math.cos(Math.toRadians(deg)).toFloat(),
+				12f + r * kotlin.math.sin(Math.toRadians(deg)).toFloat(),
+			)
+			for (t in 0 until teeth) {
+				val c = t * 360.0 / teeth - 90.0
+				val points = listOf(pt(inner, c - baseHalf), pt(outer, c - topHalf), pt(outer, c + topHalf), pt(inner, c + baseHalf))
+				points.forEachIndexed { i, (x, y) -> if (t == 0 && i == 0) moveTo(x, y) else lineTo(x, y) }
+			}
+			close()
+			moveTo(15.6f, 12f); arcTo(3.6f, 3.6f, 0f, true, true, 8.4f, 12f); arcTo(3.6f, 3.6f, 0f, true, true, 15.6f, 12f); close()
+		}
+		.build()
+
+	private fun androidx.compose.ui.graphics.vector.PathBuilder.roundRect(l: Float, t: Float, r: Float, b: Float, rad: Float) {
+		moveTo(l + rad, t); lineTo(r - rad, t); arcTo(rad, rad, 0f, false, true, r, t + rad)
+		lineTo(r, b - rad); arcTo(rad, rad, 0f, false, true, r - rad, b)
+		lineTo(l + rad, b); arcTo(rad, rad, 0f, false, true, l, b - rad)
+		lineTo(l, t + rad); arcTo(rad, rad, 0f, false, true, l + rad, t); close()
 	}
 }
