@@ -22,7 +22,9 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.Color
 import app.thelauncher.designsystem.LauncherColors
-import app.thelauncher.hero.TopBarTones
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.TextStyle
 import app.thelauncher.designsystem.LauncherType
 import app.thelauncher.weather.Weather
 import nl.ndat.tvlauncher.util.composable.SystemBroadcastReceiver
@@ -37,20 +39,19 @@ import java.time.format.DateTimeFormatter
 fun TopBar(
 	weather: Weather?,
 	modifier: Modifier = Modifier,
-	tones: TopBarTones = TopBarTones.Light,
 	dock: @Composable () -> Unit,
 ) {
-	// Adaptive text: dark over bright backdrops, white over dark ones; eased, no scrim.
-	val left by animateColorAsState(tones.left, tween(400), label = "toneLeft")
-	val right by animateColorAsState(tones.right, tween(400), label = "toneRight")
+	// One colour everywhere (white). Legibility on bright art comes from the hero's targeted
+	// top protection gradient, plus a faint shadow as a fallback.
+	val right = LauncherColors.TextPrimary
 	Box(modifier.fillMaxWidth()) {
-		Row(Modifier.align(Alignment.CenterStart)) { ClockAndDate(left) }
+		Row(Modifier.align(Alignment.CenterStart)) { ClockAndDate(LauncherColors.TextPrimary) }
 		Box(Modifier.align(Alignment.Center)) { dock() }
 		if (weather != null) {
 			Row(Modifier.align(Alignment.CenterEnd)) {
-				BasicText(weather.condition, Modifier.alignByBaseline(), style = LauncherType.WeatherCondition, color = { right.copy(alpha = 0.72f) })
+				BasicText(weather.condition, Modifier.alignByBaseline(), style = LauncherType.WeatherCondition.withShadow(), color = { right.copy(alpha = 0.78f) })
 				Spacer(Modifier.width(10.dp))
-				BasicText(weather.temperature, Modifier.alignByBaseline(), style = LauncherType.WeatherTemp, color = { right })
+				BasicText(weather.temperature, Modifier.alignByBaseline(), style = LauncherType.WeatherTemp.withShadow(), color = { right })
 			}
 		}
 	}
@@ -79,7 +80,10 @@ private fun androidx.compose.foundation.layout.RowScope.ClockAndDate(color: Colo
 		},
 	) { _, _ -> time = now() }
 
-	BasicText(time.format(timeFormat), Modifier.alignByBaseline(), style = LauncherType.Clock, color = { color })
+	BasicText(time.format(timeFormat), Modifier.alignByBaseline(), style = LauncherType.Clock.withShadow(), color = { color })
 	Spacer(Modifier.width(10.dp))
-	BasicText(time.format(dateFormat), Modifier.alignByBaseline(), style = LauncherType.Date, color = { color.copy(alpha = 0.72f) })
+	BasicText(time.format(dateFormat), Modifier.alignByBaseline(), style = LauncherType.Date.withShadow(), color = { color.copy(alpha = 0.78f) })
 }
+
+/** Faint, wide shadow: invisible on dark art, keeps edges legible on bright spots. */
+private fun TextStyle.withShadow() = copy(shadow = Shadow(color = Color.Black.copy(alpha = 0.35f), offset = Offset(0f, 1f), blurRadius = 8f))

@@ -2,7 +2,9 @@ package app.thelauncher.hero
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -72,12 +74,15 @@ class Idle {
  * (~600 ms) between slides, fading to pure black at the left (behind the text) and bottom.
  */
 @Composable
-fun HeroBackdrop(item: HeroItem?, modifier: Modifier = Modifier, onTones: (TopBarTones) -> Unit = {}) {
+fun HeroBackdrop(item: HeroItem?, modifier: Modifier = Modifier) {
 	val context = LocalContext.current
 	val url = item?.backdropUrl
+	// Top-bar protection, as strong as this image needs (0 on dark images), eased in.
+	var protectionTarget by remember { mutableStateOf(0f) }
 	LaunchedEffect(url) {
-		onTones(if (url == null) TopBarTones.Light else runCatching { BackdropTone.tones(context, url, LEFT_SCRIM) }.getOrDefault(TopBarTones.Light))
+		protectionTarget = if (url == null) 0f else runCatching { BackdropTone.protection(context, url) }.getOrDefault(0f)
 	}
+	val protection by animateFloatAsState(protectionTarget, tween(LauncherMotion.Crossfade), label = "topProtection")
 	Box(modifier) {
 		Crossfade(targetState = item?.backdropUrl, animationSpec = tween(LauncherMotion.Crossfade), label = "backdrop") { url ->
 			if (url != null) {
@@ -96,8 +101,26 @@ fun HeroBackdrop(item: HeroItem?, modifier: Modifier = Modifier, onTones: (TopBa
 				Brush.horizontalGradient(0f to Color.Black.copy(alpha = LEFT_SCRIM), 0.36f to Color.Black.copy(alpha = 0.45f), 0.62f to Color.Transparent),
 			),
 		)
-		// Bottom: into the black page. (No top scrim: the top bar adapts its colour instead.)
+		// Bottom: into the black page.
 		Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black)))
+		// Top: targeted protection behind the top bar only, eased (easeOutSine-like) so there's
+		// no visible edge; strength from the image, drawn in the draw phase.
+		Box(
+			Modifier.fillMaxWidth().height(110.dp).drawBehind {
+				val a = protection
+				if (a > 0f) {
+					drawRect(
+						Brush.verticalGradient(
+							0f to Color.Black.copy(alpha = a),
+							0.3f to Color.Black.copy(alpha = a * 0.7f),
+							0.55f to Color.Black.copy(alpha = a * 0.38f),
+							0.8f to Color.Black.copy(alpha = a * 0.12f),
+							1f to Color.Transparent,
+						),
+					)
+				}
+			},
+		)
 	}
 }
 

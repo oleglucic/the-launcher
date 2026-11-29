@@ -47,7 +47,6 @@ import app.thelauncher.hero.HeroBackdrop
 import app.thelauncher.hero.HeroContent
 import app.thelauncher.hero.HeroItem
 import app.thelauncher.hero.Idle
-import app.thelauncher.hero.TopBarTones
 import app.thelauncher.hero.rememberHeroIndex
 import app.thelauncher.progress.ContinueWatchingRow
 import app.thelauncher.progress.ProgressItem
@@ -244,14 +243,11 @@ private fun HomeContent(
 ) {
 	val heroIndex = rememberHeroIndex(media.hero)
 	val current = media.hero.getOrNull(heroIndex.intValue)
-	var tones by remember { mutableStateOf(TopBarTones.Light) }
-	if (current == null) tones = TopBarTones.Light
 	Box(Modifier.fillMaxSize()) {
-		if (current != null) HeroBackdrop(current, Modifier.fillMaxWidth().height(400.dp)) { tones = it }
+		if (current != null) HeroBackdrop(current, Modifier.fillMaxWidth().height(400.dp))
 		Column(Modifier.fillMaxSize().padding(horizontal = LauncherSpacing.SafeHorizontal, vertical = LauncherSpacing.SafeVertical)) {
-			TopBar(weather = weather, tones = tones) {
+			TopBar(weather = weather) {
 				Dock(
-					glyphColor = tones.center,
 					apps = dock,
 					playStationOn = playStationOn,
 					movingKey = movingKey,
