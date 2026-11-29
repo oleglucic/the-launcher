@@ -64,7 +64,8 @@ interface HomeActions {
 	fun addToDock(key: String, replacing: String?)
 	fun removeFromDock(key: String)
 	fun setDockOrder(keys: List<String>)
-	fun openHero(item: HeroItem)
+	fun playHero(item: HeroItem)
+	fun infoHero(item: HeroItem)
 	fun openProgress(item: ProgressItem)
 	fun connectSimkl()
 }
@@ -155,7 +156,8 @@ fun HomeRoot(
 			HomeContent(
 				media = media,
 				idle = idle,
-				onOpenHero = actions::openHero,
+				onPlayHero = actions::playHero,
+				onInfoHero = actions::infoHero,
 				onOpenProgress = actions::openProgress,
 				onConnectSimkl = actions::connectSimkl,
 				dock = moveOrder ?: dock,
@@ -226,7 +228,8 @@ private suspend fun requestWithRetry(requester: FocusRequester) {
 private fun HomeContent(
 	media: HomeMedia,
 	idle: Idle,
-	onOpenHero: (HeroItem) -> Unit,
+	onPlayHero: (HeroItem) -> Unit,
+	onInfoHero: (HeroItem) -> Unit,
 	onOpenProgress: (ProgressItem) -> Unit,
 	onConnectSimkl: () -> Unit,
 	dock: List<DockApp>,
@@ -244,7 +247,7 @@ private fun HomeContent(
 	val heroIndex = rememberHeroIndex(media.hero)
 	val current = media.hero.getOrNull(heroIndex.intValue)
 	Box(Modifier.fillMaxSize()) {
-		if (current != null) HeroBackdrop(current, Modifier.fillMaxWidth().height(400.dp))
+		if (current != null) HeroBackdrop(current, Modifier.fillMaxWidth().height(if (media.showsContinueRow) 430.dp else 540.dp))
 		Column(Modifier.fillMaxSize().padding(horizontal = LauncherSpacing.SafeHorizontal, vertical = LauncherSpacing.SafeVertical)) {
 			TopBar(weather = weather) {
 				Dock(
@@ -257,7 +260,8 @@ private fun HomeContent(
 					onMoveEnd = onDockMoveEnd,
 				)
 			}
-			Spacer(Modifier.height(36.dp))
+			// The hero takes all the space the Continue watching row (pinned to the bottom) leaves.
+			Spacer(Modifier.weight(1f))
 			if (media.hero.isNotEmpty()) {
 				HeroContent(
 					items = media.hero,
@@ -266,12 +270,12 @@ private fun HomeContent(
 					catalogLabel = media.heroLabel,
 					idle = idle,
 					mainButtonFocus = heroFocus,
-					onOpen = onOpenHero,
+					onPlay = onPlayHero,
+					onInfo = onInfoHero,
 					onDownFromButtons = { if (!media.showsContinueRow) { onOpenAllApps(); true } else false },
 				)
 			} else {
 				// No catalog configured yet (or never loaded): a quiet stand-in hero.
-				Spacer(Modifier.height(110.dp))
 				PillButton(
 					text = "Open Nuvio",
 					onClick = onOpenNuvio,
@@ -285,7 +289,7 @@ private fun HomeContent(
 				)
 			}
 			if (media.showsContinueRow) {
-				Spacer(Modifier.height(22.dp))
+				Spacer(Modifier.height(26.dp))
 				ContinueWatchingRow(
 					items = media.continueWatching,
 					simkl = media.simkl,
@@ -293,6 +297,8 @@ private fun HomeContent(
 					onConnectSimkl = onConnectSimkl,
 					onDown = onOpenAllApps,
 				)
+			} else {
+				Spacer(Modifier.height(120.dp)) // keep the hero at the same height without the row
 			}
 		}
 	}

@@ -22,6 +22,7 @@ import app.thelauncher.apps.Banners
 import app.thelauncher.apps.LauncherItem
 import app.thelauncher.designsystem.LauncherTheme
 import app.thelauncher.hero.HeroItem
+import app.thelauncher.hero.NuvioLinks
 import app.thelauncher.icons.IconDatabase
 import app.thelauncher.images.Images
 import app.thelauncher.progress.ProgressItem
@@ -67,8 +68,9 @@ class HomeActivity : ComponentActivity() {
 		override fun addToDock(key: String, replacing: String?) = model.addToDock(key, replacing)
 		override fun removeFromDock(key: String) = model.removeFromDock(key)
 		override fun setDockOrder(keys: List<String>) = model.setDockOrder(keys)
-		override fun openHero(item: HeroItem) =
-			start(Intent(Intent.ACTION_VIEW, Uri.parse(item.nuvioUri)).setPackage(IconDatabase.NUVIO).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+		override fun playHero(item: HeroItem) =
+			start(NuvioLinks.play(item.type, item.id, item.title, backdrop = item.backdropUrl, logo = item.logoUrl))
+		override fun infoHero(item: HeroItem) = start(NuvioLinks.details(item.type, item.id))
 		override fun openProgress(item: ProgressItem) {
 			model.continueWatching.launchIntent(item)?.let(::start)
 		}

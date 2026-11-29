@@ -7,6 +7,7 @@ import androidx.compose.runtime.Immutable
 import androidx.core.content.edit
 import app.thelauncher.config.LauncherConfig
 import app.thelauncher.hero.HeroRepository
+import app.thelauncher.hero.NuvioLinks
 import app.thelauncher.net.Http
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -187,7 +188,9 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 
 	// --- mapping (pair.first = show/movie key, to dedupe paused vs next up)
 
-	private data class Meta(val key: String, val title: String, val type: String, val imdb: String?, val tmdb: String?, val poster: String?)
+	private data class Meta(val key: String, val title: String, val type: String, val imdb: String?, val tmdb: String?, val poster: String?) {
+		val contentId: String? get() = imdb ?: tmdb?.let { "tmdb:$it" }
+	}
 
 	private fun meta(obj: JsonObject?, type: String): Meta? {
 		obj ?: return null
@@ -207,7 +210,9 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 		val isMovie = o.str("type") == "movie"
 		val m = meta((if (isMovie) o["movie"] else o["show"]) as? JsonObject, if (isMovie) "movie" else "series") ?: return null
 		val episode = o["episode"] as? JsonObject
-		val ep = episode?.let { "S${it.str("season")} E${it.str("number") ?: it.str("episode")}" }
+		val season = episode?.str("season")?.toIntOrNull()
+		val number = (episode?.str("number") ?: episode?.str("episode"))?.toIntOrNull()
+		val ep = if (season != null && number != null) "S$season E$number" else null
 		val progress = (o.str("progress")?.toFloatOrNull() ?: 0f) / 100f
 		return m.key to ProgressItem(
 			key = "simkl:p:${m.key}",
@@ -215,7 +220,7 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 			subtitle = listOfNotNull(ep, "${(progress * 100).toInt()}% watched").joinToString(", "),
 			progress = progress.takeIf { it > 0f },
 			artUri = m.poster,
-			intentUri = nuvioIntent(m),
+			intentUri = playIntent(m, season, number),
 			lastEngagement = o.str("paused_at").toMillis(),
 		)
 	}
@@ -224,30 +229,31 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 		val next = o.str("next_to_watch") ?: return null // "S02E05"
 		val m = meta(o["show"] as? JsonObject, "series") ?: return null
 		val match = Regex("S(\\d+)E(\\d+)").find(next)
-		val label = match?.let { "S${it.groupValues[1].toInt()} E${it.groupValues[2].toInt()}" } ?: next
+		val season = match?.groupValues?.get(1)?.toIntOrNull()
+		val number = match?.groupValues?.get(2)?.toIntOrNull()
+		val label = if (season != null && number != null) "S$season E$number" else next
 		return m.key to ProgressItem(
 			key = "simkl:n:${m.key}",
 			title = m.title,
 			subtitle = "Next up: $label",
 			progress = null,
 			artUri = m.poster,
-			intentUri = nuvioIntent(m),
+			intentUri = playIntent(m, season, number),
 			lastEngagement = o.str("last_watched_at").toMillis(),
 		)
 	}
 
-	/** Opens the title in Nuvio (its page has Resume / the next episode). */
-	private fun nuvioIntent(m: Meta): String? {
-		val id = m.imdb ?: m.tmdb?.let { "tmdb:$it" } ?: return null
-		val uri = Uri.parse("nuvio://meta?type=${m.type}&id=${URLEncoder.encode(id, "UTF-8")}")
-		return Intent(Intent.ACTION_VIEW, uri).setPackage("com.nuvio.tv").toUri(Intent.URI_INTENT_SCHEME)
+	/** Plays (resumes) the movie or that exact episode in Nuvio, like Nuvio's own Watch Next. */
+	private fun playIntent(m: Meta, season: Int?, episode: Int?): String? {
+		val id = m.contentId ?: return null
+		return NuvioLinks.play(m.type, id, m.title, season, episode).toUri(Intent.URI_INTENT_SCHEME)
 	}
 
 	/** Prefer a textless 16:9 TMDB backdrop over Simkl's portrait poster. */
 	private suspend fun withArt(item: ProgressItem): ProgressItem {
-		val id = item.intentUri?.let { Regex("id=([^&#;]+)").find(it)?.groupValues?.get(1) }
-			?.let { java.net.URLDecoder.decode(it, "UTF-8") } ?: return item
-		val type = if (item.intentUri?.contains("type=movie") == true) "movie" else "series"
+		val id = item.intentUri?.let { Regex("S\\.contentId=([^;]+)").find(it)?.groupValues?.get(1) }
+			?.let { Uri.decode(it) } ?: return item
+		val type = if (item.intentUri?.contains("S.contentType=movie") == true) "movie" else "series"
 		val backdrop = hero.backdropFor(id, type) ?: return item
 		return item.copy(artUri = backdrop)
 	}

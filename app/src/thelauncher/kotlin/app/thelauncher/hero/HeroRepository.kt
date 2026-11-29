@@ -43,6 +43,8 @@ data class HeroItem(
 	val logoUrl: String? = null,
 	/** "imdb" (addon) or "tmdb" (TMDB vote average). */
 	val ratingSource: String = "imdb",
+	/** Name of the catalog this title came from (shown next to the carousel dots). */
+	val catalog: String? = null,
 ) {
 	/** Opens the title's page in Nuvio (see Nuvio's DeepLinkParser: nuvio://meta?type=&id=). */
 	val nuvioUri: String
@@ -141,6 +143,7 @@ class HeroRepository(context: Context) {
 			.mapNotNull { meta ->
 				val metaId = meta.str("imdb_id") ?: meta.str("id") ?: return@mapNotNull null
 				HeroItem(
+					catalog = catalog.str("name"),
 					id = metaId,
 					type = meta.str("type") ?: type,
 					title = meta.str("name") ?: return@mapNotNull null,

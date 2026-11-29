@@ -34,6 +34,10 @@ object LauncherColors {
 	val GlassFillStrong = Color(0x1FFFFFFF)
 	val GlassBorder = Color(0x1FFFFFFF)
 
+	/** Buttons at rest: a solid translucent fill that reads on any backdrop (no hairline glass). */
+	val ButtonRestOnImagery = Color(0x38FFFFFF)
+	val ButtonRestOnBlack = Color(0xFF1E1F21)
+
 	val FocusRing = Color(0xFFFFFFFF)
 	val ProgressTrack = Color(0x33FFFFFF)
 	val ProgressFill = Color(0xFFFFFFFF)
@@ -70,7 +74,7 @@ object LauncherSpacing {
 	val Large = 16.dp
 	val XLarge = 24.dp
 
-	val ButtonHeight = 30.dp
+	val ButtonHeight = 34.dp
 	val IconButtonSize = 32.dp
 	val IconButtonSizeLarge = 46.dp
 	val ProgressHeight = 3.dp

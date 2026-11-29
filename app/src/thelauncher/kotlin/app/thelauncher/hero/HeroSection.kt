@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,7 +54,7 @@ import app.thelauncher.designsystem.LauncherMotion
 import app.thelauncher.designsystem.LauncherSpacing
 import app.thelauncher.designsystem.LauncherType
 import app.thelauncher.designsystem.component.CarouselDots
-import app.thelauncher.designsystem.component.GlassPanel
+import app.thelauncher.designsystem.component.IconSquareButton
 import app.thelauncher.designsystem.component.LauncherIcons
 import app.thelauncher.designsystem.component.PillButton
 import app.thelauncher.images.Images
@@ -67,6 +68,7 @@ const val LEFT_SCRIM = 0.82f
 /** Mutable "last time the user pressed a key", read by the carousel; never triggers recomposition. */
 class Idle {
 	var lastInputAt: Long = 0L
+	var lastSlideAt: Long = System.currentTimeMillis()
 }
 
 /**
@@ -136,22 +138,28 @@ fun HeroContent(
 	catalogLabel: String,
 	idle: Idle,
 	mainButtonFocus: FocusRequester,
-	onOpen: (HeroItem) -> Unit,
+	onPlay: (HeroItem) -> Unit,
+	onInfo: (HeroItem) -> Unit,
 	onDownFromButtons: () -> Boolean,
 	modifier: Modifier = Modifier,
 ) {
 	val item = items.getOrNull(index)
-	var showInfo by remember(index) { mutableStateOf(false) }
 	val lifecycle = LocalLifecycleOwner.current.lifecycle
+	// The loop below outlives recompositions: read the *current* index/callback, not the
+	// values captured when it started (that bug made it advance once and then stop).
+	val currentIndex by rememberUpdatedState(index)
+	val currentOnIndexChange by rememberUpdatedState(onIndexChange)
 
-	// Auto-advance only while Home is in front and nobody touched the remote for ~8 s.
+	// Auto-advance every ~8 s while Home is in front and the remote hasn't been touched for ~8 s.
 	LaunchedEffect(items.size) {
 		if (items.size < 2) return@LaunchedEffect
 		lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
 			while (true) {
-				delay(LauncherMotion.CarouselInterval)
-				if (System.currentTimeMillis() - idle.lastInputAt >= LauncherMotion.CarouselInterval && !showInfo) {
-					onIndexChange((index + 1) % items.size)
+				delay(1_000)
+				val now = System.currentTimeMillis()
+				if (now - idle.lastInputAt >= LauncherMotion.CarouselInterval && now - idle.lastSlideAt >= LauncherMotion.CarouselInterval) {
+					idle.lastSlideAt = now
+					currentOnIndexChange((currentIndex + 1) % items.size)
 				}
 			}
 		}
@@ -184,7 +192,7 @@ fun HeroContent(
 				Spacer(Modifier.height(8.dp))
 				BasicText(
 					shown?.description.orEmpty(),
-					Modifier.width(400.dp).heightIn(min = 36.dp),
+					Modifier.width(470.dp).heightIn(min = 40.dp),
 					style = LauncherType.Body,
 					color = { LauncherColors.TextSecondary },
 					maxLines = 2,
@@ -193,7 +201,7 @@ fun HeroContent(
 			}
 		}
 		Spacer(Modifier.height(16.dp))
-		Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LauncherSpacing.Small)) {
+		Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LauncherSpacing.Medium)) {
 			fun Modifier.carouselKeys(isFirst: Boolean, isLast: Boolean) = onPreviewKeyEvent { e ->
 				if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
 				when {
@@ -204,27 +212,23 @@ fun HeroContent(
 				}
 			}
 			PillButton(
-				text = "Open in Nuvio",
-				onClick = { item?.let(onOpen) },
+				text = "Play in Nuvio",
+				onClick = { item?.let(onPlay) },
 				icon = LauncherIcons.Play,
 				modifier = Modifier.focusRequester(mainButtonFocus).carouselKeys(isFirst = true, isLast = false),
 			)
-			PillButton(
-				text = if (showInfo) "Less info" else "More info",
-				onClick = { showInfo = !showInfo },
+			IconSquareButton(
+				icon = LauncherIcons.Info,
+				contentDescription = "More info in Nuvio",
+				onClick = { item?.let(onInfo) },
 				modifier = Modifier.carouselKeys(isFirst = false, isLast = true),
 			)
 			Spacer(Modifier.weight(1f))
 			if (items.size > 1) {
-				BasicText(catalogLabel, style = LauncherType.Label, color = { LauncherColors.TextTertiary })
+				// The catalog the current title comes from (mixed catalogs: changes per slide).
+				BasicText(item?.catalog ?: catalogLabel, style = LauncherType.Label, color = { LauncherColors.TextTertiary })
 				Spacer(Modifier.width(LauncherSpacing.Medium))
 				CarouselDots(count = items.size, selected = index)
-			}
-		}
-		if (showInfo && item?.description != null) {
-			Spacer(Modifier.height(10.dp))
-			GlassPanel(Modifier.widthIn(max = 520.dp), strong = true) {
-				BasicText(item.description, Modifier.padding(14.dp), style = LauncherType.Body, color = { LauncherColors.TextPrimary })
 			}
 		}
 	}

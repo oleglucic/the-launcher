@@ -30,7 +30,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.thelauncher.designsystem.LauncherColors
 import app.thelauncher.designsystem.LauncherRadius
+import androidx.compose.ui.layout.layout
 import app.thelauncher.designsystem.LauncherShapes
+import app.thelauncher.designsystem.LauncherSpacing
 import app.thelauncher.designsystem.LauncherType
 import app.thelauncher.designsystem.component.ProgressBar
 import app.thelauncher.designsystem.component.Tile
@@ -59,10 +61,16 @@ fun ContinueWatchingRow(
 		Spacer(Modifier.height(8.dp))
 		LazyRow(
 			horizontalArrangement = Arrangement.spacedBy(14.dp),
-			// Room for the focus scale + ring at the ends.
-			contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+			// Full-bleed: the row reaches the screen edges and pads its content back to the safe
+			// area, so a focused (scaled) card at either end is never clipped.
+			contentPadding = PaddingValues(horizontal = LauncherSpacing.SafeHorizontal, vertical = 10.dp),
 			modifier = Modifier
-				.padding(horizontal = (-6).dp.coerceAtLeast(0.dp))
+				.layout { measurable, constraints ->
+					val bleed = LauncherSpacing.SafeHorizontal.roundToPx()
+					val wide = constraints.copy(minWidth = constraints.minWidth + 2 * bleed, maxWidth = constraints.maxWidth + 2 * bleed)
+					val placeable = measurable.measure(wide)
+					layout(placeable.width - 2 * bleed, placeable.height) { placeable.place(-bleed, 0) }
+				}
 				.onPreviewKeyEvent { e ->
 					if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) { onDown(); true } else false
 				},
