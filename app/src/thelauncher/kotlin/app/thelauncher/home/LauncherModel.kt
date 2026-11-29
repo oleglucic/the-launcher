@@ -28,11 +28,11 @@ import kotlinx.coroutines.launch
 /** Home's state: installed items, the dock, weather. Lives as long as the Home activity. */
 class LauncherModel(private val context: Context, private val scope: CoroutineScope) {
 	val playStation = PlayStationInput(context)
-	val weather = WeatherRepository(context)
-	val hero = HeroRepository(context)
+	val weather = Repos.weather(context)
+	val hero = Repos.hero(context)
 	val continueWatching = ContinueWatching(context)
 
-	val simkl = SimklRepository(context, hero)
+	val simkl = Repos.simkl(context)
 
 	/**
 	 * Continue watching: Nuvio's own Watch Next rows if Android lets us read them (live via

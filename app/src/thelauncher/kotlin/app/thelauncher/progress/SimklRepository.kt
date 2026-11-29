@@ -241,7 +241,7 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 
 	/** Prefer a textless 16:9 TMDB backdrop over Simkl's portrait poster. */
 	private suspend fun withArt(item: ProgressItem): ProgressItem {
-		val id = item.intentUri?.let { Regex("id=([^&]+)").find(it)?.groupValues?.get(1) }
+		val id = item.intentUri?.let { Regex("id=([^&#;]+)").find(it)?.groupValues?.get(1) }
 			?.let { java.net.URLDecoder.decode(it, "UTF-8") } ?: return item
 		val type = if (item.intentUri?.contains("type=movie") == true) "movie" else "series"
 		val backdrop = hero.backdropFor(id, type) ?: return item

@@ -67,7 +67,8 @@ import nl.ndat.tvlauncher.BuildConfig
  */
 class SettingsActivity : ComponentActivity() {
 	private val config by lazy { LauncherConfig(applicationContext) }
-	private val simkl by lazy { SimklRepository(applicationContext, HeroRepository(applicationContext)) }
+	private val simkl by lazy { app.thelauncher.home.Repos.simkl(applicationContext) }
+	private val hero by lazy { app.thelauncher.home.Repos.hero(applicationContext) }
 	private var server: SetupServer? = null
 	private val setupUrl = mutableStateOf<String?>(null)
 	private val revision = mutableStateOf(0) // bumps when the phone saved something
@@ -143,7 +144,9 @@ class SettingsActivity : ComponentActivity() {
 				val url = body["catalog_url"].str().orEmpty()
 				if (url.isNotEmpty() && !url.startsWith("https://")) return err("The addon URL must start with https://")
 				config.save(url, body["catalog_names"].str().orEmpty(), body["tmdb_key"].str())
-				revision.value++
+				// Show it right away: update this screen, and refetch the hero for Home now.
+				kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { revision.value++ }
+				lifecycleScope.launch { runCatching { hero.refreshNow() } }
 				json(buildJsonObject { put("ok", true) })
 			}
 			else -> SetupServer.Response(404, "text/plain", "Not found")

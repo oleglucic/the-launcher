@@ -25,7 +25,10 @@ import app.thelauncher.hero.HeroItem
 import app.thelauncher.icons.IconDatabase
 import app.thelauncher.images.Images
 import app.thelauncher.progress.ProgressItem
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
@@ -83,6 +86,19 @@ class HomeActivity : ComponentActivity() {
 			override fun handleOnBackPressed() = Unit
 		})
 		getSystemService<LauncherApps>()?.registerCallback(packageCallback, Handler(Looper.getMainLooper()))
+
+		// Home can stay on screen for days: once an hour, refresh whatever is stale (weather > 1 h,
+		// catalogs > 6 h, so new picks at least daily). Only while Home is in front.
+		lifecycleScope.launch {
+			repeatOnLifecycle(Lifecycle.State.RESUMED) {
+				while (true) {
+					delay(60 * 60 * 1000L)
+					model.weather.refreshIfStale()
+					model.hero.refreshIfStale()
+					model.simkl.refresh()
+				}
+			}
+		}
 
 		setContent {
 			val items by model.items.collectAsState()

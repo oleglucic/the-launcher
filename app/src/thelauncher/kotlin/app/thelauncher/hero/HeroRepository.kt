@@ -69,6 +69,12 @@ class HeroRepository(context: Context) {
 
 	val catalogLabel: String get() = prefs.getString(KEY_LABEL, null) ?: config.catalogNames.firstOrNull().orEmpty()
 
+	/** Settings changed (addon, catalogs, TMDB key): refetch now, ignoring the cache age. */
+	suspend fun refreshNow() {
+		prefs.edit { remove(KEY_FETCHED_AT) }
+		refreshIfStale()
+	}
+
 	suspend fun refreshIfStale(now: Long = System.currentTimeMillis()) = mutex.withLock {
 		val manifest = config.catalogManifestUrl ?: return@withLock
 		val fetchedAt = prefs.getLong(KEY_FETCHED_AT, 0L)
