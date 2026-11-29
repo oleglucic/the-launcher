@@ -11,3 +11,15 @@ Method: `am force-stop`, then `am start -W` (TotalTime), PSS from `dumpsys memin
 
 APK size: 1.7 MB release (debug build was 14 MB, 5.0 s cold start, 67 MB PSS).
 Budget (ARCHITECTURE §10, adjusted for this 913 MB TV): cold start ≤ 1.5 s, PSS ≤ 60–70 MB.
+
+## 2026-11-29: design catalog, signed test build 0.1.1 (R8, no baseline profile)
+
+Catalog screen = full music-playing layout with marquee, ticking progress bar and carousel dots animating.
+
+| Scenario | Frames | Janky (missed deadline) | GPU p50 / p90 | Note |
+|---|---|---|---|---|
+| D-pad navigation, 18 moves | 1070 (~60 fps) | 1 (0.09 %) | 17 / 18 ms | |
+| Idle 10 s (marquee + progress + dots) | 587 (~59 fps) | 4 (0.68 %) | 16 / 18 ms | |
+
+PSS 49 MB. Debug build for comparison: 11 % janky, 89 MB.
+**Risk:** GPU time is ~16–18 ms per frame, right at the 16.7 ms budget. The full-screen radial "ambient" gradient is the likely main cost; for the real ambient (milestone 6) use a small precomputed bitmap, scaled up, and measure again.

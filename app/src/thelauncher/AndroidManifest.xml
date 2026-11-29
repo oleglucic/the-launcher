@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Launcher additions, merged into upstream's manifest. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+	<application>
+		<!--
+			Design catalog: every token and component on one screen, for checking on the TV.
+			Protected by DUMP, so only adb shell can open it:
+			adb shell am start -n app.thelauncher.tv/app.thelauncher.designsystem.catalog.DesignCatalogActivity
+		-->
+		<activity
+			android:name="app.thelauncher.designsystem.catalog.DesignCatalogActivity"
+			android:excludeFromRecents="true"
+			android:exported="true"
+			android:permission="android.permission.DUMP"
+			android:theme="@style/Theme.TVLauncher" />
+	</application>
+
+</manifest>
