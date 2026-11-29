@@ -41,6 +41,8 @@ data class HeroItem(
 	val backdropUrl: String? = null,
 	/** TMDB title logo (PNG, transparent) when known. */
 	val logoUrl: String? = null,
+	/** "imdb" (addon) or "tmdb" (TMDB vote average). */
+	val ratingSource: String = "imdb",
 ) {
 	/** Opens the title's page in Nuvio (see Nuvio's DeepLinkParser: nuvio://meta?type=&id=). */
 	val nuvioUri: String
@@ -148,10 +150,22 @@ class HeroRepository(context: Context) {
 			.take(MAX_ITEMS)
 	}
 
-	// --- TMDB: textless backdrop + title logo per title, cached 30 days
+	// --- TMDB (with the user's key): the catalog only supplies IDs; title, overview, year,
+	// genres, runtime, rating, textless backdrop and title logo come from TMDB. One request per
+	// title (details + images appended), cached 30 days. Without a key: the addon's own data.
 
 	@Serializable
-	private data class Art(val backdrop: String? = null, val logo: String? = null, val at: Long = 0)
+	private data class Art(
+		val backdrop: String? = null,
+		val logo: String? = null,
+		val title: String? = null,
+		val overview: String? = null,
+		val year: String? = null,
+		val genres: List<String> = emptyList(),
+		val runtime: String? = null,
+		val rating: String? = null,
+		val at: Long = 0,
+	)
 
 	/** Textless TMDB backdrop for any title (also used by Continue watching), cached 30 days. */
 	suspend fun backdropFor(id: String, type: String): String? {
@@ -183,7 +197,17 @@ class HeroRepository(context: Context) {
 		if (changed) tmdbFile.writeText(Http.json.encodeToString(MapSerializer(String.serializer(), Art.serializer()), cache))
 		_items.value = _items.value.map { item ->
 			val art = cache[item.id] ?: return@map item
-			item.copy(backdropUrl = art.backdrop ?: item.backdropUrl, logoUrl = art.logo ?: item.logoUrl)
+			item.copy(
+				title = art.title ?: item.title,
+				description = art.overview ?: item.description,
+				year = art.year ?: item.year,
+				genres = art.genres.ifEmpty { item.genres },
+				runtime = art.runtime ?: item.runtime,
+				rating = art.rating ?: item.rating,
+				ratingSource = if (art.rating != null) "tmdb" else item.ratingSource,
+				backdropUrl = art.backdrop ?: item.backdropUrl,
+				logoUrl = art.logo ?: item.logoUrl,
+			)
 		}
 	}
 
@@ -207,9 +231,10 @@ class HeroRepository(context: Context) {
 				else -> error("Not on TMDB: ${item.id}")
 			}
 		}
-		val images = Http.json.parseToJsonElement(
-			Http.get("$TMDB/$tmdbType/$tmdbId/images?api_key=$key&include_image_language=en,null"),
+		val details = Http.json.parseToJsonElement(
+			Http.get("$TMDB/$tmdbType/$tmdbId?api_key=$key&language=en-US&append_to_response=images&include_image_language=en,null"),
 		).jsonObject
+		val images = details["images"] as? JsonObject ?: JsonObject(emptyMap())
 		fun best(list: String, language: (String?) -> Boolean) = images[list]?.jsonArray.orEmpty()
 			.map { it.jsonObject }
 			.filter { language(it.str("iso_639_1")) }
@@ -217,9 +242,18 @@ class HeroRepository(context: Context) {
 			?.str("file_path")
 		val backdrop = best("backdrops") { it == null } ?: best("backdrops") { true }
 		val logo = best("logos") { it == "en" }?.takeIf { it.endsWith(".png") } ?: best("logos") { it == "en" }
+		val minutes = details.str("runtime")?.toIntOrNull()
+			?: (details["episode_run_time"] as? JsonArray)?.firstOrNull()?.let { (it as? JsonPrimitive)?.contentOrNull?.toIntOrNull() }
+		val vote = details.str("vote_average")?.toDoubleOrNull()?.takeIf { it > 0 }
 		return Art(
 			backdrop = backdrop?.let { "$IMG/w780$it" },
 			logo = logo?.let { "$IMG/w500$it" },
+			title = details.str("title") ?: details.str("name"),
+			overview = details.str("overview"),
+			year = (details.str("release_date") ?: details.str("first_air_date"))?.take(4),
+			genres = (details["genres"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.str("name") }.take(2),
+			runtime = minutes?.let { if (it >= 60) "${it / 60} h ${"%02d".format(it % 60)} min" else "$it min" },
+			rating = vote?.let { "%.1f".format(java.util.Locale.US, it) },
 		)
 	}
 

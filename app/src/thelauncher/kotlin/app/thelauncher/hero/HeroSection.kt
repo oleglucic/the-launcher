@@ -176,7 +176,7 @@ fun HeroContent(
 					shown?.year,
 					shown?.genres?.takeIf { it.isNotEmpty() }?.joinToString(", "),
 					shown?.runtime,
-					shown?.rating?.let { "IMDb $it" },
+					shown?.rating?.let { if (shown.ratingSource == "tmdb") "TMDB $it" else "IMDb $it" },
 				)
 				Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
 					meta.forEach { BasicText(it, style = LauncherType.HeroMeta, color = { LauncherColors.TextPrimary.copy(alpha = 0.85f) }) }
