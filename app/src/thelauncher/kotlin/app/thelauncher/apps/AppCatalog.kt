@@ -21,6 +21,8 @@ data class LauncherItem(
 	val packageName: String? = null,
 	val isSystemApp: Boolean = false,
 	val isInput: Boolean = false,
+	/** Where to take the banner from, when not the item's own launch activity. */
+	val bannerIntent: Intent? = null,
 )
 
 /**
@@ -29,7 +31,28 @@ data class LauncherItem(
  */
 object AppCatalog {
 	fun load(context: Context, playStation: PlayStationInput): List<LauncherItem> =
-		apps(context).sortedBy { it.label.lowercase() } + inputs(context, playStation)
+		foldYouTubeShortcut(apps(context)).sortedBy { it.label.lowercase() } + inputs(context, playStation)
+
+	/** Shortcut-maker apps ("ATV Launcher" shortcuts) installed only to open another app. */
+	private const val SHORTCUT_MAKER_PREFIX = "de.eye_interactive.atvl."
+
+	/**
+	 * Oleg's YouTube is TizenTube. A "YouTube" shortcut app exists only so the stock launcher
+	 * shows a YouTube tile that opens TizenTube; here it's folded into one "YouTube" tile that
+	 * opens TizenTube directly and borrows the shortcut's YouTube banner.
+	 */
+	private fun foldYouTubeShortcut(apps: List<LauncherItem>): List<LauncherItem> {
+		val tizenTube = apps.firstOrNull { it.key == IconDatabase.TIZENTUBE } ?: return apps
+		val shortcut = apps.firstOrNull { it.key.startsWith(SHORTCUT_MAKER_PREFIX) && it.label.equals("YouTube", ignoreCase = true) }
+		val merged = tizenTube.copy(label = "YouTube", bannerIntent = shortcut?.launchIntent)
+		return apps.mapNotNull { item ->
+			when (item) {
+				shortcut -> null
+				tizenTube -> merged
+				else -> item
+			}
+		}
+	}
 
 	private fun apps(context: Context): List<LauncherItem> {
 		val pm = context.packageManager

@@ -27,7 +27,8 @@ object Banners {
 		val bitmap = withContext(Dispatchers.IO) {
 			val pm = context.packageManager
 			runCatching {
-				val drawable = pm.getActivityBanner(item.launchIntent)
+				val drawable = item.bannerIntent?.let { pm.getActivityBanner(it) }
+					?: pm.getActivityBanner(item.launchIntent)
 					?: item.packageName?.let { pm.getApplicationBanner(it) }
 				drawable?.toBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)?.toHardware()?.asImageBitmap()
 			}.getOrNull()
