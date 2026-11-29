@@ -28,6 +28,17 @@
 			</intent-filter>
 		</activity>
 
+		<!-- Now playing: being an enabled notification listener lets us read media sessions.
+			Grant once: adb shell cmd notification allow_listener app.thelauncher.tv/app.thelauncher.media.MediaListenerService -->
+		<service
+			android:name="app.thelauncher.media.MediaListenerService"
+			android:exported="true"
+			android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+			<intent-filter>
+				<action android:name="android.service.notification.NotificationListenerService" />
+			</intent-filter>
+		</service>
+
 		<!-- Launcher settings: QR code for phone setup, Simkl, About. Opened from All apps. -->
 		<activity
 			android:name="app.thelauncher.settings.SettingsActivity"

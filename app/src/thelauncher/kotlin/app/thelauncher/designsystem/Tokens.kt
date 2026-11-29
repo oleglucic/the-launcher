@@ -98,7 +98,7 @@ object LauncherMotion {
 	const val ReturnFade = 200 // back to home, image fade-in
 	const val Stagger = 160 // pause before the next title rises in
 	const val AmbientModeDissolve = 1500
-	const val CarouselInterval = 8000L
+	const val CarouselInterval = 12_000L // long enough to read a title and its description
 
 	/** Focus scale: content items grow ~8 %, dock pill ~6 %. */
 	const val FocusScale = 1.08f

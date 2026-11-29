@@ -25,6 +25,8 @@ import app.thelauncher.hero.HeroItem
 import app.thelauncher.hero.NuvioLinks
 import app.thelauncher.icons.IconDatabase
 import app.thelauncher.images.Images
+import app.thelauncher.media.MediaSessions
+import app.thelauncher.media.NowPlaying
 import app.thelauncher.progress.ProgressItem
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -74,6 +76,18 @@ class HomeActivity : ComponentActivity() {
 		override fun openProgress(item: ProgressItem) {
 			model.continueWatching.launchIntent(item)?.let(::start)
 		}
+		override fun openSpotify() {
+			packageManager.getLeanbackLaunchIntentForPackage(MediaSessions.SPOTIFY)?.let { start(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+		}
+		override fun resumeVideo(video: NowPlaying.VideoPaused) {
+			video.controls.play()
+			bringToFront(video.controls.packageName)
+		}
+		override fun startOverVideo(video: NowPlaying.VideoPaused) {
+			video.controls.seekTo(0)
+			video.controls.play()
+			bringToFront(video.controls.packageName)
+		}
 		override fun connectSimkl() {
 			if (simklSignIn?.isActive == true) return
 			simklSignIn = lifecycleScope.launch { runCatching { model.simkl.signIn() }.onFailure { Timber.w(it, "Simkl sign-in failed") } }
@@ -110,7 +124,8 @@ class HomeActivity : ComponentActivity() {
 			val heroItems by model.hero.items.collectAsState()
 			val progress by model.progress.collectAsState()
 			val simklState by model.simkl.state.collectAsState()
-			val media = remember(heroItems, progress, simklState) { HomeMedia(heroItems, model.hero.catalogLabel, progress, simklState) }
+			val nowPlaying by remember { model.media.state() }.collectAsState(initial = NowPlaying.None)
+			val media = remember(heroItems, progress, simklState, nowPlaying) { HomeMedia(heroItems, model.hero.catalogLabel, progress, simklState, nowPlaying) }
 			LauncherTheme {
 				HomeRoot(
 					items = items,
@@ -157,6 +172,12 @@ class HomeActivity : ComponentActivity() {
 	override fun onDestroy() {
 		getSystemService<LauncherApps>()?.unregisterCallback(packageCallback)
 		super.onDestroy()
+	}
+
+	/** Brings the app's existing task (e.g. Nuvio's player) back to the front. */
+	private fun bringToFront(packageName: String) {
+		(packageManager.getLeanbackLaunchIntentForPackage(packageName) ?: packageManager.getLaunchIntentForPackage(packageName))
+			?.let { start(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) }
 	}
 
 	private fun start(intent: Intent) {
