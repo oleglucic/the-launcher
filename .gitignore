@@ -17,3 +17,4 @@ java_*.hprof
 /.claude/settings.local.json
 *.keystore
 *.jks
+!/app/debug.keystore

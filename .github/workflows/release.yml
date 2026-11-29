@@ -1,10 +1,17 @@
 name: The Launcher / Release
 
 # Push a tag like v0.1.0 → signed release APK + update.json on GitHub Releases.
+# Or run it by hand on any branch ("test build"): same signed APK, uploaded as a workflow
+# artifact only, for measuring on the TV before a real release.
 on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version for the test build, e.g. 0.1.1 (must be higher than what's on the TV)"
+        required: true
 
 permissions:
   contents: write
@@ -36,7 +43,7 @@ jobs:
 
       - name: Assemble release APK
         env:
-          VERSION_NAME: ${{ github.ref_name }}
+          VERSION_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
           SIGNING_KEYSTORE_FILE: ${{ runner.temp }}/release.keystore
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
@@ -47,8 +54,10 @@ jobs:
 
       - name: Prepare release files
         id: files
+        env:
+          VERSION_IN: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${VERSION_IN#v}"
           APK_SRC=$(find app/build/outputs/apk/release -name "*.apk" | head -1)
           if [ -z "$APK_SRC" ] || [[ "$APK_SRC" == *unsigned* ]]; then
             echo "::error::No signed release APK found ($APK_SRC)"; exit 1
@@ -71,7 +80,16 @@ jobs:
           cat dist/update.json
           rm -f "$RUNNER_TEMP/release.keystore"
 
+      - name: Upload test build
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: test-build
+          retention-days: 7
+          path: dist/
+
       - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" dist/* --title "The Launcher $GITHUB_REF_NAME" --generate-notes

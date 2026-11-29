@@ -21,6 +21,17 @@ android {
 		versionName = versionNameEnv
 	}
 
+	// Fixed debug key (committed; standard "android" passwords) so CI debug builds from
+	// different runners can update each other on the TV.
+	signingConfigs {
+		debug {
+			storeFile = file("debug.keystore")
+			storePassword = "android"
+			keyAlias = "androiddebugkey"
+			keyPassword = "android"
+		}
+	}
+
 	if (hasSigning) {
 		signingConfigs {
 			release {

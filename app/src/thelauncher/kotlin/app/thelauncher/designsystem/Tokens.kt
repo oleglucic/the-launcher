@@ -30,9 +30,9 @@ object LauncherColors {
 	val TileBorder = Color(0x14FFFFFF)
 
 	/** Glass: only on top of imagery (hero, now playing). */
-	val GlassFill = Color(0x1AFFFFFF)
-	val GlassFillStrong = Color(0x29FFFFFF)
-	val GlassBorder = Color(0x24FFFFFF)
+	val GlassFill = Color(0x12FFFFFF)
+	val GlassFillStrong = Color(0x1FFFFFFF)
+	val GlassBorder = Color(0x1FFFFFFF)
 
 	val FocusRing = Color(0xFFFFFFFF)
 	val ProgressTrack = Color(0x33FFFFFF)
