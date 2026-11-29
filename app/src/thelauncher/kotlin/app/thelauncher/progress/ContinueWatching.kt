@@ -82,7 +82,7 @@ class ContinueWatching(private val context: Context) {
 			progress = progress(c),
 			artUri = c.str(TvContractCompat.PreviewPrograms.COLUMN_POSTER_ART_URI),
 			intentUri = c.str(TvContractCompat.PreviewPrograms.COLUMN_INTENT_URI),
-			lastEngagement = c.long(TvContractCompat.PreviewPrograms.COLUMN_LAST_ENGAGEMENT_TIME_UTC_MILLIS) ?: 0L,
+			lastEngagement = c.long("last_engagement_time_utc_millis") ?: 0L,
 		)
 	}.also { Timber.i("Preview programs readable: %d", it.size) }
 
