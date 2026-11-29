@@ -128,7 +128,7 @@ class MediaSessions(private val context: Context) {
 		controllers.firstOrNull { it.packageName == NUVIO && it.playbackState?.state == PlaybackState.STATE_PAUSED }?.let { c ->
 			val m = c.metadata
 			val title = m?.text(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) ?: m?.text(MediaMetadata.METADATA_KEY_TITLE)
-			if (title != null) {
+			if (title != null && m != null) {
 				return NowPlaying.VideoPaused(
 					title = title,
 					subtitle = m.text(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE) ?: m.text(MediaMetadata.METADATA_KEY_ARTIST),
