@@ -8,6 +8,9 @@ import app.thelauncher.dock.DockApp
 import app.thelauncher.dock.DockDefaults
 import app.thelauncher.dock.DockStore
 import app.thelauncher.dock.toDockApp
+import app.thelauncher.hero.HeroRepository
+import app.thelauncher.progress.ContinueWatching
+import app.thelauncher.progress.ProgressItem
 import app.thelauncher.tvinput.PlayStationInput
 import app.thelauncher.weather.WeatherRepository
 import kotlinx.coroutines.CoroutineScope
@@ -25,6 +28,12 @@ import kotlinx.coroutines.launch
 class LauncherModel(private val context: Context, private val scope: CoroutineScope) {
 	val playStation = PlayStationInput(context)
 	val weather = WeatherRepository(context)
+	val hero = HeroRepository(context)
+	val continueWatching = ContinueWatching(context)
+
+	/** Continue watching from Nuvio's Watch Next (live via ContentObserver). */
+	val progress: StateFlow<List<ProgressItem>> = continueWatching.items()
+		.stateIn(scope, SharingStarted.Eagerly, emptyList())
 	private val dockStore = DockStore(context)
 
 	private val _items = MutableStateFlow<List<LauncherItem>>(emptyList())

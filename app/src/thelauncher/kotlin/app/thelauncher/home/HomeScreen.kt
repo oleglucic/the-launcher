@@ -8,10 +8,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -41,6 +43,13 @@ import app.thelauncher.designsystem.component.PillButton
 import app.thelauncher.dock.Dock
 import app.thelauncher.dock.DockApp
 import app.thelauncher.dock.DockFocusRequest
+import app.thelauncher.hero.HeroBackdrop
+import app.thelauncher.hero.HeroContent
+import app.thelauncher.hero.HeroItem
+import app.thelauncher.hero.Idle
+import app.thelauncher.hero.rememberHeroIndex
+import app.thelauncher.progress.ContinueWatchingRow
+import app.thelauncher.progress.ProgressItem
 import app.thelauncher.topbar.TopBar
 import app.thelauncher.weather.Weather
 import kotlinx.coroutines.delay
@@ -54,7 +63,17 @@ interface HomeActions {
 	fun addToDock(key: String, replacing: String?)
 	fun removeFromDock(key: String)
 	fun setDockOrder(keys: List<String>)
+	fun openHero(item: HeroItem)
+	fun openProgress(item: ProgressItem)
 }
+
+/** What the hero and Continue watching show. */
+@Immutable
+data class HomeMedia(
+	val hero: List<HeroItem> = emptyList(),
+	val heroLabel: String = "",
+	val continueWatching: List<ProgressItem> = emptyList(),
+)
 
 /**
  * Home and All apps as one vertical sheet: Down past Home's last row slides Home up and
@@ -67,10 +86,12 @@ fun HomeRoot(
 	dock: List<DockApp>,
 	playStationOn: Boolean,
 	weather: Weather?,
+	media: HomeMedia,
 	homeFocusNonce: Int,
 	actions: HomeActions,
 ) {
 	var allAppsOpen by remember { mutableStateOf(false) }
+	val idle = remember { Idle() }
 	// Read only inside graphicsLayer lambdas (and through derivedStateOf), so the slide never
 	// recomposes Home or All apps: it only moves two layers.
 	val slide = animateFloatAsState(
@@ -112,9 +133,19 @@ fun HomeRoot(
 	}
 	BackHandler(enabled = allAppsOpen) { allAppsOpen = false }
 
-	Box(Modifier.fillMaxSize().background(LauncherColors.Black)) {
+	Box(
+		Modifier
+			.fillMaxSize()
+			.background(LauncherColors.Black)
+			// Any key = user is active: pauses the hero's auto-advance. No state write, no recomposition.
+			.onPreviewKeyEvent { idle.lastInputAt = System.currentTimeMillis(); false },
+	) {
 		Box(Modifier.fillMaxSize().graphicsLayer { translationY = -slide.value * size.height }) {
 			HomeContent(
+				media = media,
+				idle = idle,
+				onOpenHero = actions::openHero,
+				onOpenProgress = actions::openProgress,
 				dock = moveOrder ?: dock,
 				playStationOn = playStationOn,
 				weather = weather,
@@ -176,12 +207,15 @@ private suspend fun requestWithRetry(requester: FocusRequester) {
 }
 
 /**
- * Home content. Milestone 4b: top bar + dock. The hero (Top picks carousel, now playing)
- * arrives in milestone 5; until then a stand-in hero button holds the "main button" focus
- * position, and it's Home's last row, so Down from it opens All apps.
+ * Home: top bar + dock, the hero (Top picks carousel over a full-bleed backdrop) and Continue
+ * watching. Whatever is Home's last row, Down from it opens All apps.
  */
 @Composable
 private fun HomeContent(
+	media: HomeMedia,
+	idle: Idle,
+	onOpenHero: (HeroItem) -> Unit,
+	onOpenProgress: (ProgressItem) -> Unit,
 	dock: List<DockApp>,
 	playStationOn: Boolean,
 	weather: Weather?,
@@ -194,12 +228,11 @@ private fun HomeContent(
 	onOpenAllApps: () -> Unit,
 	onOpenNuvio: () -> Unit,
 ) {
-	Box(
-		Modifier
-			.fillMaxSize()
-			.padding(horizontal = LauncherSpacing.SafeHorizontal, vertical = LauncherSpacing.SafeVertical),
-	) {
-		Column {
+	val heroIndex = rememberHeroIndex(media.hero)
+	val current = media.hero.getOrNull(heroIndex.intValue)
+	Box(Modifier.fillMaxSize()) {
+		if (current != null) HeroBackdrop(current, Modifier.fillMaxWidth().height(400.dp))
+		Column(Modifier.fillMaxSize().padding(horizontal = LauncherSpacing.SafeHorizontal, vertical = LauncherSpacing.SafeVertical)) {
 			TopBar(weather = weather) {
 				Dock(
 					apps = dock,
@@ -211,19 +244,37 @@ private fun HomeContent(
 					onMoveEnd = onDockMoveEnd,
 				)
 			}
-			Spacer(Modifier.height(150.dp))
-			BasicText("Top picks arrive in the next milestone.", style = LauncherType.Body, color = { LauncherColors.TextTertiary })
-			Spacer(Modifier.height(LauncherSpacing.Medium))
-			PillButton(
-				text = "Open in Nuvio",
-				onClick = onOpenNuvio,
-				icon = LauncherIcons.Play,
-				onImagery = false,
-				// Home's last row: Down opens All apps.
-				modifier = Modifier
-					.focusRequester(heroFocus)
-					.onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) { onOpenAllApps(); true } else false },
-			)
+			Spacer(Modifier.height(36.dp))
+			if (media.hero.isNotEmpty()) {
+				HeroContent(
+					items = media.hero,
+					index = heroIndex.intValue,
+					onIndexChange = { heroIndex.intValue = it },
+					catalogLabel = media.heroLabel,
+					idle = idle,
+					mainButtonFocus = heroFocus,
+					onOpen = onOpenHero,
+					onDownFromButtons = { if (media.continueWatching.isEmpty()) { onOpenAllApps(); true } else false },
+				)
+			} else {
+				// No catalog configured yet (or never loaded): a quiet stand-in hero.
+				Spacer(Modifier.height(110.dp))
+				PillButton(
+					text = "Open Nuvio",
+					onClick = onOpenNuvio,
+					icon = LauncherIcons.Play,
+					onImagery = false,
+					modifier = Modifier
+						.focusRequester(heroFocus)
+						.onPreviewKeyEvent { e ->
+							if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown && media.continueWatching.isEmpty()) { onOpenAllApps(); true } else false
+						},
+				)
+			}
+			if (media.continueWatching.isNotEmpty()) {
+				Spacer(Modifier.height(22.dp))
+				ContinueWatchingRow(items = media.continueWatching, onOpen = onOpenProgress, onDown = onOpenAllApps)
+			}
 		}
 	}
 }

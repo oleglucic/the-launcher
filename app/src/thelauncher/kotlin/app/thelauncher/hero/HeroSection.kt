@@ -1,0 +1,226 @@
+package app.thelauncher.hero
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import app.thelauncher.designsystem.LauncherColors
+import app.thelauncher.designsystem.LauncherMotion
+import app.thelauncher.designsystem.LauncherSpacing
+import app.thelauncher.designsystem.LauncherType
+import app.thelauncher.designsystem.component.CarouselDots
+import app.thelauncher.designsystem.component.GlassPanel
+import app.thelauncher.designsystem.component.LauncherIcons
+import app.thelauncher.designsystem.component.PillButton
+import app.thelauncher.images.Images
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import kotlinx.coroutines.delay
+
+/** Mutable "last time the user pressed a key", read by the carousel; never triggers recomposition. */
+class Idle {
+	var lastInputAt: Long = 0L
+}
+
+/**
+ * Full-bleed backdrop behind the top of Home: the hero's textless backdrop, crossfading
+ * (~600 ms) between slides, fading to pure black at the left (behind the text) and bottom.
+ */
+@Composable
+fun HeroBackdrop(item: HeroItem?, modifier: Modifier = Modifier) {
+	val context = LocalContext.current
+	Box(modifier) {
+		Crossfade(targetState = item?.backdropUrl, animationSpec = tween(LauncherMotion.Crossfade), label = "backdrop") { url ->
+			if (url != null) {
+				AsyncImage(
+					model = ImageRequest.Builder(context).data(url).size(780, 439).build(),
+					imageLoader = Images.loader(context),
+					contentDescription = null,
+					contentScale = ContentScale.Crop,
+					modifier = Modifier.fillMaxSize(),
+				)
+			}
+		}
+		// Readability scrims: left (behind title/text) and bottom (into the black page).
+		Box(
+			Modifier.fillMaxSize().background(
+				Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.92f), 0.45f to Color.Black.copy(alpha = 0.55f), 0.8f to Color.Transparent),
+			),
+		)
+		Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black)))
+	}
+}
+
+/**
+ * Hero text + buttons for the current Top pick. Left/Right at the ends of the button row step
+ * through the carousel; it also auto-advances every ~8 s while Home is idle and resumed.
+ */
+@Composable
+fun HeroContent(
+	items: List<HeroItem>,
+	index: Int,
+	onIndexChange: (Int) -> Unit,
+	catalogLabel: String,
+	idle: Idle,
+	mainButtonFocus: FocusRequester,
+	onOpen: (HeroItem) -> Unit,
+	onDownFromButtons: () -> Boolean,
+	modifier: Modifier = Modifier,
+) {
+	val item = items.getOrNull(index)
+	var showInfo by remember(index) { mutableStateOf(false) }
+	val lifecycle = LocalLifecycleOwner.current.lifecycle
+
+	// Auto-advance only while Home is in front and nobody touched the remote for ~8 s.
+	LaunchedEffect(items.size) {
+		if (items.size < 2) return@LaunchedEffect
+		lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+			while (true) {
+				delay(LauncherMotion.CarouselInterval)
+				if (System.currentTimeMillis() - idle.lastInputAt >= LauncherMotion.CarouselInterval && !showInfo) {
+					onIndexChange((index + 1) % items.size)
+				}
+			}
+		}
+	}
+
+	Column(modifier) {
+		// Title (logo artwork or serif title), meta and description crossfade + rise, staggered.
+		AnimatedContent(
+			targetState = item,
+			transitionSpec = {
+				(fadeIn(tween(400, delayMillis = LauncherMotion.Stagger)) + slideInVertically(tween(400, delayMillis = LauncherMotion.Stagger)) { it / 14 }) togetherWith
+					fadeOut(tween(180))
+			},
+			label = "heroText",
+		) { shown ->
+			Column {
+				Box(Modifier.height(96.dp).widthIn(max = 420.dp), contentAlignment = Alignment.BottomStart) {
+					HeroTitle(shown)
+				}
+				Spacer(Modifier.height(14.dp))
+				val meta = listOfNotNull(
+					shown?.year,
+					shown?.genres?.takeIf { it.isNotEmpty() }?.joinToString(", "),
+					shown?.runtime,
+					shown?.rating?.let { "IMDb $it" },
+				)
+				Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+					meta.forEach { BasicText(it, style = LauncherType.HeroMeta, color = { LauncherColors.TextPrimary.copy(alpha = 0.85f) }) }
+				}
+				Spacer(Modifier.height(8.dp))
+				BasicText(
+					shown?.description.orEmpty(),
+					Modifier.width(400.dp).heightIn(min = 36.dp),
+					style = LauncherType.Body,
+					color = { LauncherColors.TextSecondary },
+					maxLines = 2,
+					overflow = TextOverflow.Ellipsis,
+				)
+			}
+		}
+		Spacer(Modifier.height(16.dp))
+		Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LauncherSpacing.Small)) {
+			fun Modifier.carouselKeys(isFirst: Boolean, isLast: Boolean) = onPreviewKeyEvent { e ->
+				if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+				when {
+					e.key == Key.DirectionLeft && isFirst && items.size > 1 -> { onIndexChange((index - 1 + items.size) % items.size); true }
+					e.key == Key.DirectionRight && isLast && items.size > 1 -> { onIndexChange((index + 1) % items.size); true }
+					e.key == Key.DirectionDown -> onDownFromButtons()
+					else -> false
+				}
+			}
+			PillButton(
+				text = "Open in Nuvio",
+				onClick = { item?.let(onOpen) },
+				icon = LauncherIcons.Play,
+				modifier = Modifier.focusRequester(mainButtonFocus).carouselKeys(isFirst = true, isLast = false),
+			)
+			PillButton(
+				text = if (showInfo) "Less info" else "More info",
+				onClick = { showInfo = !showInfo },
+				modifier = Modifier.carouselKeys(isFirst = false, isLast = true),
+			)
+			Spacer(Modifier.weight(1f))
+			if (items.size > 1) {
+				BasicText(catalogLabel, style = LauncherType.Label, color = { LauncherColors.TextTertiary })
+				Spacer(Modifier.width(LauncherSpacing.Medium))
+				CarouselDots(count = items.size, selected = index)
+			}
+		}
+		if (showInfo && item?.description != null) {
+			Spacer(Modifier.height(10.dp))
+			GlassPanel(Modifier.widthIn(max = 520.dp), strong = true) {
+				BasicText(item.description, Modifier.padding(14.dp), style = LauncherType.Body, color = { LauncherColors.TextPrimary })
+			}
+		}
+	}
+}
+
+@Composable
+private fun HeroTitle(item: HeroItem?) {
+	val context = LocalContext.current
+	if (item == null) return
+	var logoFailed by remember(item.logoUrl) { mutableStateOf(false) }
+	if (item.logoUrl != null && !logoFailed) {
+		AsyncImage(
+			model = ImageRequest.Builder(context).data(item.logoUrl).size(500, 200).build(),
+			imageLoader = Images.loader(context),
+			contentDescription = item.title,
+			contentScale = ContentScale.Fit,
+			alignment = Alignment.BottomStart,
+			onError = { logoFailed = true },
+			modifier = Modifier.fillMaxWidth().height(90.dp),
+		)
+	} else {
+		BasicText(item.title, style = LauncherType.HeroTitle, color = { LauncherColors.TextPrimary }, maxLines = 2, overflow = TextOverflow.Ellipsis)
+	}
+}
+
+/** Keeps a stable carousel index across item list refreshes. */
+@Composable
+fun rememberHeroIndex(items: List<HeroItem>) = remember { mutableIntStateOf(0) }.also { state ->
+	if (state.intValue >= items.size) state.intValue = 0
+}

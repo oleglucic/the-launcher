@@ -21,7 +21,10 @@ import androidx.lifecycle.lifecycleScope
 import app.thelauncher.apps.Banners
 import app.thelauncher.apps.LauncherItem
 import app.thelauncher.designsystem.LauncherTheme
+import app.thelauncher.hero.HeroItem
 import app.thelauncher.icons.IconDatabase
+import app.thelauncher.images.Images
+import app.thelauncher.progress.ProgressItem
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
@@ -59,6 +62,11 @@ class HomeActivity : ComponentActivity() {
 		override fun addToDock(key: String, replacing: String?) = model.addToDock(key, replacing)
 		override fun removeFromDock(key: String) = model.removeFromDock(key)
 		override fun setDockOrder(keys: List<String>) = model.setDockOrder(keys)
+		override fun openHero(item: HeroItem) =
+			start(Intent(Intent.ACTION_VIEW, Uri.parse(item.nuvioUri)).setPackage(IconDatabase.NUVIO).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+		override fun openProgress(item: ProgressItem) {
+			model.continueWatching.launchIntent(item)?.let(::start)
+		}
 	}
 
 	override fun onCreate(savedInstanceState: Bundle?) {
@@ -75,12 +83,16 @@ class HomeActivity : ComponentActivity() {
 			val dock by model.dock.collectAsState()
 			val weather by model.weather.weather.collectAsState()
 			val playStationOn by remember { model.playStation.isOn() }.collectAsState(initial = false)
+			val heroItems by model.hero.items.collectAsState()
+			val progress by model.progress.collectAsState()
+			val media = remember(heroItems, progress) { HomeMedia(heroItems, model.hero.catalogLabel, progress) }
 			LauncherTheme {
 				HomeRoot(
 					items = items,
 					dock = dock,
 					playStationOn = playStationOn,
 					weather = weather,
+					media = media,
 					homeFocusNonce = homeFocusNonce.intValue,
 					actions = actions,
 				)
@@ -93,6 +105,7 @@ class HomeActivity : ComponentActivity() {
 		// Cheap, local: re-read apps and inputs. Weather only refetches when stale.
 		model.refresh()
 		lifecycleScope.launch { model.weather.refreshIfStale() }
+		lifecycleScope.launch { model.hero.refreshIfStale() }
 	}
 
 	override fun onNewIntent(intent: Intent) {
@@ -104,7 +117,10 @@ class HomeActivity : ComponentActivity() {
 	override fun onTrimMemory(level: Int) {
 		super.onTrimMemory(level)
 		@Suppress("DEPRECATION")
-		if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) Banners.clear()
+		if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+			Banners.clear()
+			Images.trim()
+		}
 	}
 
 	override fun onDestroy() {

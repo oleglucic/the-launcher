@@ -1,0 +1,102 @@
+package app.thelauncher.progress
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.thelauncher.designsystem.LauncherColors
+import app.thelauncher.designsystem.LauncherShapes
+import app.thelauncher.designsystem.LauncherType
+import app.thelauncher.designsystem.component.ProgressBar
+import app.thelauncher.designsystem.component.Tile
+import app.thelauncher.designsystem.component.bottomScrim
+import app.thelauncher.designsystem.component.launcherFocus
+import app.thelauncher.designsystem.component.tvClickable
+import app.thelauncher.images.Images
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+
+private val CardWidth = 161.dp
+private val CardHeight = 90.dp
+
+/** "Continue watching": started items show a progress bar, "next up" items don't. Down opens All apps. */
+@Composable
+fun ContinueWatchingRow(
+	items: List<ProgressItem>,
+	onOpen: (ProgressItem) -> Unit,
+	onDown: () -> Unit,
+	modifier: Modifier = Modifier,
+) {
+	Column(modifier) {
+		BasicText("Continue watching", style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
+		Spacer(Modifier.height(8.dp))
+		LazyRow(
+			horizontalArrangement = Arrangement.spacedBy(14.dp),
+			// Room for the focus scale + ring at the ends.
+			contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+			modifier = Modifier
+				.padding(horizontal = (-6).dp.coerceAtLeast(0.dp))
+				.onPreviewKeyEvent { e ->
+					if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) { onDown(); true } else false
+				},
+		) {
+			items(items, key = { it.key }, contentType = { "cw" }) { item -> Card(item, onOpen) }
+		}
+	}
+}
+
+@Composable
+private fun Card(item: ProgressItem, onOpen: (ProgressItem) -> Unit) {
+	val context = LocalContext.current
+	val interaction = remember { MutableInteractionSource() }
+	Box(
+		Modifier
+			.launcherFocus(interaction, cornerRadius = 8.dp)
+			.size(CardWidth, CardHeight)
+			.tvClickable(interaction) { onOpen(item) },
+	) {
+		Tile(Modifier.fillMaxSize()) {}
+		if (item.artUri != null) {
+			AsyncImage(
+				model = ImageRequest.Builder(context).data(item.artUri).size(300, 169).crossfade(200).build(),
+				imageLoader = Images.loader(context),
+				contentDescription = null,
+				contentScale = ContentScale.Crop,
+				modifier = Modifier.fillMaxSize().clip(LauncherShapes.Card),
+			)
+		}
+		Box(Modifier.fillMaxSize().bottomScrim(LauncherShapes.Card))
+		Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 9.dp, vertical = 8.dp)) {
+			BasicText(item.title, style = LauncherType.CardTitle, color = { LauncherColors.TextPrimary }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+			item.subtitle?.let { BasicText(it, style = LauncherType.CardSubtitle, color = { LauncherColors.TextSecondary }, maxLines = 1) }
+			if (item.progress != null) {
+				Spacer(Modifier.height(5.dp))
+				ProgressBar(item.progress)
+			}
+		}
+	}
+}

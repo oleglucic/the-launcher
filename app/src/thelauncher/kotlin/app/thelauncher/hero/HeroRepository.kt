@@ -1,0 +1,216 @@
+package app.thelauncher.hero
+
+import android.content.Context
+import androidx.compose.runtime.Immutable
+import androidx.core.content.edit
+import app.thelauncher.config.LauncherConfig
+import app.thelauncher.net.Http
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import timber.log.Timber
+import java.io.File
+import java.net.URLEncoder
+
+/** One hero carousel slide. */
+@Immutable
+@Serializable
+data class HeroItem(
+	val id: String, // IMDb "tt…" or "tmdb:…"
+	val type: String, // "movie" | "series"
+	val title: String,
+	val year: String? = null,
+	val genres: List<String> = emptyList(),
+	val runtime: String? = null,
+	val rating: String? = null,
+	val description: String? = null,
+	/** Textless TMDB backdrop (w780) when known, else the addon's background. */
+	val backdropUrl: String? = null,
+	/** TMDB title logo (PNG, transparent) when known. */
+	val logoUrl: String? = null,
+) {
+	/** Opens the title's page in Nuvio (see Nuvio's DeepLinkParser: nuvio://meta?type=&id=). */
+	val nuvioUri: String
+		get() = "nuvio://meta?type=${if (type == "movie") "movie" else "series"}&id=${URLEncoder.encode(id, "UTF-8")}"
+}
+
+/**
+ * "Top picks for you": a catalog from Oleg's Stremio addon, enriched with TMDB artwork.
+ *
+ * Home never waits: [items] starts from the disk cache. [refreshIfStale] (on resume) refetches
+ * the catalog only when it's older than 6 h, then fills in TMDB artwork for new titles; TMDB
+ * results are cached for 30 days. All network work is off the main thread.
+ */
+class HeroRepository(context: Context) {
+	private val config = LauncherConfig(context)
+	private val prefs = context.getSharedPreferences("hero", Context.MODE_PRIVATE)
+	private val catalogFile = File(context.filesDir, "hero_catalog.json")
+	private val tmdbFile = File(context.filesDir, "tmdb_cache.json")
+	private val mutex = Mutex()
+
+	private val _items = MutableStateFlow(readCatalog())
+	val items: StateFlow<List<HeroItem>> = _items.asStateFlow()
+
+	val catalogLabel: String get() = prefs.getString(KEY_LABEL, null) ?: config.catalogNames.first()
+
+	suspend fun refreshIfStale(now: Long = System.currentTimeMillis()) = mutex.withLock {
+		val manifest = config.catalogManifestUrl ?: return@withLock
+		val fetchedAt = prefs.getLong(KEY_FETCHED_AT, 0L)
+		val source = manifest + "#" + config.catalogNames.joinToString("|")
+		val sameSource = prefs.getString(KEY_SOURCE, null) == source
+		if (sameSource && now - fetchedAt < CATALOG_TTL_MS && _items.value.isNotEmpty()) {
+			enrich() // finish artwork for anything still missing
+			return@withLock
+		}
+		runCatching {
+			val items = fetchCatalogs(manifest, config.catalogNames)
+			catalogFile.writeText(Http.json.encodeToString(ListSerializer(HeroItem.serializer()), items))
+			prefs.edit {
+				putLong(KEY_FETCHED_AT, now)
+				putString(KEY_SOURCE, source)
+			}
+			_items.value = items
+		}.onFailure { Timber.w(it, "Catalog refresh failed; keeping the last good one") }
+		enrich()
+	}
+
+	private fun readCatalog(): List<HeroItem> = runCatching {
+		if (!catalogFile.exists()) emptyList()
+		else Http.json.decodeFromString(ListSerializer(HeroItem.serializer()), catalogFile.readText())
+	}.getOrDefault(emptyList())
+
+	// --- Stremio addon protocol: manifest.json → catalogs[], then /catalog/{type}/{id}.json
+
+	/** Several catalogs mixed: their titles interleaved (1st of each, 2nd of each…), no duplicates. */
+	private suspend fun fetchCatalogs(manifestUrl: String, wantedNames: List<String>): List<HeroItem> {
+		val base = manifestUrl.substringBeforeLast("/manifest.json").trimEnd('/')
+		val manifest = Http.json.parseToJsonElement(Http.get(manifestUrl)).jsonObject
+		val catalogs = manifest["catalogs"]?.jsonArray.orEmpty().map { it.jsonObject }
+		Timber.i("Addon catalogs: %s", catalogs.joinToString { "${it.str("name")} (${it.str("type")})" })
+		val chosen = wantedNames.mapNotNull { wanted ->
+			catalogs.firstOrNull { it.str("name").equals(wanted, ignoreCase = true) }
+				?: catalogs.firstOrNull { it.str("name")?.contains(wanted, ignoreCase = true) == true }
+		}.distinct().ifEmpty { listOfNotNull(catalogs.firstOrNull()) }
+		check(chosen.isNotEmpty()) { "Addon has no catalogs" }
+		prefs.edit { putString(KEY_LABEL, chosen.mapNotNull { it.str("name") }.let { if (it.size == 1) it[0] else wantedNames.first() }) }
+
+		val lists = chosen.map { catalog -> runCatching { fetchCatalog(base, catalog) }.getOrDefault(emptyList()) }
+		val mixed = LinkedHashMap<String, HeroItem>()
+		for (i in 0 until (lists.maxOfOrNull { it.size } ?: 0)) {
+			for (list in lists) list.getOrNull(i)?.let { mixed.putIfAbsent(it.id, it) }
+		}
+		return mixed.values.take(MAX_ITEMS)
+	}
+
+	private suspend fun fetchCatalog(base: String, catalog: JsonObject): List<HeroItem> {
+		val type = catalog.str("type") ?: "movie"
+		val id = catalog.str("id") ?: error("Catalog without id")
+		Timber.i("Hero catalog: %s (%s/%s)", catalog.str("name"), type, id)
+
+		val body = Http.json.parseToJsonElement(Http.get("$base/catalog/$type/${URLEncoder.encode(id, "UTF-8")}.json")).jsonObject
+		return body["metas"]?.jsonArray.orEmpty()
+			.mapNotNull { it as? JsonObject }
+			.mapNotNull { meta ->
+				val metaId = meta.str("imdb_id") ?: meta.str("id") ?: return@mapNotNull null
+				HeroItem(
+					id = metaId,
+					type = meta.str("type") ?: type,
+					title = meta.str("name") ?: return@mapNotNull null,
+					year = meta.str("releaseInfo") ?: meta.str("year"),
+					genres = (meta["genres"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty().take(2),
+					runtime = meta.str("runtime"),
+					rating = meta.str("imdbRating"),
+					description = meta.str("description"),
+					backdropUrl = meta.str("background"),
+					logoUrl = meta.str("logo"),
+				)
+			}
+			.take(MAX_ITEMS)
+	}
+
+	// --- TMDB: textless backdrop + title logo per title, cached 30 days
+
+	@Serializable
+	private data class Art(val backdrop: String? = null, val logo: String? = null, val at: Long = 0)
+
+	private suspend fun enrich() {
+		val key = config.tmdbKey ?: return
+		val cache = readTmdbCache().toMutableMap()
+		val now = System.currentTimeMillis()
+		var changed = false
+		for (item in _items.value) {
+			val cached = cache[item.id]
+			if (cached != null && now - cached.at < TMDB_TTL_MS) continue
+			val art = runCatching { fetchArt(key, item) }.onFailure { Timber.w(it, "TMDB failed for %s", item.id) }.getOrNull() ?: continue
+			cache[item.id] = art.copy(at = now)
+			changed = true
+		}
+		if (changed) tmdbFile.writeText(Http.json.encodeToString(MapSerializer(String.serializer(), Art.serializer()), cache))
+		_items.value = _items.value.map { item ->
+			val art = cache[item.id] ?: return@map item
+			item.copy(backdropUrl = art.backdrop ?: item.backdropUrl, logoUrl = art.logo ?: item.logoUrl)
+		}
+	}
+
+	private fun readTmdbCache(): Map<String, Art> = runCatching {
+		if (!tmdbFile.exists()) emptyMap()
+		else Http.json.decodeFromString(MapSerializer(String.serializer(), Art.serializer()), tmdbFile.readText())
+	}.getOrDefault(emptyMap())
+
+	private suspend fun fetchArt(key: String, item: HeroItem): Art {
+		val (tmdbType, tmdbId) = if (item.id.startsWith("tmdb:")) {
+			(if (item.type == "movie") "movie" else "tv") to item.id.removePrefix("tmdb:").substringBefore(":")
+		} else {
+			val imdb = item.id.substringBefore(":")
+			val found = Http.json.parseToJsonElement(Http.get("$TMDB/find/$imdb?api_key=$key&external_source=imdb_id")).jsonObject
+			val movie = found["movie_results"]?.jsonArray?.firstOrNull()?.jsonObject
+			val tv = found["tv_results"]?.jsonArray?.firstOrNull()?.jsonObject
+			when {
+				movie != null && item.type == "movie" -> "movie" to (movie.str("id") ?: error("no id"))
+				tv != null -> "tv" to (tv.str("id") ?: error("no id"))
+				movie != null -> "movie" to (movie.str("id") ?: error("no id"))
+				else -> error("Not on TMDB: ${item.id}")
+			}
+		}
+		val images = Http.json.parseToJsonElement(
+			Http.get("$TMDB/$tmdbType/$tmdbId/images?api_key=$key&include_image_language=en,null"),
+		).jsonObject
+		fun best(list: String, language: (String?) -> Boolean) = images[list]?.jsonArray.orEmpty()
+			.map { it.jsonObject }
+			.filter { language(it.str("iso_639_1")) }
+			.maxByOrNull { it.str("vote_average")?.toDoubleOrNull() ?: 0.0 }
+			?.str("file_path")
+		val backdrop = best("backdrops") { it == null } ?: best("backdrops") { true }
+		val logo = best("logos") { it == "en" }?.takeIf { it.endsWith(".png") } ?: best("logos") { it == "en" }
+		return Art(
+			backdrop = backdrop?.let { "$IMG/w780$it" },
+			logo = logo?.let { "$IMG/w500$it" },
+		)
+	}
+
+	private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+
+	companion object {
+		private const val TMDB = "https://api.themoviedb.org/3"
+		private const val IMG = "https://image.tmdb.org/t/p"
+		private const val CATALOG_TTL_MS = 6 * 60 * 60 * 1000L
+		private const val TMDB_TTL_MS = 30L * 24 * 60 * 60 * 1000
+		private const val MAX_ITEMS = 10
+		private const val KEY_FETCHED_AT = "fetched_at"
+		private const val KEY_SOURCE = "source"
+		private const val KEY_LABEL = "label"
+	}
+}
