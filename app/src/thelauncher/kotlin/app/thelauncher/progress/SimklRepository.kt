@@ -153,6 +153,10 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 			val all = activities.str("all")
 			if (!force && all != null && all == prefs.getString(KEY_ACTIVITY, null) && _items.value.isNotEmpty()) {
 				prefs.edit { putLong(KEY_AT, now) }
+				// Nothing new on Simkl, but fill in TMDB art for cached cards that lack it.
+				if (_items.value.any { it.artUri?.contains("image.tmdb.org") != true }) {
+					_items.value = _items.value.map { withArt(it) }
+				}
 				return@runCatching
 			}
 			val paused = (Http.json.parseToJsonElement(Http.get("$API/sync/playback?client_id=$clientId&$APP", headers = headers)) as? JsonArray).orEmpty()
