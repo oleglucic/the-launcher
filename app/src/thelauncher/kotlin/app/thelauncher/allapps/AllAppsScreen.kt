@@ -51,6 +51,8 @@ import androidx.compose.ui.unit.sp
 import app.thelauncher.apps.Banners
 import app.thelauncher.apps.LauncherItem
 import app.thelauncher.designsystem.LauncherColors
+import androidx.compose.foundation.shape.RoundedCornerShape
+import app.thelauncher.designsystem.LauncherRadius
 import app.thelauncher.designsystem.LauncherShapes
 import app.thelauncher.designsystem.LauncherSpacing
 import app.thelauncher.designsystem.LauncherType
@@ -210,7 +212,7 @@ private fun AppTile(
 	Column(modifier) {
 		Box(
 			Modifier
-				.launcherFocus(interaction, cornerRadius = 8.dp)
+				.launcherFocus(interaction, cornerRadius = LauncherRadius.Card)
 				.fillMaxWidth()
 				.aspectRatio(16f / 9f)
 				.onPreviewKeyEvent { e ->
@@ -265,7 +267,7 @@ private fun InDockBadge(modifier: Modifier) {
 	BasicText(
 		"In dock",
 		modifier
-			.background(LauncherColors.Scrim, LauncherShapes.Pill)
+			.background(LauncherColors.Scrim, RoundedCornerShape(3.dp))
 			.padding(horizontal = 7.dp, vertical = 2.dp),
 		style = LauncherType.Label.copy(fontSize = 8.sp, fontWeight = FontWeight.Medium),
 		color = { LauncherColors.TextPrimary },

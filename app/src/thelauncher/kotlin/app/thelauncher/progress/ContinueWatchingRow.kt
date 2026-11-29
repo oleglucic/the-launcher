@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.thelauncher.designsystem.LauncherColors
+import app.thelauncher.designsystem.LauncherRadius
 import app.thelauncher.designsystem.LauncherShapes
 import app.thelauncher.designsystem.LauncherType
 import app.thelauncher.designsystem.component.ProgressBar
@@ -80,7 +81,7 @@ private fun Card(item: ProgressItem, onOpen: (ProgressItem) -> Unit) {
 	val interaction = remember { MutableInteractionSource() }
 	Box(
 		Modifier
-			.launcherFocus(interaction, cornerRadius = 8.dp)
+			.launcherFocus(interaction, cornerRadius = LauncherRadius.Card)
 			.size(CardWidth, CardHeight)
 			.tvClickable(interaction) { onOpen(item) },
 	) {
@@ -112,7 +113,7 @@ private fun ConnectSimklCard(state: SimklState, onConnect: () -> Unit) {
 	val interaction = remember { MutableInteractionSource() }
 	Box(
 		Modifier
-			.launcherFocus(interaction, cornerRadius = 8.dp)
+			.launcherFocus(interaction, cornerRadius = LauncherRadius.Card)
 			.size(CardWidth * 1.4f, CardHeight)
 			.tvClickable(interaction, onClick = onConnect),
 	) {

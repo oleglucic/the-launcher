@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import app.thelauncher.designsystem.LauncherColors
 import app.thelauncher.designsystem.LauncherMotion
+import app.thelauncher.designsystem.LauncherRadius
 import app.thelauncher.designsystem.LauncherType
 import app.thelauncher.designsystem.component.animateFocus
 import app.thelauncher.icons.Glyph
@@ -148,7 +149,7 @@ private fun DockItem(
 				if (progress > 0f) {
 					drawRoundRect(
 						color = LauncherColors.White.copy(alpha = progress),
-						cornerRadius = CornerRadius(size.height / 2),
+						cornerRadius = CornerRadius(LauncherRadius.Button.toPx()),
 					)
 				}
 			}

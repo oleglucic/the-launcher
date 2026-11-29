@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.thelauncher.designsystem.LauncherColors
 import app.thelauncher.designsystem.LauncherMotion
+import app.thelauncher.designsystem.LauncherRadius
 import app.thelauncher.designsystem.LauncherSpacing
 import app.thelauncher.designsystem.LauncherType
 
@@ -49,11 +50,11 @@ fun PillButton(
 
 	Row(
 		modifier = modifier
-			.launcherFocus(interactionSource, cornerRadius = LauncherSpacing.ButtonHeight / 2, scale = LauncherMotion.DockFocusScale, ring = false)
+			.launcherFocus(interactionSource, cornerRadius = LauncherRadius.Button, scale = LauncherMotion.DockFocusScale, ring = false)
 			.height(LauncherSpacing.ButtonHeight)
 			.drawBehind {
 				val p = progress
-				val radius = CornerRadius(size.height / 2)
+				val radius = CornerRadius(LauncherRadius.Button.toPx())
 				drawRoundRect(color = lerp(restFill, LauncherColors.White, p), cornerRadius = radius)
 				drawRoundRect(color = lerp(restBorder, LauncherColors.White, p), cornerRadius = radius, style = Stroke(1.dp.toPx()))
 			}

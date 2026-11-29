@@ -43,11 +43,19 @@ object LauncherColors {
 	val Scrim = Color(0xCC000000)
 }
 
+/** Subtly rounded rectangles (Netflix-like), never pills. */
+@Immutable
+object LauncherRadius {
+	val Card = 4.dp // continue watching cards, app banners, badges
+	val Button = 6.dp // buttons, dock focus pill, menu rows
+	val Panel = 8.dp // up next panel, album art, menus
+}
+
 @Immutable
 object LauncherShapes {
-	val Card = RoundedCornerShape(8.dp) // continue watching cards, app banners
-	val Panel = RoundedCornerShape(14.dp) // up next panel, album art, backdrop
-	val Pill = RoundedCornerShape(percent = 50) // buttons, dock focus pill
+	val Card = RoundedCornerShape(LauncherRadius.Card)
+	val Panel = RoundedCornerShape(LauncherRadius.Panel)
+	val Button = RoundedCornerShape(LauncherRadius.Button)
 }
 
 @Immutable
