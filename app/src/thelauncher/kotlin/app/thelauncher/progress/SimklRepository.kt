@@ -40,8 +40,8 @@ sealed interface SimklState {
  * plus the next episode of shows being watched. Used because Android doesn't let a normal
  * launcher read Nuvio's own Watch Next rows.
  *
- * - Sign-in: Simkl's TV PIN flow (enter a code at simkl.com/pin); polls only while the code is
- *   on screen, and only until it expires. The token is stored only on the TV.
+ * - Sign-in: Simkl AUTH V2 device flow (enter a code at simkl.com/pin); polls only while the
+ *   code is on screen, until it expires. Tokens (7-day access, 180-day refresh) stay on the TV.
  * - Refresh: on resume, at most once a minute (so it's fresh after leaving Nuvio); cached on disk.
  */
 class SimklRepository(context: Context, private val hero: HeroRepository) {
@@ -64,43 +64,88 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 
 	private val token: String? get() = prefs.getString(KEY_TOKEN, null)
 
-	/** Runs the PIN flow; returns when signed in, expired or cancelled (caller's scope). */
+	/**
+	 * Simkl AUTH V2 device flow (OAuth 2.0 device grant), read-only scope. Shows a code like
+	 * BDWP-HQPK to enter at simkl.com/pin; polls the token endpoint at Simkl's interval until
+	 * approved, expired (15 min) or cancelled (caller's scope). The device code is never shown
+	 * or logged.
+	 */
 	suspend fun signIn() {
 		val clientId = config.simklClientId ?: return
-		val pin = Http.json.parseToJsonElement(
-			Http.get("$API/oauth/pin?client_id=$clientId&$APP"),
-		).jsonObject
-		val code = pin.str("user_code") ?: error("No user code")
-		val url = pin.str("verification_uri") ?: pin.str("verification_url") ?: "https://simkl.com/pin"
-		val interval = (pin.str("interval")?.toLongOrNull() ?: 5L).coerceAtLeast(3L)
-		val expiresAt = System.currentTimeMillis() + (pin.str("expires_in")?.toLongOrNull() ?: 900L) * 1000
-		_state.value = SimklState.Pin(code, url)
+		val (status, body) = Http.postForm("$API/oauth2/device?$APP", mapOf("client_id" to clientId, "scope" to "media:read"))
+		check(status == 200) { "Simkl device request: HTTP $status ${oauthError(body)}" }
+		val device = Http.json.parseToJsonElement(body).jsonObject
+		val deviceCode = device.str("device_code") ?: error("No device code")
+		val userCode = device.str("user_code") ?: error("No user code")
+		val url = device.str("verification_uri") ?: "https://simkl.com/pin"
+		var interval = (device.str("interval")?.toLongOrNull() ?: 5L).coerceAtLeast(5L)
+		val expiresAt = System.currentTimeMillis() + (device.str("expires_in")?.toLongOrNull() ?: 900L) * 1000
+		_state.value = SimklState.Pin(userCode, url)
 		try {
 			while (System.currentTimeMillis() < expiresAt) {
 				delay(interval * 1000)
-				val result = runCatching {
-					Http.json.parseToJsonElement(Http.get("$API/oauth/pin/$code?client_id=$clientId&$APP")).jsonObject
+				val (code, text) = runCatching {
+					Http.postForm(
+						"$API/oauth2/token?$APP",
+						mapOf("grant_type" to "urn:ietf:params:oauth:grant-type:device_code", "device_code" to deviceCode, "client_id" to clientId),
+					)
 				}.getOrNull() ?: continue
-				val accessToken = result.str("access_token")
-				if (result.str("result") == "OK" && accessToken != null) {
-					prefs.edit { putString(KEY_TOKEN, accessToken) }
+				if (code == 200) {
+					saveTokens(Http.json.parseToJsonElement(text).jsonObject)
 					_state.value = SimklState.SignedIn
 					refresh(force = true)
 					return
 				}
-				// A fresh init response (new user_code) means this code is no longer valid: stop.
-				if (result.str("user_code") != null) return
+				when (oauthError(text)) {
+					"authorization_pending" -> Unit
+					"slow_down" -> interval += 5
+					else -> return // expired_token, access_denied, invalid_client…: show "Connect" again
+				}
 			}
 		} finally {
 			if (_state.value is SimklState.Pin) _state.value = currentState()
 		}
 	}
 
+	private fun saveTokens(json: JsonObject) {
+		val access = json.str("access_token") ?: error("No access token")
+		val expiresIn = json.str("expires_in")?.toLongOrNull() ?: 604_800L
+		prefs.edit {
+			putString(KEY_TOKEN, access)
+			json.str("refresh_token")?.let { putString(KEY_REFRESH, it) } // non-rotating; keep existing if absent
+			putLong(KEY_EXPIRES, System.currentTimeMillis() + expiresIn * 1000)
+		}
+	}
+
+	/** Access tokens last 7 days; refresh a day early (refresh token: 180 days, sliding). */
+	private suspend fun validToken(clientId: String): String? {
+		val current = token ?: return null
+		if (System.currentTimeMillis() < prefs.getLong(KEY_EXPIRES, Long.MAX_VALUE) - REFRESH_EARLY_MS) return current
+		val refreshToken = prefs.getString(KEY_REFRESH, null) ?: return current
+		val (code, text) = Http.postForm(
+			"$API/oauth2/token?$APP",
+			mapOf("grant_type" to "refresh_token", "refresh_token" to refreshToken, "client_id" to clientId),
+		)
+		return when {
+			code == 200 -> { saveTokens(Http.json.parseToJsonElement(text).jsonObject); token }
+			oauthError(text) == "invalid_grant" -> { signOut(); null } // revoked/expired: sign in again
+			else -> current // network/server trouble: try the old one, retry next time
+		}
+	}
+
+	private fun signOut() {
+		prefs.edit { remove(KEY_TOKEN); remove(KEY_REFRESH); remove(KEY_EXPIRES) }
+		_state.value = currentState()
+	}
+
+	private fun oauthError(body: String): String? = runCatching { Http.json.parseToJsonElement(body).jsonObject.str("error") }.getOrNull()
+
 	suspend fun refresh(force: Boolean = false, now: Long = System.currentTimeMillis()) = mutex.withLock {
 		_state.value.let { if (it !is SimklState.Pin) _state.value = currentState() }
 		val clientId = config.simklClientId ?: return@withLock
-		val token = token ?: return@withLock
+		if (token == null) return@withLock
 		if (!force && now - prefs.getLong(KEY_AT, 0L) < MIN_INTERVAL_MS) return@withLock
+		val token = runCatching { validToken(clientId) }.getOrNull() ?: return@withLock
 		val headers = mapOf("simkl-api-key" to clientId, "Authorization" to "Bearer $token")
 		runCatching {
 			// Simkl's rule: check /sync/activities first, fetch lists only when something changed.
@@ -132,10 +177,7 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 			_items.value = withArt
 		}.onFailure { e ->
 			Timber.w(e, "Simkl refresh failed")
-			if (e.message?.contains("HTTP 401") == true) {
-				prefs.edit { remove(KEY_TOKEN) } // token revoked: show "Connect Simkl" again
-				_state.value = currentState()
-			}
+			if (e.message?.contains("HTTP 401") == true) signOut() // revoked: show "Connect Simkl" again
 		}
 	}
 
@@ -232,6 +274,9 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 		private const val APP = "app-name=the-launcher&app-version=1.0"
 		private const val KEY_ACTIVITY = "activity_all"
 		private const val KEY_TOKEN = "token"
+		private const val KEY_REFRESH = "refresh_token"
+		private const val KEY_EXPIRES = "expires_at"
+		private const val REFRESH_EARLY_MS = 24 * 60 * 60 * 1000L
 		private const val KEY_AT = "fetched_at"
 		private const val MIN_INTERVAL_MS = 60_000L
 		private const val MAX_ITEMS = 10
