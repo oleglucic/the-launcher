@@ -32,6 +32,8 @@ data class IconEntry(
 	 */
 	val glyphScale: Float = 1f,
 	val wordmarkHeight: Dp = 13.dp,
+	/** Name in the dock when it differs from the app's own (TizenTube → "YouTube"). */
+	val dockLabel: String? = null,
 )
 
 object IconDatabase {
@@ -47,7 +49,7 @@ object IconDatabase {
 
 	private val youtube = IconEntry(
 		Glyph.Drawable(R.drawable.dock_glyph_youtube), R.drawable.dock_wordmark_youtube,
-		glyphScale = 0.97f, wordmarkHeight = 9.5.dp,
+		glyphScale = 0.97f, wordmarkHeight = 9.5.dp, dockLabel = "YouTube",
 	)
 
 	private val entries: Map<String, IconEntry> = mapOf(
@@ -61,12 +63,12 @@ object IconDatabase {
 		),
 		TIZENTUBE to youtube,
 		STOCK_YOUTUBE to youtube,
-		MOVE to IconEntry(Glyph.Vector(LauncherIcons.LiveTv), glyphScale = 1.12f), // vector has padding in its 24 grid
+		MOVE to IconEntry(Glyph.Vector(LauncherIcons.LiveTv), glyphScale = 1.12f, dockLabel = "Live TV"), // vector has padding in its 24 grid
 		PLAYSTATION_INPUT to IconEntry(
 			Glyph.Drawable(R.drawable.dock_glyph_playstation), R.drawable.dock_wordmark_playstation,
-			glyphScale = 0.92f, wordmarkHeight = 13.dp,
+			glyphScale = 0.92f, wordmarkHeight = 13.dp, dockLabel = "PlayStation",
 		),
-		SETTINGS to IconEntry(Glyph.Vector(LauncherIcons.Settings), glyphScale = 0.98f),
+		SETTINGS to IconEntry(Glyph.Vector(LauncherIcons.Settings), glyphScale = 0.98f, dockLabel = "Settings"),
 	)
 
 	operator fun get(packageName: String): IconEntry? = entries[packageName]

@@ -1,0 +1,78 @@
+package app.thelauncher.home
+
+import android.content.Context
+import app.thelauncher.apps.AppCatalog
+import app.thelauncher.apps.Banners
+import app.thelauncher.apps.LauncherItem
+import app.thelauncher.dock.DockApp
+import app.thelauncher.dock.DockDefaults
+import app.thelauncher.dock.DockStore
+import app.thelauncher.dock.toDockApp
+import app.thelauncher.tvinput.PlayStationInput
+import app.thelauncher.weather.WeatherRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/** Home's state: installed items, the dock, weather. Lives as long as the Home activity. */
+class LauncherModel(private val context: Context, private val scope: CoroutineScope) {
+	val playStation = PlayStationInput(context)
+	val weather = WeatherRepository(context)
+	private val dockStore = DockStore(context)
+
+	private val _items = MutableStateFlow<List<LauncherItem>>(emptyList())
+	val items: StateFlow<List<LauncherItem>> = _items.asStateFlow()
+
+	private val dockKeys = MutableStateFlow(dockStore.load())
+
+	/** Dock items in order; keys whose app is gone are simply not shown. */
+	val dock: StateFlow<List<DockApp>> = combine(_items, dockKeys) { items, keys ->
+		val byKey = items.associateBy { it.key }
+		(keys ?: emptyList()).mapNotNull { byKey[it]?.toDockApp() }
+	}.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+	val dockKeySet: StateFlow<Set<String>> = dock.map { apps -> apps.map { it.key }.toSet() }
+		.stateIn(scope, SharingStarted.Eagerly, emptySet())
+
+	fun refresh() = scope.launch(Dispatchers.Default) {
+		val loaded = AppCatalog.load(context, playStation)
+		_items.value = loaded
+		if (dockKeys.value == null) saveDock(DockDefaults.keys(loaded.map { it.key }.toSet()))
+	}
+
+	fun onPackageRemoved(packageName: String) {
+		Banners.forget(packageName)
+		dockKeys.value?.let { keys -> if (packageName in keys) saveDock(keys - packageName) }
+		refresh()
+	}
+
+	val isDockFull: Boolean get() = dock.value.size >= DockStore.MAX_APPS
+
+	fun addToDock(key: String, replacing: String? = null) {
+		val visible = dock.value.map { it.key }.toMutableList()
+		if (key in visible) return
+		if (replacing != null) {
+			val index = visible.indexOf(replacing)
+			if (index >= 0) visible[index] = key else visible += key
+		} else if (visible.size < DockStore.MAX_APPS) {
+			visible += key
+		}
+		saveDock(visible)
+	}
+
+	fun removeFromDock(key: String) = saveDock(dock.value.map { it.key } - key)
+
+	fun setDockOrder(keys: List<String>) = saveDock(keys)
+
+	private fun saveDock(keys: List<String>) {
+		dockStore.save(keys)
+		dockKeys.value = keys
+	}
+}

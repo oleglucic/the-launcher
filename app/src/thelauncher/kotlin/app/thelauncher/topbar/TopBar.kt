@@ -20,8 +20,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.thelauncher.designsystem.LauncherColors
 import app.thelauncher.designsystem.LauncherType
-import app.thelauncher.dock.Dock
-import app.thelauncher.dock.DockApp
 import app.thelauncher.weather.Weather
 import nl.ndat.tvlauncher.util.composable.SystemBroadcastReceiver
 import java.time.LocalDateTime
@@ -33,14 +31,13 @@ import java.time.format.DateTimeFormatter
  */
 @Composable
 fun TopBar(
-	apps: List<DockApp>,
-	playStationOn: Boolean,
 	weather: Weather?,
 	modifier: Modifier = Modifier,
+	dock: @Composable () -> Unit,
 ) {
 	Box(modifier.fillMaxWidth()) {
 		Row(Modifier.align(Alignment.CenterStart)) { ClockAndDate() }
-		Dock(apps, playStationOn, Modifier.align(Alignment.Center))
+		Box(Modifier.align(Alignment.Center)) { dock() }
 		if (weather != null) {
 			Row(Modifier.align(Alignment.CenterEnd)) {
 				BasicText(weather.condition, Modifier.alignByBaseline(), style = LauncherType.WeatherCondition, color = { LauncherColors.TextSecondary })

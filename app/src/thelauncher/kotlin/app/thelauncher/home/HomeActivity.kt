@@ -1,53 +1,88 @@
 package app.thelauncher.home
 
+import android.content.ComponentCallbacks2
 import android.content.Intent
+import android.content.pm.LauncherApps
+import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.UserHandle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.focus.FocusRequester
+import androidx.core.content.getSystemService
 import androidx.lifecycle.lifecycleScope
+import app.thelauncher.apps.Banners
+import app.thelauncher.apps.LauncherItem
 import app.thelauncher.designsystem.LauncherTheme
-import app.thelauncher.dock.DockApp
-import app.thelauncher.dock.DockApps
 import app.thelauncher.icons.IconDatabase
-import app.thelauncher.tvinput.PlayStationInput
-import app.thelauncher.weather.WeatherRepository
 import kotlinx.coroutines.launch
+import timber.log.Timber
 
 /** The Launcher's Home (replaces upstream's LauncherActivity, see our AndroidManifest). */
 class HomeActivity : ComponentActivity() {
-	private val weatherRepository by lazy { WeatherRepository(applicationContext) }
-	private val playStation by lazy { PlayStationInput(applicationContext) }
+	private val model by lazy { LauncherModel(applicationContext, lifecycleScope) }
+	private val homeFocusNonce = mutableIntStateOf(0)
 
-	private val dockApps = mutableStateOf<List<DockApp>>(emptyList())
-	private val focusRequestKey = mutableIntStateOf(0)
+	/** New/removed/updated apps show up without polling. */
+	private val packageCallback = object : LauncherApps.Callback() {
+		override fun onPackageRemoved(packageName: String, user: UserHandle) = model.onPackageRemoved(packageName)
+		override fun onPackageAdded(packageName: String, user: UserHandle) { model.refresh() }
+		override fun onPackageChanged(packageName: String, user: UserHandle) {
+			Banners.forget(packageName)
+			model.refresh()
+		}
+		override fun onPackagesAvailable(packageNames: Array<out String>, user: UserHandle, replacing: Boolean) { model.refresh() }
+		override fun onPackagesUnavailable(packageNames: Array<out String>, user: UserHandle, replacing: Boolean) { model.refresh() }
+	}
+
+	private val actions = object : HomeActions {
+		override fun open(item: LauncherItem) = start(item.launchIntent)
+		override fun openNuvio() {
+			model.items.value.firstOrNull { it.key == IconDatabase.NUVIO }?.let { start(it.launchIntent) }
+		}
+		override fun appInfo(item: LauncherItem) {
+			val pkg = item.packageName ?: return
+			start(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", pkg, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+		}
+		override fun uninstall(item: LauncherItem) {
+			val pkg = item.packageName ?: return
+			// The system shows its own confirmation.
+			start(Intent(Intent.ACTION_DELETE, Uri.fromParts("package", pkg, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+		}
+		override fun addToDock(key: String, replacing: String?) = model.addToDock(key, replacing)
+		override fun removeFromDock(key: String) = model.removeFromDock(key)
+		override fun setDockOrder(keys: List<String>) = model.setDockOrder(keys)
+	}
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
 
-		// Back on Home does nothing (there is nowhere to go back to).
+		// Back on Home does nothing (All apps and move mode handle their own Back first).
 		onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
 			override fun handleOnBackPressed() = Unit
 		})
+		getSystemService<LauncherApps>()?.registerCallback(packageCallback, Handler(Looper.getMainLooper()))
 
 		setContent {
-			val weather by weatherRepository.weather.collectAsState()
-			val playStationOn by remember { playStation.isOn() }.collectAsState(initial = false)
-			val heroFocus = remember { FocusRequester() }
+			val items by model.items.collectAsState()
+			val dock by model.dock.collectAsState()
+			val weather by model.weather.weather.collectAsState()
+			val playStationOn by remember { model.playStation.isOn() }.collectAsState(initial = false)
 			LauncherTheme {
-				HomeScreen(
-					apps = dockApps.value,
+				HomeRoot(
+					items = items,
+					dock = dock,
 					playStationOn = playStationOn,
 					weather = weather,
-					heroFocus = heroFocus,
-					focusRequestKey = focusRequestKey.intValue,
-					onOpenNuvio = { launch(IconDatabase.NUVIO) },
+					homeFocusNonce = homeFocusNonce.intValue,
+					actions = actions,
 				)
 			}
 		}
@@ -55,18 +90,33 @@ class HomeActivity : ComponentActivity() {
 
 	override fun onResume() {
 		super.onResume()
-		// Cheap, local: re-read which dock apps are installed. Weather only refetches when stale.
-		dockApps.value = DockApps.defaults(this, playStation)
-		lifecycleScope.launch { weatherRepository.refreshIfStale() }
+		// Cheap, local: re-read apps and inputs. Weather only refetches when stale.
+		model.refresh()
+		lifecycleScope.launch { model.weather.refreshIfStale() }
 	}
 
 	override fun onNewIntent(intent: Intent) {
 		super.onNewIntent(intent)
-		// Home pressed while already home: back to the hero's main button.
-		focusRequestKey.intValue++
+		// Home pressed while already home: close All apps, back to the hero's main button.
+		homeFocusNonce.intValue++
 	}
 
-	private fun launch(packageName: String) {
-		dockApps.value.firstOrNull { it.key == packageName }?.let { runCatching { startActivity(it.launchIntent) } }
+	override fun onTrimMemory(level: Int) {
+		super.onTrimMemory(level)
+		@Suppress("DEPRECATION")
+		if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) Banners.clear()
+	}
+
+	override fun onDestroy() {
+		getSystemService<LauncherApps>()?.unregisterCallback(packageCallback)
+		super.onDestroy()
+	}
+
+	private fun start(intent: Intent) {
+		try {
+			startActivity(intent)
+		} catch (e: Exception) {
+			Timber.w(e, "Can't start %s", intent)
+		}
 	}
 }

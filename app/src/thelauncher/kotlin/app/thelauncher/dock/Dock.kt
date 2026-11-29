@@ -4,8 +4,20 @@ import android.content.ActivityNotFoundException
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -50,24 +62,61 @@ private val DotSize = 5.dp
 /** Fallback pill label: sized/weighted to match the wordmarks' lettering, not body text. */
 private val PillLabel = LauncherType.Button.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
 
+/** One-shot request to focus a dock item (e.g. after "Move in dock" from All apps). */
+data class DockFocusRequest(val key: String, val nonce: Int)
+
 /**
  * Top bar dock: small monochrome glyphs (75 % at rest, no tiles). The focused one morphs into
  * a white pill showing only the app's wordmark in black; neighbours slide aside as it grows.
+ *
+ * Move mode ([movingKey] set): Left/Right move the item, OK confirms, Back cancels. The caller
+ * owns the order while moving and passes the live order in [apps].
  */
 @Composable
-fun Dock(apps: List<DockApp>, playStationOn: Boolean, modifier: Modifier = Modifier) {
+fun Dock(
+	apps: List<DockApp>,
+	playStationOn: Boolean,
+	modifier: Modifier = Modifier,
+	movingKey: String? = null,
+	focusRequest: DockFocusRequest? = null,
+	onLongPress: (key: String) -> Unit = {},
+	onMoveBy: (delta: Int) -> Unit = {},
+	onMoveEnd: (commit: Boolean) -> Unit = {},
+) {
 	Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
 		apps.forEach { app ->
-			DockItem(app = app, statusOn = app.showsStatusDot && playStationOn)
+			key(app.key) {
+				DockItem(
+					app = app,
+					statusOn = app.showsStatusDot && playStationOn,
+					moving = app.key == movingKey,
+					focusRequest = focusRequest?.takeIf { it.key == app.key },
+					onLongPress = { onLongPress(app.key) },
+					onMoveBy = onMoveBy,
+					onMoveEnd = onMoveEnd,
+				)
+			}
 		}
 	}
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DockItem(app: DockApp, statusOn: Boolean) {
+private fun DockItem(
+	app: DockApp,
+	statusOn: Boolean,
+	moving: Boolean,
+	focusRequest: DockFocusRequest?,
+	onLongPress: () -> Unit,
+	onMoveBy: (Int) -> Unit,
+	onMoveEnd: (Boolean) -> Unit,
+) {
 	val context = LocalContext.current
 	val interaction = remember { MutableInteractionSource() }
 	val focused by interaction.collectIsFocusedAsState()
+	val focusRequester = remember { FocusRequester() }
+	LaunchedEffect(focusRequest?.nonce) { if (focusRequest != null) runCatching { focusRequester.requestFocus() } }
+
 	// Colour/opacity: ~220 ms ease. Width: gentle spring, no bounce.
 	val progress by animateFocus(interaction, label = "dock")
 	val widthProgress by animateFloatAsState(
@@ -75,6 +124,7 @@ private fun DockItem(app: DockApp, statusOn: Boolean) {
 		animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
 		label = "dockWidth",
 	)
+	val arrows by animateFloatAsState(if (moving) 1f else 0f, tween(LauncherMotion.FocusIn), label = "moveArrows")
 
 	Layout(
 		modifier = Modifier
@@ -104,8 +154,39 @@ private fun DockItem(app: DockApp, statusOn: Boolean) {
 					drawCircle(LauncherColors.StatusOn, radius = r, center = rest + (pill - rest) * p)
 				}
 			}
+			.drawWithContent {
+				drawContent()
+				// Move mode: small ‹ › arrows inside the pill's ends.
+				val a = arrows
+				if (a > 0f) {
+					val h = 3.5.dp.toPx()
+					val inset = 5.dp.toPx()
+					val cy = size.height / 2
+					val color = LauncherColors.OnFocus.copy(alpha = a)
+					drawPath(Path().apply { moveTo(inset + h, cy - h); lineTo(inset, cy); lineTo(inset + h, cy + h); close() }, color)
+					val r = size.width - inset
+					drawPath(Path().apply { moveTo(r - h, cy - h); lineTo(r, cy); lineTo(r - h, cy + h); close() }, color)
+				}
+			}
 			.clipToBounds()
-			.clickable(interactionSource = interaction, indication = null) {
+			.focusRequester(focusRequester)
+			.onPreviewKeyEvent { event ->
+				if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent moving
+				when {
+					event.key == Key.Menu && !moving -> { onLongPress(); true }
+					!moving -> false
+					event.key == Key.DirectionLeft -> { onMoveBy(-1); true }
+					event.key == Key.DirectionRight -> { onMoveBy(1); true }
+					event.key == Key.DirectionCenter || event.key == Key.Enter -> { onMoveEnd(true); true }
+					event.key == Key.Back -> { onMoveEnd(false); true }
+					else -> true // stay put while moving
+				}
+			}
+			.combinedClickable(
+				interactionSource = interaction,
+				indication = null,
+				onLongClick = onLongPress,
+			) {
 				try {
 					context.startActivity(app.launchIntent)
 				} catch (e: ActivityNotFoundException) {
