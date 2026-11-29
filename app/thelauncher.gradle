@@ -17,6 +17,8 @@ def hasSigning = keystorePath != null && new File(keystorePath).exists()
 android {
 	defaultConfig {
 		applicationId = "app.thelauncher.tv"
+		// Built for one TV (Android 14). A high minSdk lets R8 drop compat code paths.
+		minSdk = 34
 		versionCode = Math.max(versionCodeFromName, 1)
 		versionName = versionNameEnv
 	}

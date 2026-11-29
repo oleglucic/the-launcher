@@ -74,7 +74,7 @@ jobs:
             "versionName": "$VERSION",
             "apkUrl": "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/$APK",
             "sha256": "$SHA",
-            "minSdk": 24
+            "minSdk": 34
           }
           EOF
           cat dist/update.json

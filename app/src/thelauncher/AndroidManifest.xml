@@ -1,8 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The Launcher additions, merged into upstream's manifest. -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+	xmlns:tools="http://schemas.android.com/tools">
 
 	<application>
+		<!-- Our Home replaces upstream's LauncherActivity (its code stays, unused, for easy merges). -->
+		<activity
+			android:name="nl.ndat.tvlauncher.LauncherActivity"
+			tools:node="remove" />
+
+		<activity
+			android:name="app.thelauncher.home.HomeActivity"
+			android:excludeFromRecents="true"
+			android:exported="true"
+			android:launchMode="singleTask"
+			android:stateNotNeeded="true"
+			android:theme="@style/Theme.TVLauncher">
+			<intent-filter>
+				<action android:name="android.intent.action.MAIN" />
+
+				<category android:name="android.intent.category.HOME" />
+				<category android:name="android.intent.category.DEFAULT" />
+				<category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+			</intent-filter>
+		</activity>
+
 		<!--
 			Design catalog: every token and component on one screen, for checking on the TV.
 			Protected by DUMP, so only adb shell can open it:

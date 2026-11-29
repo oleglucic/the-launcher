@@ -1,0 +1,156 @@
+package app.thelauncher.dock
+
+import android.content.ActivityNotFoundException
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
+import app.thelauncher.designsystem.LauncherColors
+import app.thelauncher.designsystem.LauncherMotion
+import app.thelauncher.designsystem.LauncherType
+import app.thelauncher.designsystem.component.animateFocus
+import app.thelauncher.icons.Glyph
+import timber.log.Timber
+
+private val HitSize = 30.dp // ~60 design px
+private val GlyphHeight = 15.dp
+private val WordmarkHeight = 13.dp
+private val PillPadding = 14.dp
+private val DotSize = 5.dp
+
+/**
+ * Top bar dock: small monochrome glyphs (75 % at rest, no tiles). The focused one morphs into
+ * a white pill showing only the app's wordmark in black; neighbours slide aside as it grows.
+ */
+@Composable
+fun Dock(apps: List<DockApp>, playStationOn: Boolean, modifier: Modifier = Modifier) {
+	Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+		apps.forEach { app ->
+			DockItem(app = app, statusOn = app.showsStatusDot && playStationOn)
+		}
+	}
+}
+
+@Composable
+private fun DockItem(app: DockApp, statusOn: Boolean) {
+	val context = LocalContext.current
+	val interaction = remember { MutableInteractionSource() }
+	val focused by interaction.collectIsFocusedAsState()
+	// Colour/opacity: ~220 ms ease. Width: gentle spring, no bounce.
+	val progress by animateFocus(interaction, label = "dock")
+	val widthProgress by animateFloatAsState(
+		targetValue = if (focused) 1f else 0f,
+		animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
+		label = "dockWidth",
+	)
+
+	Layout(
+		modifier = Modifier
+			.semantics { contentDescription = app.label }
+			.height(HitSize)
+			.graphicsLayer {
+				val s = 1f + (LauncherMotion.DockFocusScale - 1f) * progress
+				scaleX = s
+				scaleY = s
+			}
+			.drawBehind {
+				if (progress > 0f) {
+					drawRoundRect(
+						color = LauncherColors.White.copy(alpha = progress),
+						cornerRadius = CornerRadius(size.height / 2),
+					)
+				}
+			}
+			.drawWithContent {
+				drawContent()
+				if (statusOn) {
+					val r = DotSize.toPx() / 2
+					drawCircle(
+						color = LauncherColors.StatusOn,
+						radius = r,
+						center = Offset(size.width - r - 3.dp.toPx(), r + 2.dp.toPx()),
+					)
+				}
+			}
+			.clipToBounds()
+			.clickable(interactionSource = interaction, indication = null) {
+				try {
+					context.startActivity(app.launchIntent)
+				} catch (e: ActivityNotFoundException) {
+					Timber.w(e, "Can't open %s", app.key)
+				} catch (e: SecurityException) {
+					Timber.w(e, "Can't open %s", app.key)
+				}
+			},
+		content = {
+			// 0: glyph (fades out)
+			DockGlyph(app, Modifier.graphicsLayer { alpha = 0.75f * (1f - progress) })
+			// 1: wordmark (fades in)
+			DockWordmark(app, Modifier.graphicsLayer { alpha = progress })
+		},
+	) { measurables, constraints ->
+		val loose = Constraints(maxHeight = constraints.maxHeight)
+		val glyph = measurables[0].measure(loose)
+		val wordmark = measurables[1].measure(loose)
+		val hit = HitSize.roundToPx()
+		val pillWidth = wordmark.width + 2 * PillPadding.roundToPx()
+		val width = lerp(hit.toFloat(), maxOf(hit, pillWidth).toFloat(), widthProgress).toInt()
+		val height = hit
+		layout(width, height) {
+			glyph.place((width - glyph.width) / 2, (height - glyph.height) / 2)
+			wordmark.place((width - wordmark.width) / 2, (height - wordmark.height) / 2)
+		}
+	}
+}
+
+@Composable
+private fun DockGlyph(app: DockApp, modifier: Modifier) {
+	val tint = ColorFilter.tint(LauncherColors.White)
+	when (val glyph = app.icon?.glyph) {
+		is Glyph.Drawable -> Image(painterResource(glyph.resId), null, modifier.height(GlyphHeight), colorFilter = tint)
+		is Glyph.Vector -> Image(glyph.image, null, modifier.height(GlyphHeight), colorFilter = tint)
+		null -> BasicText(app.label.take(1), modifier, style = LauncherType.Button, color = { LauncherColors.White })
+	}
+}
+
+@Composable
+private fun DockWordmark(app: DockApp, modifier: Modifier) {
+	val wordmark = app.icon?.wordmark
+	if (wordmark != null) {
+		// Vector wordmarks carry their own black/white; PNG masks (Nuvio) are tinted black.
+		Image(
+			painter = painterResource(wordmark),
+			contentDescription = null,
+			modifier = modifier.height(WordmarkHeight),
+			colorFilter = if (app.icon?.wordmarkIsMask == true) ColorFilter.tint(LauncherColors.OnFocus) else null,
+		)
+	} else {
+		BasicText(app.label, modifier, style = LauncherType.Button, color = { LauncherColors.OnFocus }, maxLines = 1)
+	}
+}
