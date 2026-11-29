@@ -48,7 +48,7 @@ private val PillPadding = 14.dp
 private val DotSize = 5.dp
 
 /** Fallback pill label: sized/weighted to match the wordmarks' lettering, not body text. */
-private val PillLabel = LauncherType.Button.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+private val PillLabel = LauncherType.Button.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
 
 /**
  * Top bar dock: small monochrome glyphs (75 % at rest, no tiles). The focused one morphs into
