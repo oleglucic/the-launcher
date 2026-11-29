@@ -70,8 +70,8 @@ fun CarouselDots(count: Int, selected: Int, modifier: Modifier = Modifier) {
 	Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
 		repeat(count) { index ->
 			val active = index == selected
-			val width = animateDpAsState(if (active) 18.dp else 6.dp, tween(LauncherMotion.PanelInOut, easing = LauncherMotion.EaseOut), label = "dot")
-			val alpha = animateFloatAsState(if (active) 1f else 0.35f, tween(LauncherMotion.PanelInOut), label = "dotAlpha")
+			val width = animateDpAsState(if (active) 18.dp else 6.dp, tween(LauncherMotion.HeroTextIn, easing = LauncherMotion.EaseInOut), label = "dot")
+			val alpha = animateFloatAsState(if (active) 1f else 0.35f, tween(LauncherMotion.HeroTextIn), label = "dotAlpha")
 			Box(
 				Modifier
 					.layout { measurable, _ ->

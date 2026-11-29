@@ -86,7 +86,7 @@ fun HeroBackdrop(item: HeroItem?, modifier: Modifier = Modifier) {
 	}
 	val protection by animateFloatAsState(protectionTarget, tween(LauncherMotion.Crossfade), label = "topProtection")
 	Box(modifier) {
-		Crossfade(targetState = item?.backdropUrl, animationSpec = tween(LauncherMotion.Crossfade), label = "backdrop") { url ->
+		Crossfade(targetState = item?.backdropUrl, animationSpec = tween(LauncherMotion.Crossfade, easing = LauncherMotion.EaseInOut), label = "backdrop") { url ->
 			if (url != null) {
 				AsyncImage(
 					model = ImageRequest.Builder(context).data(url).size(780, 439).build(),
@@ -170,8 +170,10 @@ fun HeroContent(
 		AnimatedContent(
 			targetState = item,
 			transitionSpec = {
-				(fadeIn(tween(400, delayMillis = LauncherMotion.Stagger)) + slideInVertically(tween(400, delayMillis = LauncherMotion.Stagger)) { it / 14 }) togetherWith
-					fadeOut(tween(180))
+				// Gentle: the old text fades out softly, the new one rises a few dp after a beat.
+				(fadeIn(tween(LauncherMotion.HeroTextIn, delayMillis = LauncherMotion.Stagger, easing = LauncherMotion.EaseOut)) +
+					slideInVertically(tween(LauncherMotion.HeroTextIn, delayMillis = LauncherMotion.Stagger, easing = LauncherMotion.EaseOut)) { it / 28 }) togetherWith
+					fadeOut(tween(LauncherMotion.HeroTextOut, easing = LauncherMotion.EaseInOut))
 			},
 			label = "heroText",
 		) { shown ->
@@ -226,7 +228,9 @@ fun HeroContent(
 			Spacer(Modifier.weight(1f))
 			if (items.size > 1) {
 				// The catalog the current title comes from (mixed catalogs: changes per slide).
-				BasicText(item?.catalog ?: catalogLabel, style = LauncherType.Label, color = { LauncherColors.TextTertiary })
+				(item?.catalog ?: catalogLabel.takeIf { it.isNotBlank() })?.let {
+					BasicText(it, style = LauncherType.Label, color = { LauncherColors.TextTertiary })
+				}
 				Spacer(Modifier.width(LauncherSpacing.Medium))
 				CarouselDots(count = items.size, selected = index)
 			}

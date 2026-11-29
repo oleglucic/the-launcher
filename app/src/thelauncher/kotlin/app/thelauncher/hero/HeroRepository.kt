@@ -124,7 +124,7 @@ class HeroRepository(context: Context) {
 		}
 		check(chosen.isNotEmpty()) { "Addon has no listable catalogs" }
 		val names = chosen.mapNotNull { it.str("name") }.distinct()
-		prefs.edit { putString(KEY_LABEL, if (names.size == 1) names[0] else wantedNames.singleOrNull() ?: "For you") }
+		prefs.edit { putString(KEY_LABEL, if (names.size == 1) names[0] else wantedNames.singleOrNull().orEmpty()) }
 
 		val lists = chosen.map { catalog -> runCatching { fetchCatalog(base, catalog) }.getOrDefault(emptyList()) }
 		val mixed = LinkedHashMap<String, HeroItem>()
