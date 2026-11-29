@@ -68,10 +68,10 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 	suspend fun signIn() {
 		val clientId = config.simklClientId ?: return
 		val pin = Http.json.parseToJsonElement(
-			Http.get("$API/oauth/pin?client_id=$clientId&redirect=${URLEncoder.encode(REDIRECT, "UTF-8")}"),
+			Http.get("$API/oauth/pin?client_id=$clientId&$APP"),
 		).jsonObject
 		val code = pin.str("user_code") ?: error("No user code")
-		val url = pin.str("verification_url") ?: "https://simkl.com/pin"
+		val url = pin.str("verification_uri") ?: pin.str("verification_url") ?: "https://simkl.com/pin"
 		val interval = (pin.str("interval")?.toLongOrNull() ?: 5L).coerceAtLeast(3L)
 		val expiresAt = System.currentTimeMillis() + (pin.str("expires_in")?.toLongOrNull() ?: 900L) * 1000
 		_state.value = SimklState.Pin(code, url)
@@ -79,7 +79,7 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 			while (System.currentTimeMillis() < expiresAt) {
 				delay(interval * 1000)
 				val result = runCatching {
-					Http.json.parseToJsonElement(Http.get("$API/oauth/pin/$code?client_id=$clientId")).jsonObject
+					Http.json.parseToJsonElement(Http.get("$API/oauth/pin/$code?client_id=$clientId&$APP")).jsonObject
 				}.getOrNull() ?: continue
 				val accessToken = result.str("access_token")
 				if (result.str("result") == "OK" && accessToken != null) {
@@ -88,6 +88,8 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 					refresh(force = true)
 					return
 				}
+				// A fresh init response (new user_code) means this code is no longer valid: stop.
+				if (result.str("user_code") != null) return
 			}
 		} finally {
 			if (_state.value is SimklState.Pin) _state.value = currentState()
@@ -101,10 +103,17 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 		if (!force && now - prefs.getLong(KEY_AT, 0L) < MIN_INTERVAL_MS) return@withLock
 		val headers = mapOf("simkl-api-key" to clientId, "Authorization" to "Bearer $token")
 		runCatching {
-			val paused = (Http.json.parseToJsonElement(Http.get("$API/sync/playback", headers = headers)) as? JsonArray).orEmpty()
+			// Simkl's rule: check /sync/activities first, fetch lists only when something changed.
+			val activities = Http.json.parseToJsonElement(Http.get("$API/sync/activities?client_id=$clientId&$APP", headers = headers)).jsonObject
+			val all = activities.str("all")
+			if (!force && all != null && all == prefs.getString(KEY_ACTIVITY, null) && _items.value.isNotEmpty()) {
+				prefs.edit { putLong(KEY_AT, now) }
+				return@runCatching
+			}
+			val paused = (Http.json.parseToJsonElement(Http.get("$API/sync/playback?client_id=$clientId&$APP", headers = headers)) as? JsonArray).orEmpty()
 				.mapNotNull { it as? JsonObject }
 				.mapNotNull { paused(it) }
-			val watching = (Http.json.parseToJsonElement(Http.get("$API/sync/all-items/shows/watching", headers = headers)) as? JsonObject)
+			val watching = (Http.json.parseToJsonElement(Http.get("$API/sync/all-items/shows/watching?client_id=$clientId&$APP", headers = headers)) as? JsonObject)
 				?.get("shows").let { it as? JsonArray }.orEmpty()
 				.mapNotNull { it as? JsonObject }
 				.mapNotNull { nextUp(it) }
@@ -116,7 +125,10 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 				.take(MAX_ITEMS)
 			val withArt = merged.map { item -> withArt(item) }
 			cacheFile.writeText(Http.json.encodeToString(ListSerializer(Cached.serializer()), withArt.map(Cached::from)))
-			prefs.edit { putLong(KEY_AT, now) }
+			prefs.edit {
+				putLong(KEY_AT, now)
+				all?.let { putString(KEY_ACTIVITY, it) }
+			}
 			_items.value = withArt
 		}.onFailure { e ->
 			Timber.w(e, "Simkl refresh failed")
@@ -141,7 +153,7 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 			type = type,
 			imdb = ids?.str("imdb"),
 			tmdb = ids?.str("tmdb"),
-			poster = obj.str("poster")?.let { "https://simkl.in/posters/${it}_m.jpg" },
+			poster = obj.str("poster")?.let { "https://simkl.in/posters/${it}_m.webp" },
 		)
 	}
 
@@ -217,7 +229,8 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 
 	companion object {
 		private const val API = "https://api.simkl.com"
-		private const val REDIRECT = "urn:ietf:wg:oauth:2.0:oob"
+		private const val APP = "app-name=the-launcher&app-version=1.0"
+		private const val KEY_ACTIVITY = "activity_all"
 		private const val KEY_TOKEN = "token"
 		private const val KEY_AT = "fetched_at"
 		private const val MIN_INTERVAL_MS = 60_000L
