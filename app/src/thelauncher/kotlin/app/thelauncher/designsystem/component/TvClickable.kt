@@ -1,6 +1,7 @@
 package app.thelauncher.designsystem.component
 
 import android.view.KeyEvent
+import android.view.ViewConfiguration
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.remember
@@ -21,8 +22,8 @@ internal val SelectKeys = setOf(
 	KeyEvent.KEYCODE_BUTTON_A,
 )
 
-/** How long OK must be held for a long press. */
-const val LongPressMillis = 550L
+/** How long OK must be held: the system's long-press timeout (400 ms on this TV). */
+private val longPressMillis: Long get() = ViewConfiguration.getLongPressTimeout().toLong()
 
 /** True for a fresh OK press (not an auto-repeat of a held key). */
 fun KeyEvent.isFreshSelectDown() = keyCode in SelectKeys && action == KeyEvent.ACTION_DOWN && repeatCount == 0 &&
@@ -37,8 +38,8 @@ private class PressState {
 
 /**
  * Click / long-click for TV remotes. Unlike `combinedClickable`:
- * - A long press fires after [LongPressMillis] by timer, whether or not the remote sends
- *   key repeats while OK is held.
+ * - A long press fires on the system's long-press repeat (FLAG_LONG_PRESS), or by timer after
+ *   the long-press timeout if the remote sends no repeats.
  * - After a long press, the rest of that press (repeats, release) is swallowed, so it can't
  *   also click, or confirm whatever the long press just opened.
  * - A press that started elsewhere (focus arrived mid-press, e.g. a menu that just opened
@@ -68,7 +69,7 @@ fun Modifier.tvClickable(
 						state.timer?.cancel()
 						if (onLongClick != null) {
 							state.timer = scope.launch {
-								delay(LongPressMillis)
+								delay(longPressMillis)
 								if (state.down && !state.longFired) {
 									state.longFired = true
 									onLongClick()
@@ -76,9 +77,9 @@ fun Modifier.tvClickable(
 							}
 						}
 					} else if (state.down && !state.longFired && onLongClick != null &&
-						native.eventTime - native.downTime >= LongPressMillis
+						(native.isLongPress || native.eventTime - native.downTime >= longPressMillis)
 					) {
-						// Held long enough according to the key's own timestamps.
+						// The system marks the first repeat after the long-press timeout (FLAG_LONG_PRESS).
 						state.timer?.cancel()
 						state.longFired = true
 						onLongClick()
@@ -89,7 +90,7 @@ fun Modifier.tvClickable(
 					Timber.v("select up held=%dms down=%b long=%b", native.eventTime - native.downTime, state.down, state.longFired)
 					state.timer?.cancel()
 					// Released after the threshold but neither timer nor repeat fired: still a long press.
-					if (state.down && !state.longFired && onLongClick != null && native.eventTime - native.downTime >= LongPressMillis) {
+					if (state.down && !state.longFired && onLongClick != null && native.eventTime - native.downTime >= longPressMillis) {
 						state.down = false
 						onLongClick()
 						return@onPreviewKeyEvent true
