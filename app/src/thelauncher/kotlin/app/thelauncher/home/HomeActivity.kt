@@ -189,6 +189,7 @@ class HomeActivity : ComponentActivity() {
 		if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
 			Banners.clear()
 			Images.trim()
+			app.thelauncher.hero.BackdropComposer.clear()
 		}
 	}
 

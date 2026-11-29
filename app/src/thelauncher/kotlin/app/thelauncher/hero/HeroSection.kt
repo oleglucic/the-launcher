@@ -43,6 +43,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -76,53 +77,32 @@ class Idle {
  * (~600 ms) between slides, fading to pure black at the left (behind the text) and bottom.
  */
 @Composable
-fun HeroBackdrop(item: HeroItem?, modifier: Modifier = Modifier) {
+fun HeroBackdrop(item: HeroItem?, modifier: Modifier = Modifier, next: HeroItem? = null) {
 	val context = LocalContext.current
 	val url = item?.backdropUrl
-	// Top-bar protection, as strong as this image needs (0 on dark images), eased in.
-	var protectionTarget by remember { mutableStateOf(0f) }
-	LaunchedEffect(url) {
-		protectionTarget = if (url == null) 0f else runCatching { BackdropTone.protection(context, url) }.getOrDefault(0f)
+	// One pre-composed image per slide (backdrop + all scrims baked in), at 75 % of the box's
+	// pixel size; the crossfade only blends two finished images (cheap on this GPU).
+	var boxSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+	val w = (boxSize.width * 0.75f).toInt()
+	val h = (boxSize.height * 0.75f).toInt()
+	var composed by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+	LaunchedEffect(url, w, h) {
+		if (url == null || w <= 0 || h <= 0) { composed = null; return@LaunchedEffect }
+		composed = BackdropComposer.cached(url, w, h) ?: runCatching { BackdropComposer.compose(context, url, w, h) }.getOrNull()
+		// Prepare the next slide now, so its change never waits on decoding.
+		next?.backdropUrl?.let { runCatching { BackdropComposer.compose(context, it, w, h) } }
 	}
-	val protection by animateFloatAsState(protectionTarget, tween(LauncherMotion.Crossfade), label = "topProtection")
-	Box(modifier) {
-		Crossfade(targetState = item?.backdropUrl, animationSpec = tween(LauncherMotion.Crossfade, easing = LauncherMotion.EaseInOut), label = "backdrop") { url ->
-			if (url != null) {
-				AsyncImage(
-					model = ImageRequest.Builder(context).data(url).size(780, 439).build(),
-					imageLoader = Images.loader(context),
+	Box(modifier.onSizeChanged { boxSize = it }) {
+		Crossfade(targetState = composed, animationSpec = tween(LauncherMotion.Crossfade, easing = LauncherMotion.EaseInOut), label = "backdrop") { image ->
+			if (image != null) {
+				androidx.compose.foundation.Image(
+					bitmap = image,
 					contentDescription = null,
-					contentScale = ContentScale.Crop,
+					contentScale = ContentScale.FillBounds,
 					modifier = Modifier.fillMaxSize(),
 				)
 			}
 		}
-		// Readability scrims: left (behind title/text) and bottom (into the black page).
-		Box(
-			Modifier.fillMaxSize().background(
-				Brush.horizontalGradient(0f to Color.Black.copy(alpha = LEFT_SCRIM), 0.36f to Color.Black.copy(alpha = 0.45f), 0.62f to Color.Transparent),
-			),
-		)
-		// Bottom: into the black page.
-		Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black)))
-		// Top: targeted protection behind the top bar only, eased (easeOutSine-like) so there's
-		// no visible edge; strength from the image, drawn in the draw phase.
-		Box(
-			Modifier.fillMaxWidth().height(110.dp).drawBehind {
-				val a = protection
-				if (a > 0f) {
-					drawRect(
-						Brush.verticalGradient(
-							0f to Color.Black.copy(alpha = a),
-							0.3f to Color.Black.copy(alpha = a * 0.7f),
-							0.55f to Color.Black.copy(alpha = a * 0.38f),
-							0.8f to Color.Black.copy(alpha = a * 0.12f),
-							1f to Color.Transparent,
-						),
-					)
-				}
-			},
-		)
 	}
 }
 

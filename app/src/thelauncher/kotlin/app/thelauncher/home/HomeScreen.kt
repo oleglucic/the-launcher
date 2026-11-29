@@ -266,7 +266,11 @@ private fun HomeContent(
 		when (playing) {
 			is NowPlaying.Music -> AmbientGlow(playing.art, Modifier.fillMaxSize())
 			is NowPlaying.VideoPaused -> AmbientGlow(playing.art, Modifier.fillMaxSize())
-			NowPlaying.None -> if (current != null) HeroBackdrop(current, Modifier.fillMaxWidth().height(if (media.showsContinueRow) 430.dp else 540.dp))
+			NowPlaying.None -> if (current != null) HeroBackdrop(
+				current,
+				Modifier.fillMaxWidth().height(if (media.showsContinueRow) 430.dp else 540.dp),
+				next = media.hero.getOrNull((heroIndex.intValue + 1) % media.hero.size.coerceAtLeast(1)),
+			)
 		}
 		Column(Modifier.fillMaxSize().padding(horizontal = LauncherSpacing.SafeHorizontal, vertical = LauncherSpacing.SafeVertical)) {
 			TopBar(weather = weather) {
