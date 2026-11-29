@@ -49,7 +49,7 @@ android {
 	// so upstream's strings.xml stays untouched.
 	sourceSets {
 		// Our Kotlin code (package app.thelauncher.*) lives apart from upstream's.
-		getByName("main").java.srcDir("src/thelauncher/kotlin")
+		getByName("main").kotlin.srcDir("src/thelauncher/kotlin")
 		["debug", "release"].each { type ->
 			getByName(type).res.srcDir("src/thelauncher/res")
 			getByName(type).manifest.srcFile("src/thelauncher/AndroidManifest.xml")
