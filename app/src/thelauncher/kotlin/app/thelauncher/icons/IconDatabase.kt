@@ -63,7 +63,10 @@ object IconDatabase {
 		),
 		TIZENTUBE to youtube,
 		STOCK_YOUTUBE to youtube,
-		MOVE to IconEntry(Glyph.Vector(LauncherIcons.LiveTv), glyphScale = 1.12f, dockLabel = "Live TV"), // vector has padding in its 24 grid
+		MOVE to IconEntry(
+			Glyph.Drawable(R.drawable.dock_glyph_move), R.drawable.dock_wordmark_move, wordmarkIsMask = true,
+			glyphScale = 0.95f, wordmarkHeight = 8.5.dp, dockLabel = "Move", // all-caps wordmark: cap height = its height
+		),
 		PLAYSTATION_INPUT to IconEntry(
 			Glyph.Drawable(R.drawable.dock_glyph_playstation), R.drawable.dock_wordmark_playstation,
 			glyphScale = 0.92f, wordmarkHeight = 13.dp, dockLabel = "PlayStation",

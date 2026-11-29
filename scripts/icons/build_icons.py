@@ -4,7 +4,7 @@ Usage (from the repo root):
     python -P scripts/icons/build_icons.py <download-dir>
 
 <download-dir> must hold the files listed in licenses/ICONS.md (si-*.svg, wm-*.svg,
-nuvio-*.png). Output goes to app/src/thelauncher/res/drawable*/.
+nuvio-*.png, move-*.png). Output goes to app/src/thelauncher/res/drawable*/.
 
 - Dock glyphs (dock_glyph_*.xml): every shape white; tinted at runtime.
 - Wordmarks (dock_wordmark_*.xml): shown untinted on the white focus pill, so brand-coloured
@@ -99,6 +99,8 @@ def main(src: Path):
         write_vector(f"dock_wordmark_{brand}", src / f"wm-{brand}.svg", wordmark=True, height_dp=16)
     write_mask("dock_glyph_nuvio", src / "nuvio-mark.png", height_px=96)
     write_mask("dock_wordmark_nuvio", src / "nuvio-wordmark.png", height_px=64)
+    write_mask("dock_glyph_move", src / "move-favicon.png", height_px=96)
+    write_mask("dock_wordmark_move", src / "move-logo.png", height_px=64)
 
 
 if __name__ == "__main__":
