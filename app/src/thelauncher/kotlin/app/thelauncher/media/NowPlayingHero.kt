@@ -6,6 +6,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -172,17 +173,35 @@ fun MusicHero(
 		}
 		if (music.upNext.isNotEmpty()) {
 			Spacer(Modifier.width(28.dp))
-			UpNextPanel(music, onOpenApp, downKey)
+			UpNextPanel(music, downKey)
 		}
 	}
 }
 
+/**
+ * Up next: same size and corners as the album art. "Frosted" the way Apple Music / Spotify TV do
+ * it cheaply: the album art itself, blurred (downscaled once to 12 px, drawn back up with
+ * filtering) and darkened, behind the list; no per-frame blur.
+ */
 @Composable
-private fun UpNextPanel(music: NowPlaying.Music, onOpenApp: () -> Unit, downKey: Modifier) {
-	Tile(Modifier.width(230.dp), shape = LauncherShapes.Panel) {
-		Column(Modifier.padding(14.dp)) {
-			BasicText("Up next", style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
-			Spacer(Modifier.height(8.dp))
+private fun UpNextPanel(music: NowPlaying.Music, downKey: Modifier) {
+	val frost = remember(music.art) {
+		music.art?.let { runCatching { android.graphics.Bitmap.createScaledBitmap(it, 12, 12, true).asImageBitmap() }.getOrNull() }
+	}
+	Box(
+		Modifier
+			.size(ArtSize)
+			.clip(LauncherShapes.Panel)
+			.background(LauncherColors.Tile),
+	) {
+		if (frost != null) {
+			Image(frost, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium)
+		}
+		Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
+		Box(Modifier.fillMaxSize().border(1.dp, LauncherColors.GlassBorder, LauncherShapes.Panel))
+		Column(Modifier.padding(12.dp)) {
+			BasicText("Up next", Modifier.padding(start = 6.dp), style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
+			Spacer(Modifier.height(6.dp))
 			val scope = rememberCoroutineScope()
 			music.upNext.forEach { track ->
 				QueueRow(track, {
@@ -191,8 +210,6 @@ private fun UpNextPanel(music: NowPlaying.Music, onOpenApp: () -> Unit, downKey:
 					else music.controls.skipTo(track.id)
 				}, downKey)
 			}
-			Spacer(Modifier.height(8.dp))
-			PillButton("Open Spotify", onOpenApp, onImagery = false, modifier = downKey)
 		}
 	}
 }
