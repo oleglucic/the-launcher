@@ -6,6 +6,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -115,6 +116,7 @@ fun MusicHero(
 	mainFocus: FocusRequester,
 	onOpenApp: () -> Unit,
 	onDown: () -> Boolean,
+	onUp: () -> Unit,
 	modifier: Modifier = Modifier,
 ) {
 	// Progress ticks once a second only while this hero is on screen and Home is resumed.
@@ -131,6 +133,9 @@ fun MusicHero(
 		}
 	}
 	val downKey = Modifier.onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) onDown() else false }
+	// Explicit route (streaming-app style): Up from the playback controls always goes to the dock,
+	// never sideways into Up next just because it sits higher on screen.
+	val controlKeys = downKey.onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) { onUp(); true } else false }
 
 	Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
 		Crossfade(targetState = music.art, animationSpec = tween(LauncherMotion.PanelInOut), label = "art") { art ->
@@ -144,7 +149,11 @@ fun MusicHero(
 				MarqueeText(title, LauncherType.TrackTitle, Modifier.fillMaxWidth())
 			}
 			BasicText(
-				listOfNotNull(music.artist, music.album).joinToString(" · "),
+				// "Album by Artist" (reads better than "Artist · Album").
+				when {
+					music.album != null && music.artist != null -> "${music.album} by ${music.artist}"
+					else -> music.artist ?: music.album.orEmpty()
+				},
 				style = LauncherType.Subtitle,
 				color = { LauncherColors.TextSecondary },
 				maxLines = 1,
@@ -159,40 +168,43 @@ fun MusicHero(
 			}
 			Spacer(Modifier.height(10.dp))
 			Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LauncherSpacing.Medium)) {
-				CircleIconButton(LauncherIcons.SkipPrevious, "Previous", { music.controls.previous() }, modifier = downKey)
+				CircleIconButton(LauncherIcons.SkipPrevious, "Previous", { music.controls.previous() }, modifier = controlKeys)
 				CircleIconButton(
 					if (music.playing) LauncherIcons.Pause else LauncherIcons.Play,
 					if (music.playing) "Pause" else "Play",
 					{ music.controls.playPause(music.playing) },
 					large = true,
-					modifier = Modifier.focusRequester(mainFocus).then(downKey),
+					modifier = Modifier.focusRequester(mainFocus).then(controlKeys),
 				)
-				CircleIconButton(LauncherIcons.SkipNext, "Next", { music.controls.next() }, modifier = downKey)
+				CircleIconButton(LauncherIcons.SkipNext, "Next", { music.controls.next() }, modifier = controlKeys)
 			}
 		}
 		if (music.upNext.isNotEmpty()) {
 			Spacer(Modifier.width(28.dp))
-			UpNextPanel(music, onOpenApp, downKey)
+			UpNextPanel(music, downKey, onUp)
 		}
 	}
 }
 
+/**
+ * Up next: frosted glass, same size and corners as the album art.
+ */
 @Composable
-private fun UpNextPanel(music: NowPlaying.Music, onOpenApp: () -> Unit, downKey: Modifier) {
-	Tile(Modifier.width(230.dp), shape = LauncherShapes.Panel) {
-		Column(Modifier.padding(14.dp)) {
-			BasicText("Up next", style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
-			Spacer(Modifier.height(8.dp))
+private fun UpNextPanel(music: NowPlaying.Music, downKey: Modifier, onUp: () -> Unit) {
+	// Frosted glass panel (translucent tint + hairline), same size and corners as the album art.
+	app.thelauncher.designsystem.component.GlassPanel(Modifier.size(ArtSize), strong = true) {
+		Column(Modifier.padding(12.dp)) {
+			BasicText("Up next", Modifier.padding(start = 6.dp), style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
+			Spacer(Modifier.height(6.dp))
 			val scope = rememberCoroutineScope()
-			music.upNext.forEach { track ->
+			music.upNext.forEachIndexed { index, track ->
+				val keys = if (index == 0) downKey.onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) { onUp(); true } else false } else downKey
 				QueueRow(track, {
 					// Web API queue (has artUrl): id = position → skip ahead; session queue: real queue id.
 					if (track.artUrl != null || track.art == null) scope.launch { music.controls.skipAhead(track.id.toInt() + 1) }
 					else music.controls.skipTo(track.id)
-				}, downKey)
+				}, keys)
 			}
-			Spacer(Modifier.height(8.dp))
-			PillButton("Open Spotify", onOpenApp, onImagery = false, modifier = downKey)
 		}
 	}
 }
@@ -240,6 +252,7 @@ fun VideoPausedHero(
 	onResume: () -> Unit,
 	onStartOver: () -> Unit,
 	onDown: () -> Boolean,
+	onUp: () -> Unit = {},
 	modifier: Modifier = Modifier,
 ) {
 	val downKey = Modifier.onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) onDown() else false }
@@ -263,8 +276,9 @@ fun VideoPausedHero(
 			}
 			Spacer(Modifier.height(14.dp))
 			Row(horizontalArrangement = Arrangement.spacedBy(LauncherSpacing.Medium)) {
-				PillButton("Resume", onResume, icon = LauncherIcons.Play, modifier = Modifier.focusRequester(mainFocus).then(downKey))
-				PillButton("Start over", onStartOver, modifier = downKey)
+				val keys = downKey.onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) { onUp(); true } else false }
+				PillButton("Resume", onResume, icon = LauncherIcons.Play, modifier = Modifier.focusRequester(mainFocus).then(keys))
+				PillButton("Start over", onStartOver, modifier = keys)
 			}
 		}
 	}
