@@ -11,6 +11,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,13 +24,16 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import app.thelauncher.designsystem.LauncherColors
 import app.thelauncher.designsystem.LauncherMotion
@@ -39,10 +43,12 @@ import app.thelauncher.icons.Glyph
 import timber.log.Timber
 
 private val HitSize = 30.dp // ~60 design px
-private val GlyphHeight = 15.dp
-private val WordmarkHeight = 13.dp
+private val GlyphBox = 16.dp // every glyph fits this box (Fit), then IconEntry.glyphScale
 private val PillPadding = 14.dp
 private val DotSize = 5.dp
+
+/** Fallback pill label: sized/weighted to match the wordmarks' lettering, not body text. */
+private val PillLabel = LauncherType.Button.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
 
 /**
  * Top bar dock: small monochrome glyphs (75 % at rest, no tiles). The focused one morphs into
@@ -91,11 +97,11 @@ private fun DockItem(app: DockApp, statusOn: Boolean) {
 				drawContent()
 				if (statusOn) {
 					val r = DotSize.toPx() / 2
-					drawCircle(
-						color = LauncherColors.StatusOn,
-						radius = r,
-						center = Offset(size.width - r - 3.dp.toPx(), r + 2.dp.toPx()),
-					)
+					val p = widthProgress
+					// Rest: top-right of the glyph. Focused: inside the pill, after the wordmark.
+					val rest = Offset(size.width / 2 + GlyphBox.toPx() / 2, size.height / 2 - GlyphBox.toPx() / 2 + r)
+					val pill = Offset(size.width - PillPadding.toPx() / 2 - r / 2, size.height / 2)
+					drawCircle(LauncherColors.StatusOn, radius = r, center = rest + (pill - rest) * p)
 				}
 			}
 			.clipToBounds()
@@ -132,10 +138,11 @@ private fun DockItem(app: DockApp, statusOn: Boolean) {
 @Composable
 private fun DockGlyph(app: DockApp, modifier: Modifier) {
 	val tint = ColorFilter.tint(LauncherColors.White)
+	val box = GlyphBox * (app.icon?.glyphScale ?: 1f)
 	when (val glyph = app.icon?.glyph) {
-		is Glyph.Drawable -> Image(painterResource(glyph.resId), null, modifier.height(GlyphHeight), colorFilter = tint)
-		is Glyph.Vector -> Image(glyph.image, null, modifier.height(GlyphHeight), colorFilter = tint)
-		null -> BasicText(app.label.take(1), modifier, style = LauncherType.Button, color = { LauncherColors.White })
+		is Glyph.Drawable -> Image(painterResource(glyph.resId), null, modifier.size(box), contentScale = ContentScale.Fit, colorFilter = tint)
+		is Glyph.Vector -> Image(glyph.image, null, modifier.size(box), contentScale = ContentScale.Fit, colorFilter = tint)
+		null -> BasicText(app.label.take(1), modifier, style = PillLabel, color = { LauncherColors.White })
 	}
 }
 
@@ -147,10 +154,10 @@ private fun DockWordmark(app: DockApp, modifier: Modifier) {
 		Image(
 			painter = painterResource(wordmark),
 			contentDescription = null,
-			modifier = modifier.height(WordmarkHeight),
+			modifier = modifier.height(app.icon?.wordmarkHeight ?: 13.dp),
 			colorFilter = if (app.icon?.wordmarkIsMask == true) ColorFilter.tint(LauncherColors.OnFocus) else null,
 		)
 	} else {
-		BasicText(app.label, modifier, style = LauncherType.Button, color = { LauncherColors.OnFocus }, maxLines = 1)
+		BasicText(app.label, modifier, style = PillLabel, color = { LauncherColors.OnFocus }, maxLines = 1)
 	}
 }

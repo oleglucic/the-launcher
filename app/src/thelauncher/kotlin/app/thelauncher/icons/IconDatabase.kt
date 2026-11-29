@@ -2,6 +2,8 @@ package app.thelauncher.icons
 
 import androidx.annotation.DrawableRes
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import app.thelauncher.designsystem.component.LauncherIcons
 import nl.ndat.tvlauncher.R
 
@@ -23,6 +25,13 @@ data class IconEntry(
 	@DrawableRes val wordmark: Int? = null,
 	/** true for PNG alpha masks (Nuvio): tinted black on the pill instead of drawn as-is. */
 	val wordmarkIsMask: Boolean = false,
+	/**
+	 * Optical balancing, measured on the TV. Glyphs fit a 16 dp box, then [glyphScale] evens out
+	 * visual weight (big solid shapes smaller, light outlines bigger). [wordmarkHeight] is set so
+	 * the lettering in every wordmark has about the same cap height (~7.5 dp).
+	 */
+	val glyphScale: Float = 1f,
+	val wordmarkHeight: Dp = 13.dp,
 )
 
 object IconDatabase {
@@ -36,16 +45,28 @@ object IconDatabase {
 	/** Pseudo package for the PlayStation HDMI input tile. */
 	const val PLAYSTATION_INPUT = "input:playstation"
 
-	private val youtube = IconEntry(Glyph.Drawable(R.drawable.dock_glyph_youtube), R.drawable.dock_wordmark_youtube)
+	private val youtube = IconEntry(
+		Glyph.Drawable(R.drawable.dock_glyph_youtube), R.drawable.dock_wordmark_youtube,
+		glyphScale = 0.9f, wordmarkHeight = 9.5.dp,
+	)
 
 	private val entries: Map<String, IconEntry> = mapOf(
-		NUVIO to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_nuvio), R.drawable.dock_wordmark_nuvio, wordmarkIsMask = true),
-		SPOTIFY to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_spotify), R.drawable.dock_wordmark_spotify),
+		NUVIO to IconEntry(
+			Glyph.Drawable(R.drawable.dock_glyph_nuvio), R.drawable.dock_wordmark_nuvio, wordmarkIsMask = true,
+			glyphScale = 1f, wordmarkHeight = 16.dp,
+		),
+		SPOTIFY to IconEntry(
+			Glyph.Drawable(R.drawable.dock_glyph_spotify), R.drawable.dock_wordmark_spotify,
+			glyphScale = 0.94f, wordmarkHeight = 14.5.dp,
+		),
 		TIZENTUBE to youtube,
 		STOCK_YOUTUBE to youtube,
-		MOVE to IconEntry(Glyph.Vector(LauncherIcons.LiveTv)),
-		PLAYSTATION_INPUT to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_playstation), R.drawable.dock_wordmark_playstation),
-		SETTINGS to IconEntry(Glyph.Vector(LauncherIcons.Settings)),
+		MOVE to IconEntry(Glyph.Vector(LauncherIcons.LiveTv), glyphScale = 1.12f), // vector has padding in its 24 grid
+		PLAYSTATION_INPUT to IconEntry(
+			Glyph.Drawable(R.drawable.dock_glyph_playstation), R.drawable.dock_wordmark_playstation,
+			glyphScale = 1f, wordmarkHeight = 13.dp,
+		),
+		SETTINGS to IconEntry(Glyph.Vector(LauncherIcons.Settings), glyphScale = 0.98f),
 	)
 
 	operator fun get(packageName: String): IconEntry? = entries[packageName]

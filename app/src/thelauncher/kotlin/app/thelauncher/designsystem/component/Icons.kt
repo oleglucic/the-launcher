@@ -35,46 +35,50 @@ object LauncherIcons {
 		moveTo(6f, 6f); lineTo(8f, 6f); lineTo(8f, 18f); lineTo(6f, 18f); close()
 	}
 
-	/** Live TV: a screen with two antenna strokes and a "live" dot. */
+	/** Live TV: a bold-framed screen, antenna and a "live" dot. Weight matched to the brand glyphs. */
 	val LiveTv: ImageVector = ImageVector.Builder("live_tv", 24.dp, 24.dp, 24f, 24f)
+		.path(fill = SolidColor(Color.White), pathFillType = PathFillType.EvenOdd) {
+			roundRect(2f, 7f, 22f, 21f, 3f) // outer frame
+			roundRect(4.6f, 9.6f, 19.4f, 18.4f, 1.2f) // inner (hole)
+			// live dot
+			moveTo(14.2f, 14f); arcTo(2.2f, 2.2f, 0f, true, true, 9.8f, 14f); arcTo(2.2f, 2.2f, 0f, true, true, 14.2f, 14f); close()
+		}
 		.path(
 			stroke = SolidColor(Color.White),
-			strokeLineWidth = 1.8f,
+			strokeLineWidth = 2.2f,
 			strokeLineCap = StrokeCap.Round,
 			strokeLineJoin = StrokeJoin.Round,
 		) {
-			// screen
-			moveTo(5f, 7.5f); lineTo(19f, 7.5f)
-			arcTo(2f, 2f, 0f, false, true, 21f, 9.5f); lineTo(21f, 18f)
-			arcTo(2f, 2f, 0f, false, true, 19f, 20f); lineTo(5f, 20f)
-			arcTo(2f, 2f, 0f, false, true, 3f, 18f); lineTo(3f, 9.5f)
-			arcTo(2f, 2f, 0f, false, true, 5f, 7.5f); close()
-			// antenna
-			moveTo(8.5f, 3f); lineTo(12f, 7f); lineTo(15.5f, 3f)
-		}
-		.path(fill = SolidColor(Color.White)) {
-			moveTo(12f, 12f); arcTo(1.8f, 1.8f, 0f, true, true, 12f, 15.6f); arcTo(1.8f, 1.8f, 0f, true, true, 12f, 12f); close()
+			moveTo(8f, 2.5f); lineTo(12f, 6.5f); lineTo(16f, 2.5f)
 		}
 		.build()
 
-	/** Settings: a solid gear with a hole. */
+	/** Settings: a solid gear with trapezoid teeth and a round hole. */
 	val Settings: ImageVector = ImageVector.Builder("settings", 24.dp, 24.dp, 24f, 24f)
 		.path(fill = SolidColor(Color.White), pathFillType = PathFillType.EvenOdd) {
 			val teeth = 8
-			val outer = 10.5f
-			val inner = 8f
-			val cx = 12f
-			val cy = 12f
-			for (i in 0 until teeth * 4) {
-				// tooth profile: out, out, in, in (each a quarter of a tooth period)
-				val r = if (i % 4 < 2) outer else inner
-				val a = Math.toRadians(i * 360.0 / (teeth * 4) - 360.0 / (teeth * 8))
-				val x = cx + r * kotlin.math.cos(a).toFloat()
-				val y = cy + r * kotlin.math.sin(a).toFloat()
-				if (i == 0) moveTo(x, y) else lineTo(x, y)
+			val outer = 11f
+			val inner = 8.6f
+			val topHalf = 7.0 // degrees: half-width of a tooth's top
+			val baseHalf = 13.0 // degrees: half-width of a tooth's base
+			fun pt(r: Float, deg: Double) = Pair(
+				12f + r * kotlin.math.cos(Math.toRadians(deg)).toFloat(),
+				12f + r * kotlin.math.sin(Math.toRadians(deg)).toFloat(),
+			)
+			for (t in 0 until teeth) {
+				val c = t * 360.0 / teeth - 90.0
+				val points = listOf(pt(inner, c - baseHalf), pt(outer, c - topHalf), pt(outer, c + topHalf), pt(inner, c + baseHalf))
+				points.forEachIndexed { i, (x, y) -> if (t == 0 && i == 0) moveTo(x, y) else lineTo(x, y) }
 			}
 			close()
-			moveTo(15f, 12f); arcTo(3f, 3f, 0f, true, true, 9f, 12f); arcTo(3f, 3f, 0f, true, true, 15f, 12f); close()
+			moveTo(15.6f, 12f); arcTo(3.6f, 3.6f, 0f, true, true, 8.4f, 12f); arcTo(3.6f, 3.6f, 0f, true, true, 15.6f, 12f); close()
 		}
 		.build()
+
+	private fun androidx.compose.ui.graphics.vector.PathBuilder.roundRect(l: Float, t: Float, r: Float, b: Float, rad: Float) {
+		moveTo(l + rad, t); lineTo(r - rad, t); arcTo(rad, rad, 0f, false, true, r, t + rad)
+		lineTo(r, b - rad); arcTo(rad, rad, 0f, false, true, r - rad, b)
+		lineTo(l + rad, b); arcTo(rad, rad, 0f, false, true, l, b - rad)
+		lineTo(l, t + rad); arcTo(rad, rad, 0f, false, true, l + rad, t); close()
+	}
 }
