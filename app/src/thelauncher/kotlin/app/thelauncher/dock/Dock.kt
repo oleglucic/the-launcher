@@ -12,7 +12,6 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.input.key.nativeKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import app.thelauncher.designsystem.component.SelectKeys
 import app.thelauncher.designsystem.component.isFreshSelectDown
