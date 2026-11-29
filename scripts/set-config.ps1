@@ -5,7 +5,7 @@ param([string]$Device = "192.168.0.32:5555")
 
 $fields = [ordered]@{
     catalog_url     = "Stremio addon manifest URL (…/manifest.json)"
-    catalog_names   = "Catalogs to mix in the hero, separated by | (e.g. Top picks for you|Trending)"
+    catalog_names   = "Catalogs to mix in the hero, separated by | (empty or * = all catalogs)"
     tmdb_key        = "TMDB API key (v3)"
     simkl_client_id = "Simkl Client ID (optional)"
 }

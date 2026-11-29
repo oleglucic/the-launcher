@@ -15,17 +15,21 @@ class LauncherConfig(context: Context) {
 	private val prefs = context.getSharedPreferences("config", Context.MODE_PRIVATE)
 
 	val catalogManifestUrl: String? get() = prefs.getString(KEY_CATALOG_URL, null)?.takeIf { it.isNotBlank() }
-	/** Catalog names to mix in the hero, "|"-separated over adb, e.g. "Top picks for you|Trending". */
+	/**
+	 * Catalog names to mix in the hero, "|"-separated over adb, e.g. "Top picks for you|Trending".
+	 * Empty (or "*") = every catalog in the addon.
+	 */
 	val catalogNames: List<String>
-		get() = (prefs.getString(KEY_CATALOG_NAME, null) ?: DEFAULT_CATALOG_NAME)
-			.split("|").map { it.trim() }.filter { it.isNotEmpty() }
-			.ifEmpty { listOf(DEFAULT_CATALOG_NAME) }
+		get() = (prefs.getString(KEY_CATALOG_NAME, null) ?: "")
+			.split("|").map { it.trim() }.filter { it.isNotEmpty() && it != "*" }
 	val tmdbKey: String? get() = prefs.getString(KEY_TMDB, null)?.takeIf { it.isNotBlank() }
 	val simklClientId: String? get() = prefs.getString(KEY_SIMKL, null)?.takeIf { it.isNotBlank() }
 
 	fun apply(intent: Intent): List<String> {
 		val changed = mutableListOf<String>()
 		prefs.edit {
+			// A new addon starts with "all catalogs" unless names are given in the same command.
+			if (intent.hasExtra("catalog_url") && !intent.hasExtra("catalog_names")) remove(KEY_CATALOG_NAME)
 			for ((extra, key) in EXTRAS) {
 				intent.getStringExtra(extra)?.let { value ->
 					putString(key, value.trim())
@@ -38,7 +42,6 @@ class LauncherConfig(context: Context) {
 
 	companion object {
 		const val ACTION = "app.thelauncher.tv.CONFIG"
-		const val DEFAULT_CATALOG_NAME = "Top picks for you"
 		private const val KEY_CATALOG_URL = "catalog_url"
 		private const val KEY_CATALOG_NAME = "catalog_name"
 		private const val KEY_TMDB = "tmdb_key"

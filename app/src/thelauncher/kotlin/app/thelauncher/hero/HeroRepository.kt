@@ -65,7 +65,7 @@ class HeroRepository(context: Context) {
 	private val _items = MutableStateFlow(readCatalog())
 	val items: StateFlow<List<HeroItem>> = _items.asStateFlow()
 
-	val catalogLabel: String get() = prefs.getString(KEY_LABEL, null) ?: config.catalogNames.first()
+	val catalogLabel: String get() = prefs.getString(KEY_LABEL, null) ?: config.catalogNames.firstOrNull().orEmpty()
 
 	suspend fun refreshIfStale(now: Long = System.currentTimeMillis()) = mutex.withLock {
 		val manifest = config.catalogManifestUrl ?: return@withLock
@@ -99,14 +99,20 @@ class HeroRepository(context: Context) {
 	private suspend fun fetchCatalogs(manifestUrl: String, wantedNames: List<String>): List<HeroItem> {
 		val base = manifestUrl.substringBeforeLast("/manifest.json").trimEnd('/')
 		val manifest = Http.json.parseToJsonElement(Http.get(manifestUrl)).jsonObject
-		val catalogs = manifest["catalogs"]?.jsonArray.orEmpty().map { it.jsonObject }
+		// Catalogs that need a search term (or another required extra) can't be listed: skip them.
+		val catalogs = manifest["catalogs"]?.jsonArray.orEmpty().map { it.jsonObject }.filter { !it.needsExtra() }
 		Timber.i("Addon catalogs: %s", catalogs.joinToString { "${it.str("name")} (${it.str("type")})" })
-		val chosen = wantedNames.mapNotNull { wanted ->
-			catalogs.firstOrNull { it.str("name").equals(wanted, ignoreCase = true) }
-				?: catalogs.firstOrNull { it.str("name")?.contains(wanted, ignoreCase = true) == true }
-		}.distinct().ifEmpty { listOfNotNull(catalogs.firstOrNull()) }
-		check(chosen.isNotEmpty()) { "Addon has no catalogs" }
-		prefs.edit { putString(KEY_LABEL, chosen.mapNotNull { it.str("name") }.let { if (it.size == 1) it[0] else wantedNames.first() }) }
+		val chosen = if (wantedNames.isEmpty()) {
+			catalogs // none named: mix them all
+		} else {
+			wantedNames.mapNotNull { wanted ->
+				catalogs.firstOrNull { it.str("name").equals(wanted, ignoreCase = true) }
+					?: catalogs.firstOrNull { it.str("name")?.contains(wanted, ignoreCase = true) == true }
+			}.distinct().ifEmpty { catalogs }
+		}
+		check(chosen.isNotEmpty()) { "Addon has no listable catalogs" }
+		val names = chosen.mapNotNull { it.str("name") }.distinct()
+		prefs.edit { putString(KEY_LABEL, if (names.size == 1) names[0] else wantedNames.singleOrNull() ?: "For you") }
 
 		val lists = chosen.map { catalog -> runCatching { fetchCatalog(base, catalog) }.getOrDefault(emptyList()) }
 		val mixed = LinkedHashMap<String, HeroItem>()
@@ -218,6 +224,14 @@ class HeroRepository(context: Context) {
 	}
 
 	private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+
+	/** Stremio: "extraRequired": ["search"] (old) or "extra": [{"name": "search", "isRequired": true}] (new). */
+	private fun JsonObject.needsExtra(): Boolean {
+		if ((this["extraRequired"] as? JsonArray)?.isNotEmpty() == true) return true
+		return (this["extra"] as? JsonArray).orEmpty().any { e ->
+			((e as? JsonObject)?.get("isRequired") as? JsonPrimitive)?.contentOrNull == "true"
+		}
+	}
 
 	companion object {
 		private const val TMDB = "https://api.themoviedb.org/3"
