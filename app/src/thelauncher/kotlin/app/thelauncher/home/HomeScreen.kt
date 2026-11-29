@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -70,11 +71,14 @@ fun HomeRoot(
 	actions: HomeActions,
 ) {
 	var allAppsOpen by remember { mutableStateOf(false) }
-	val slide by animateFloatAsState(
+	// Read only inside graphicsLayer lambdas (and through derivedStateOf), so the slide never
+	// recomposes Home or All apps: it only moves two layers.
+	val slide = animateFloatAsState(
 		targetValue = if (allAppsOpen) 1f else 0f,
 		animationSpec = tween(LauncherMotion.ScreenSlide, easing = LauncherMotion.EaseInOut),
 		label = "allAppsSlide",
 	)
+	val sliding by remember { derivedStateOf { slide.value > 0f } }
 	val heroFocus = remember { FocusRequester() }
 	val allAppsFocus = remember { FocusRequester() }
 
@@ -109,7 +113,7 @@ fun HomeRoot(
 	BackHandler(enabled = allAppsOpen) { allAppsOpen = false }
 
 	Box(Modifier.fillMaxSize().background(LauncherColors.Black)) {
-		Box(Modifier.fillMaxSize().graphicsLayer { translationY = -slide * size.height }) {
+		Box(Modifier.fillMaxSize().graphicsLayer { translationY = -slide.value * size.height }) {
 			HomeContent(
 				dock = moveOrder ?: dock,
 				playStationOn = playStationOn,
@@ -134,14 +138,14 @@ fun HomeRoot(
 				onOpenNuvio = actions::openNuvio,
 			)
 		}
-		if (allAppsReady || allAppsOpen || slide > 0f) {
+		if (allAppsReady || allAppsOpen || sliding) {
 			AllAppsScreen(
 				items = items,
 				dock = dock,
 				firstFocus = allAppsFocus,
 				modifier = Modifier.graphicsLayer {
-					translationY = (1f - slide) * size.height
-					alpha = if (slide == 0f) 0f else 1f // closed: skip drawing entirely
+					translationY = (1f - slide.value) * size.height
+					alpha = if (slide.value == 0f) 0f else 1f // closed: skip drawing entirely
 				},
 				actions = object : AllAppsActions {
 					override fun open(item: LauncherItem) = actions.open(item)
