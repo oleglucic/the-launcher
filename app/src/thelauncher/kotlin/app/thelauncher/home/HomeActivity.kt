@@ -15,7 +15,10 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.core.content.getSystemService
 import androidx.lifecycle.lifecycleScope
 import app.thelauncher.apps.Banners
@@ -39,6 +42,7 @@ import timber.log.Timber
 class HomeActivity : ComponentActivity() {
 	private val model by lazy { LauncherModel(applicationContext, lifecycleScope) }
 	private val homeFocusNonce = mutableIntStateOf(0)
+	private val updater by lazy { app.thelauncher.update.Updater(applicationContext) }
 	private var simklSignIn: Job? = null
 
 	/** New/removed/updated apps show up without polling. */
@@ -124,7 +128,19 @@ class HomeActivity : ComponentActivity() {
 			val heroItems by model.hero.items.collectAsState()
 			val progress by model.progress.collectAsState()
 			val simklState by model.simkl.state.collectAsState()
-			val nowPlaying by remember { model.media.state() }.collectAsState(initial = NowPlaying.None)
+			val session by remember { model.media.state() }.collectAsState(initial = NowPlaying.None)
+			// Spotify's session has no queue: fetch "Up next" from the Web API on each track change.
+			val spotifyConnected by model.spotify.connected.collectAsState()
+			var webQueue by remember { mutableStateOf(emptyList<app.thelauncher.media.QueueTrack>()) }
+			val trackKey = (session as? NowPlaying.Music)?.let { it.title + "|" + it.artist }
+			LaunchedEffect(trackKey, spotifyConnected) {
+				webQueue = emptyList()
+				if (trackKey != null && spotifyConnected) {
+					kotlinx.coroutines.delay(1_500) // the Web API lags the session by a moment
+					webQueue = model.spotify.upNext()
+				}
+			}
+			val nowPlaying = session.let { s -> if (s is NowPlaying.Music && s.upNext.isEmpty() && webQueue.isNotEmpty()) s.copy(upNext = webQueue) else s }
 			val media = remember(heroItems, progress, simklState, nowPlaying) { HomeMedia(heroItems, model.hero.catalogLabel, progress, simklState, nowPlaying) }
 			LauncherTheme {
 				HomeRoot(
@@ -147,6 +163,11 @@ class HomeActivity : ComponentActivity() {
 		lifecycleScope.launch { model.weather.refreshIfStale() }
 		lifecycleScope.launch { model.hero.refreshIfStale() }
 		lifecycleScope.launch { model.simkl.refresh() }
+		// Self-update: show a pending one-time confirmation, announce a finished update,
+		// and (once a day) look for a new release in the background.
+		updater.showPendingConfirmation()
+		updater.announceIfUpdated()
+		lifecycleScope.launch { updater.checkIfDue() }
 	}
 
 	override fun onNewIntent(intent: Intent) {
@@ -157,6 +178,8 @@ class HomeActivity : ComponentActivity() {
 
 	override fun onStop() {
 		simklSignIn?.cancel() // the PIN code is only polled while Home is on screen
+		// You just opened another app: the best moment to install a downloaded update unnoticed.
+		if (!isChangingConfigurations) updater.installIfReady()
 		super.onStop()
 	}
 

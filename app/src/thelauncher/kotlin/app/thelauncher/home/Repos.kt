@@ -13,6 +13,11 @@ object Repos {
 	@Volatile private var hero: HeroRepository? = null
 	@Volatile private var simkl: SimklRepository? = null
 	@Volatile private var weather: WeatherRepository? = null
+	@Volatile private var spotify: app.thelauncher.media.SpotifyQueue? = null
+
+	fun spotify(context: Context): app.thelauncher.media.SpotifyQueue = spotify ?: synchronized(this) {
+		spotify ?: app.thelauncher.media.SpotifyQueue(context.applicationContext).also { spotify = it }
+	}
 
 	fun hero(context: Context): HeroRepository = hero ?: synchronized(this) {
 		hero ?: HeroRepository(context.applicationContext).also { hero = it }
