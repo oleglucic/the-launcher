@@ -1,0 +1,40 @@
+# The Launcher: setup, updates and recovery
+
+Custom Android TV launcher for Oleg's TV (Vestel / Android 14), forked from
+[nielsvanvelzen/tv-launcher](https://github.com/nielsvanvelzen/tv-launcher) (GPL-3.0).
+Connect first: `adb connect 192.168.0.32:5555`.
+
+## Install / update
+- **Automatic:** the launcher checks GitHub Releases once a day and installs a newer version the
+  next time you open an app (SHA-256 verified, same signing key required).
+- **Manual:** download `launcher-X.Y.Z.apk` from Releases, then `adb install -r launcher-X.Y.Z.apk`.
+- Rollback = publish a new release with a higher version (Android refuses downgrades).
+
+## One-time TV setup (already done on this TV)
+```
+adb shell appops set app.thelauncher.tv REQUEST_INSTALL_PACKAGES allow                         # self-updates
+adb shell cmd notification allow_listener app.thelauncher.tv/app.thelauncher.media.MediaListenerService   # Now Playing
+adb shell pm grant app.thelauncher.tv android.permission.READ_TV_LISTINGS
+adb shell cmd role add-role-holder android.app.role.HOME app.thelauncher.tv
+adb shell cmd package set-home-activity app.thelauncher.tv/app.thelauncher.home.HomeActivity
+adb shell pm uninstall -k --user 0 com.google.android.tvlauncher                               # stock launcher removed (user 0)
+```
+Personal settings (addon URL, catalogs, TMDB key) and Simkl/Spotify sign-in: **All apps →
+Launcher settings**, scan the QR with a phone. They are stored on the TV only.
+
+## Recovery (if Home breaks or the TV shows a blank screen)
+```
+adb shell cmd package install-existing com.google.android.tvlauncher     # bring the stock launcher back
+adb shell cmd package set-home-activity com.google.android.tvlauncher/.MainActivity
+adb shell cmd role add-role-holder android.app.role.HOME com.google.android.tvlauncher
+```
+If adb isn't reachable: Settings is still reachable from the remote's settings button; last resort is
+a factory reset (everything removed with `--user 0` comes back).
+
+## Debloat
+See `device/debloat-log.md`; undo everything with `.\scripts\restore.ps1`.
+
+## Syncing with upstream
+```
+git fetch upstream && git merge upstream/master   # our code lives in app/src/thelauncher + app/thelauncher.gradle
+```

@@ -19,5 +19,6 @@ Methods: `disable-user` = `pm disable-user --user 0` (undo: `pm enable`) · `uni
 | 2026-11-29 | 2 | com.google.android.tts | uninstall-user | Google speech engine + voice typing, 22 MB |
 | 2026-11-29 | 2 | com.vestel.tv.speedup | uninstall-user | Vestel "System Speed Up" cleaner app, clutter |
 | 2026-11-29 | 2 | com.vestel.tv.eib | uninstall-user | Vestel eIB (e-manual), clutter |
+| 2026-11-29 | home | com.google.android.tvlauncher | uninstall-user | Stock launcher removed after The Launcher became Home (Oleg's choice: uninstall, not disable). Undo: see THE-LAUNCHER.md → Recovery |
 
 Note (batch 1): first disabled, then switched to `uninstall-user` the same day after Oleg confirmed everything worked. Reason: on this Vestel ROM, disabled *persistent* apps (smartlogger, smartcenter) were still started at boot, and `com.cltv.fast` re-enabled itself on boot.
