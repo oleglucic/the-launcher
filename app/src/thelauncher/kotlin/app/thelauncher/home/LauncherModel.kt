@@ -8,6 +8,10 @@ import app.thelauncher.dock.DockApp
 import app.thelauncher.dock.DockDefaults
 import app.thelauncher.dock.DockStore
 import app.thelauncher.dock.toDockApp
+import app.thelauncher.hero.HeroRepository
+import app.thelauncher.progress.ContinueWatching
+import app.thelauncher.progress.ProgressItem
+import app.thelauncher.progress.SimklRepository
 import app.thelauncher.tvinput.PlayStationInput
 import app.thelauncher.weather.WeatherRepository
 import kotlinx.coroutines.CoroutineScope
@@ -24,7 +28,19 @@ import kotlinx.coroutines.launch
 /** Home's state: installed items, the dock, weather. Lives as long as the Home activity. */
 class LauncherModel(private val context: Context, private val scope: CoroutineScope) {
 	val playStation = PlayStationInput(context)
-	val weather = WeatherRepository(context)
+	val weather = Repos.weather(context)
+	val hero = Repos.hero(context)
+	val continueWatching = ContinueWatching(context)
+
+	val simkl = Repos.simkl(context)
+
+	/**
+	 * Continue watching: Nuvio's own Watch Next rows if Android lets us read them (live via
+	 * ContentObserver), otherwise Simkl, which Nuvio syncs to.
+	 */
+	val progress: StateFlow<List<ProgressItem>> = combine(continueWatching.items(), simkl.items) { watchNext, fromSimkl ->
+		watchNext.ifEmpty { fromSimkl }
+	}.stateIn(scope, SharingStarted.Eagerly, emptyList())
 	private val dockStore = DockStore(context)
 
 	private val _items = MutableStateFlow<List<LauncherItem>>(emptyList())

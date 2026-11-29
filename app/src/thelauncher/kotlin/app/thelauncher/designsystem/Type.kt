@@ -35,7 +35,7 @@ private val Tabular = "tnum" // clock and times don't jiggle as digits change
 object LauncherType {
 	// Top bar
 	val Clock = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.SemiBold, fontSize = 28.sp, fontFeatureSettings = Tabular, letterSpacing = (-0.01).em)
-	val Date = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.Normal, fontSize = 13.sp)
+	val Date = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.Normal, fontSize = 14.sp)
 	val WeatherTemp = Clock
 	val WeatherCondition = Date
 
@@ -45,13 +45,13 @@ object LauncherType {
 	val TrackTitle = TextStyle(fontFamily = InstrumentSerif, fontSize = 50.sp, lineHeight = 56.sp) // now playing
 
 	// Body
-	val HeroMeta = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.Normal, fontSize = 13.sp, fontFeatureSettings = Tabular)
-	val Body = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 18.sp)
+	val HeroMeta = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.Medium, fontSize = 14.sp, fontFeatureSettings = Tabular)
+	val Body = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp)
 	val Subtitle = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.Normal, fontSize = 15.sp) // artist, album
-	val SectionTitle = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+	val SectionTitle = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.SemiBold, fontSize = 15.5.sp)
 	val Button = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.Medium, fontSize = 13.sp)
-	val CardTitle = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
-	val CardSubtitle = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.Normal, fontSize = 9.5.sp, fontFeatureSettings = Tabular)
-	val Label = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.Normal, fontSize = 11.sp)
-	val Time = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.Normal, fontSize = 10.sp, fontFeatureSettings = Tabular)
+	val CardTitle = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
+	val CardSubtitle = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.Normal, fontSize = 11.sp, fontFeatureSettings = Tabular)
+	val Label = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.Normal, fontSize = 12.sp)
+	val Time = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.Normal, fontSize = 11.sp, fontFeatureSettings = Tabular)
 }

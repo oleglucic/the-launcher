@@ -51,6 +51,8 @@ import androidx.compose.ui.unit.sp
 import app.thelauncher.apps.Banners
 import app.thelauncher.apps.LauncherItem
 import app.thelauncher.designsystem.LauncherColors
+import androidx.compose.foundation.shape.RoundedCornerShape
+import app.thelauncher.designsystem.LauncherRadius
 import app.thelauncher.designsystem.LauncherShapes
 import app.thelauncher.designsystem.LauncherSpacing
 import app.thelauncher.designsystem.LauncherType
@@ -176,7 +178,7 @@ private fun menuEntries(
 	} else {
 		add(MenuEntry("Add to dock") { if (dockSize >= DockStore.MAX_APPS) askReplace() else { actions.addToDock(item.key); dismiss() } })
 	}
-	if (!item.isInput) add(MenuEntry("App info") { dismiss(); actions.appInfo(item) })
+	if (item.packageName != null) add(MenuEntry("App info") { dismiss(); actions.appInfo(item) })
 	if (!item.isInput && !item.isSystemApp) add(MenuEntry("Uninstall") { dismiss(); actions.uninstall(item) })
 }
 
@@ -202,7 +204,7 @@ private fun AppTile(
 	val art by produceState<Art>(Art.Loading, item.key) {
 		val w = with(density) { TileWidth.roundToPx() }
 		val h = w * 9 / 16
-		val banner = if (item.isInput) null else Banners.banner(context, item, w, h)
+		val banner = if (item.isInput || item.packageName == null) null else Banners.banner(context, item, w, h)
 		value = banner?.let { Art.Banner(it) }
 			?: Art.Fallback(if (IconDatabase[item.key] == null) Banners.monochromeIcon(context, item, h / 2) else null)
 	}
@@ -210,7 +212,7 @@ private fun AppTile(
 	Column(modifier) {
 		Box(
 			Modifier
-				.launcherFocus(interaction, cornerRadius = 8.dp)
+				.launcherFocus(interaction, cornerRadius = LauncherRadius.Card)
 				.fillMaxWidth()
 				.aspectRatio(16f / 9f)
 				.onPreviewKeyEvent { e ->
@@ -265,7 +267,7 @@ private fun InDockBadge(modifier: Modifier) {
 	BasicText(
 		"In dock",
 		modifier
-			.background(LauncherColors.Scrim, LauncherShapes.Pill)
+			.background(LauncherColors.Scrim, RoundedCornerShape(3.dp))
 			.padding(horizontal = 7.dp, vertical = 2.dp),
 		style = LauncherType.Label.copy(fontSize = 8.sp, fontWeight = FontWeight.Medium),
 		color = { LauncherColors.TextPrimary },

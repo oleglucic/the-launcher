@@ -1,0 +1,90 @@
+package app.thelauncher.config
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import androidx.core.content.edit
+import timber.log.Timber
+
+/**
+ * Personal settings that must never be in the repo or the public APK: the Stremio addon URL
+ * (an AIOStreams link can embed debrid config), the TMDB key, the Simkl client id.
+ * Stored only on the TV, set over adb (see [ConfigReceiver]).
+ */
+class LauncherConfig(context: Context) {
+	private val prefs = context.getSharedPreferences("config", Context.MODE_PRIVATE)
+
+	val catalogManifestUrl: String? get() = prefs.getString(KEY_CATALOG_URL, null)?.takeIf { it.isNotBlank() }
+	/**
+	 * Catalog names to mix in the hero, "|"-separated over adb, e.g. "Top picks for you|Trending".
+	 * Empty (or "*") = every catalog in the addon.
+	 */
+	val catalogNames: List<String>
+		get() = (prefs.getString(KEY_CATALOG_NAME, null) ?: "")
+			.split("|").map { it.trim() }.filter { it.isNotEmpty() && it != "*" }
+	/** The user's own TMDB key (user-level, optional). Without it the addon's artwork is used. */
+	val tmdbKey: String? get() = prefs.getString(KEY_TMDB, null)?.takeIf { it.isNotBlank() }
+	val hasOwnTmdbKey: Boolean get() = tmdbKey != null
+
+	/**
+	 * The launcher's Simkl app id (app-level, like Nuvio's): built in from the SIMKL_CLIENT_ID
+	 * CI secret, so every user only signs in with their own Simkl account. adb can override.
+	 */
+	val simklClientId: String?
+		get() = prefs.getString(KEY_SIMKL, null)?.takeIf { it.isNotBlank() }
+			?: nl.ndat.tvlauncher.BuildConfig.SIMKL_CLIENT_ID.takeIf { it.isNotBlank() }
+
+	/** From the phone setup page. Empty names = all catalogs; null tmdb = keep the current key. */
+	fun save(catalogUrl: String, catalogNames: String, tmdb: String?) = prefs.edit {
+		if (catalogUrl.isEmpty()) remove(KEY_CATALOG_URL) else putString(KEY_CATALOG_URL, catalogUrl)
+		putString(KEY_CATALOG_NAME, catalogNames)
+		if (!tmdb.isNullOrBlank()) putString(KEY_TMDB, tmdb.trim())
+	}
+
+	fun apply(intent: Intent): List<String> {
+		val changed = mutableListOf<String>()
+		prefs.edit {
+			// A new addon starts with "all catalogs" unless names are given in the same command.
+			if (intent.hasExtra("catalog_url") && !intent.hasExtra("catalog_names")) remove(KEY_CATALOG_NAME)
+			for ((extra, key) in EXTRAS) {
+				intent.getStringExtra(extra)?.let { value ->
+					putString(key, value.trim())
+					changed += extra
+				}
+			}
+		}
+		return changed
+	}
+
+	companion object {
+		const val ACTION = "app.thelauncher.tv.CONFIG"
+		private const val KEY_CATALOG_URL = "catalog_url"
+		private const val KEY_CATALOG_NAME = "catalog_name"
+		private const val KEY_TMDB = "tmdb_key"
+		private const val KEY_SIMKL = "simkl_client_id"
+		private val EXTRAS = listOf(
+			"catalog_url" to KEY_CATALOG_URL,
+			"catalog_names" to KEY_CATALOG_NAME,
+			"tmdb_key" to KEY_TMDB,
+			"simkl_client_id" to KEY_SIMKL,
+		)
+	}
+}
+
+/**
+ * Receives settings from adb. Protected by the DUMP permission, so only adb shell (not other
+ * apps) can send it. Example:
+ *
+ * adb shell am broadcast -a app.thelauncher.tv.CONFIG -n app.thelauncher.tv/app.thelauncher.config.ConfigReceiver \
+ *     --es catalog_url "https://…/manifest.json" --es catalog_names "Top picks for you|Trending" --es tmdb_key "…"
+ *
+ * Values are never logged; Home picks them up the next time it resumes.
+ */
+class ConfigReceiver : BroadcastReceiver() {
+	override fun onReceive(context: Context, intent: Intent) {
+		if (intent.action != LauncherConfig.ACTION) return
+		val changed = LauncherConfig(context).apply(intent)
+		Timber.i("Config updated: %s", changed.joinToString())
+		resultData = "updated: ${changed.joinToString()}"
+	}
+}

@@ -1,0 +1,246 @@
+package app.thelauncher.settings
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
+import app.thelauncher.config.LauncherConfig
+import app.thelauncher.designsystem.LauncherColors
+import app.thelauncher.designsystem.LauncherShapes
+import app.thelauncher.designsystem.LauncherSpacing
+import app.thelauncher.designsystem.LauncherTheme
+import app.thelauncher.designsystem.LauncherType
+import app.thelauncher.designsystem.component.PillButton
+import app.thelauncher.designsystem.component.Tile
+import app.thelauncher.hero.HeroRepository
+import app.thelauncher.net.Http
+import app.thelauncher.progress.SimklRepository
+import app.thelauncher.progress.SimklState
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.common.BitMatrix
+import com.google.zxing.qrcode.QRCodeWriter
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import nl.ndat.tvlauncher.BuildConfig
+
+/**
+ * Launcher settings on the TV: a QR code + address for the phone setup page (served by the TV
+ * itself while this screen is open), Simkl connect / sign out, current sources, About.
+ */
+class SettingsActivity : ComponentActivity() {
+	private val config by lazy { LauncherConfig(applicationContext) }
+	private val simkl by lazy { app.thelauncher.home.Repos.simkl(applicationContext) }
+	private val hero by lazy { app.thelauncher.home.Repos.hero(applicationContext) }
+	private var server: SetupServer? = null
+	private val setupUrl = mutableStateOf<String?>(null)
+	private val revision = mutableStateOf(0) // bumps when the phone saved something
+	private var signIn: Job? = null
+	@Volatile private var manifestCache: Pair<String, String>? = null
+
+	override fun onCreate(savedInstanceState: Bundle?) {
+		super.onCreate(savedInstanceState)
+		setContent {
+			val simklState by simkl.state.collectAsState()
+			LauncherTheme {
+				SettingsScreen(
+					setupUrl = setupUrl.value,
+					config = config,
+					revision = revision.value,
+					simkl = simklState,
+					onSimkl = {
+						when (simklState) {
+							SimklState.SignedIn -> simkl.signOut()
+							else -> if (signIn?.isActive != true) signIn = lifecycleScope.launch { runCatching { simkl.signIn() } }
+						}
+					},
+				)
+			}
+		}
+	}
+
+	override fun onStart() {
+		super.onStart()
+		val s = SetupServer(::handle)
+		val port = s.start(lifecycleScope)
+		server = s
+		val ip = SetupServer.localAddress()
+		setupUrl.value = if (port != null && ip != null) "http://$ip:$port/?k=${s.key}" else null
+	}
+
+	override fun onStop() {
+		server?.stop() // the setup page only works while this screen is open
+		server = null
+		signIn?.cancel()
+		super.onStop()
+	}
+
+	private suspend fun handle(req: SetupServer.Request): SetupServer.Response {
+		fun json(o: JsonObject, status: Int = 200) = SetupServer.Response(status, "application/json", o.toString())
+		fun err(msg: String) = json(buildJsonObject { put("error", msg) }, 400)
+		return when {
+			req.method == "GET" && req.path == "/" -> SetupServer.Response(200, "text/html; charset=utf-8", SetupPage.html(server?.key.orEmpty()))
+			req.path == "/api/state" -> json(
+				buildJsonObject {
+					put("catalog_url", config.catalogManifestUrl.orEmpty())
+					put("catalog_names", buildJsonArray { config.catalogNames.forEach { add(JsonPrimitive(it)) } })
+					put("tmdb_set", config.hasOwnTmdbKey)
+				},
+			)
+			req.method == "POST" && req.path == "/api/catalogs" -> {
+				val url = runCatching { Http.json.parseToJsonElement(req.body).jsonObject["url"].str() }.getOrNull()
+				if (url == null || !url.startsWith("https://")) return err("Enter an https:// manifest URL")
+				runCatching {
+					val text = manifestCache?.takeIf { it.first == url }?.second ?: Http.get(url, timeoutMs = 8_000).also { manifestCache = url to it }
+					val manifest = Http.json.parseToJsonElement(text).jsonObject
+					val catalogs = manifest["catalogs"]?.jsonArray.orEmpty().mapNotNull { it as? JsonObject }
+						.filter { c -> (c["extraRequired"] as? JsonArray).isNullOrEmpty() && (c["extra"] as? JsonArray).orEmpty().none { ((it as? JsonObject)?.get("isRequired") as? JsonPrimitive)?.contentOrNull == "true" } }
+					json(buildJsonObject {
+						put("catalogs", buildJsonArray {
+							catalogs.forEach { c -> add(buildJsonObject { put("name", c["name"].str().orEmpty()); put("type", c["type"].str().orEmpty()) }) }
+						})
+					})
+				}.getOrElse { err("Couldn't load that addon (${it.message})") }
+			}
+			req.method == "POST" && req.path == "/api/save" -> {
+				val body = runCatching { Http.json.parseToJsonElement(req.body).jsonObject }.getOrNull() ?: return err("Bad request")
+				val url = body["catalog_url"].str().orEmpty()
+				if (url.isNotEmpty() && !url.startsWith("https://")) return err("The addon URL must start with https://")
+				config.save(url, body["catalog_names"].str().orEmpty(), body["tmdb_key"].str())
+				// Show it right away: update this screen, and refetch the hero for Home now.
+				kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { revision.value++ }
+				lifecycleScope.launch { runCatching { hero.refreshNow() } }
+				json(buildJsonObject { put("ok", true) })
+			}
+			else -> SetupServer.Response(404, "text/plain", "Not found")
+		}
+	}
+
+	private fun kotlinx.serialization.json.JsonElement?.str(): String? = (this as? JsonPrimitive)?.contentOrNull?.trim()
+}
+
+@Composable
+private fun SettingsScreen(setupUrl: String?, config: LauncherConfig, revision: Int, simkl: SimklState, onSimkl: () -> Unit) {
+	val firstFocus = remember { FocusRequester() }
+	LaunchedEffect(Unit) { runCatching { firstFocus.requestFocus() } }
+	// Re-read config whenever the phone saved something.
+	val addon = remember(revision) { config.catalogManifestUrl?.let { runCatching { java.net.URI(it).host }.getOrNull() ?: it } }
+	val catalogs = remember(revision) { config.catalogNames.ifEmpty { listOf("All catalogs") }.joinToString(", ") }
+	val tmdb = remember(revision) { config.hasOwnTmdbKey }
+
+	Box(Modifier.fillMaxSize().background(LauncherColors.Black).padding(horizontal = LauncherSpacing.SafeHorizontal, vertical = LauncherSpacing.SafeVertical)) {
+		Column {
+			BasicText("Launcher settings", style = LauncherType.ScreenTitle, color = { LauncherColors.TextPrimary })
+			Spacer(Modifier.height(LauncherSpacing.XLarge))
+			Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+				// Phone setup
+				Column(Modifier.width(230.dp)) {
+					Box(Modifier.size(190.dp).background(Color.White, LauncherShapes.Panel).padding(12.dp), contentAlignment = Alignment.Center) {
+						if (setupUrl != null) QrCode(setupUrl, Modifier.fillMaxSize())
+						else BasicText("No network", style = LauncherType.Body, color = { Color.Black })
+					}
+					Spacer(Modifier.height(LauncherSpacing.Medium))
+					BasicText("Set up from your phone", style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
+					BasicText(
+						"Scan the code on the same Wi-Fi. Works while this screen is open.",
+						style = LauncherType.CardSubtitle,
+						color = { LauncherColors.TextSecondary },
+					)
+					setupUrl?.let {
+						Spacer(Modifier.height(4.dp))
+						BasicText(it.substringBefore("/?"), style = LauncherType.Label, color = { LauncherColors.TextTertiary })
+					}
+				}
+				Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(LauncherSpacing.Medium)) {
+					Section("Simkl", when (simkl) {
+						SimklState.Off -> "Not available in this build"
+						SimklState.SignedOut -> "Not connected: Continue watching needs Simkl"
+						is SimklState.Pin -> "Go to ${simkl.url.removePrefix("https://")} and enter ${simkl.code}"
+						SimklState.SignedIn -> "Connected"
+					}) {
+						if (simkl != SimklState.Off) {
+							PillButton(
+								text = when (simkl) { SimklState.SignedIn -> "Sign out"; is SimklState.Pin -> "Waiting…"; else -> "Connect" },
+								onClick = onSimkl,
+								onImagery = false,
+								modifier = Modifier.focusRequester(firstFocus),
+							)
+						}
+					}
+					Section("Top picks", if (addon == null) "No addon yet: add one from your phone" else "$addon · $catalogs") {}
+					Section("TMDB", if (tmdb) "Your key: textless backdrops and title logos" else "Not set: using the addon's artwork") {}
+					Section(
+						"About",
+						"The Launcher ${BuildConfig.VERSION_NAME} · based on tv-launcher by Niels van Velzen (GPL-3.0)\n" +
+							"This product uses the TMDB API but is not endorsed or certified by TMDB.",
+					) {}
+				}
+			}
+		}
+	}
+}
+
+@Composable
+private fun Section(title: String, text: String, action: @Composable () -> Unit) {
+	Tile(Modifier.fillMaxWidth()) {
+		Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+			Column(Modifier.weight(1f)) {
+				BasicText(title, style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
+				Spacer(Modifier.height(2.dp))
+				BasicText(text, style = LauncherType.CardSubtitle.copy(fontSize = LauncherType.Body.fontSize * 0.85f), color = { LauncherColors.TextSecondary })
+			}
+			action()
+		}
+	}
+}
+
+/** QR code drawn as squares (no bitmap). */
+@Composable
+private fun QrCode(text: String, modifier: Modifier) {
+	val matrix: BitMatrix = remember(text) {
+		QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 0))
+	}
+	Canvas(modifier) {
+		val cell = size.minDimension / matrix.width
+		for (y in 0 until matrix.height) for (x in 0 until matrix.width) {
+			if (matrix[x, y]) drawRect(Color.Black, Offset(x * cell, y * cell), Size(cell + 0.5f, cell + 0.5f))
+		}
+	}
+}

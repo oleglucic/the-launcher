@@ -26,6 +26,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import app.thelauncher.designsystem.LauncherColors
+import app.thelauncher.designsystem.LauncherRadius
 import app.thelauncher.designsystem.LauncherShapes
 import app.thelauncher.designsystem.LauncherType
 import app.thelauncher.designsystem.component.Tile
@@ -89,7 +90,7 @@ private fun MenuRow(entry: MenuEntry, modifier: Modifier) {
 			.fillMaxWidth()
 			.height(30.dp)
 			.drawBehind {
-				if (progress > 0f) drawRoundRect(LauncherColors.White.copy(alpha = progress), cornerRadius = CornerRadius(size.height / 2))
+				if (progress > 0f) drawRoundRect(LauncherColors.White.copy(alpha = progress), cornerRadius = CornerRadius(LauncherRadius.Button.toPx()))
 			}
 			// tvClickable ignores the held OK that opened this menu (it started on the tile).
 			.tvClickable(interactionSource = interaction, onClick = entry.onSelect)

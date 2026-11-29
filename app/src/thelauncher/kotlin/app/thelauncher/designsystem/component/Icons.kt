@@ -16,9 +16,28 @@ object LauncherIcons {
 			.path(fill = SolidColor(Color.White), pathBuilder = block)
 			.build()
 
+	/** Play: a full, slightly rounded triangle, nudged right so it looks optically centred. */
 	val Play: ImageVector = icon("play") {
-		moveTo(8f, 5f); lineTo(19f, 12f); lineTo(8f, 19f); close()
+		moveTo(7.2f, 4.6f)
+		quadTo(6.5f, 4.2f, 6.5f, 5.1f)
+		lineTo(6.5f, 18.9f)
+		quadTo(6.5f, 19.8f, 7.2f, 19.4f)
+		lineTo(19.2f, 12.6f)
+		quadTo(20f, 12f, 19.2f, 11.4f)
+		close()
 	}
+
+	/** Info: a ring with an "i". */
+	val Info: ImageVector = ImageVector.Builder("info", 24.dp, 24.dp, 24f, 24f)
+		.path(fill = SolidColor(Color.White), pathFillType = PathFillType.EvenOdd) {
+			moveTo(22f, 12f); arcTo(10f, 10f, 0f, true, true, 2f, 12f); arcTo(10f, 10f, 0f, true, true, 22f, 12f); close()
+			moveTo(20f, 12f); arcTo(8f, 8f, 0f, true, true, 4f, 12f); arcTo(8f, 8f, 0f, true, true, 20f, 12f); close()
+		}
+		.path(fill = SolidColor(Color.White)) {
+			moveTo(13.4f, 7.6f); arcTo(1.4f, 1.4f, 0f, true, true, 10.6f, 7.6f); arcTo(1.4f, 1.4f, 0f, true, true, 13.4f, 7.6f); close()
+			moveTo(10.9f, 10.4f); lineTo(13.1f, 10.4f); lineTo(13.1f, 17.4f); lineTo(10.9f, 17.4f); close()
+		}
+		.build()
 
 	val Pause: ImageVector = icon("pause") {
 		moveTo(6.5f, 5f); lineTo(10f, 5f); lineTo(10f, 19f); lineTo(6.5f, 19f); close()

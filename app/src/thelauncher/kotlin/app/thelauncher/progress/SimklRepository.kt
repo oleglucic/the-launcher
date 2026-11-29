@@ -1,0 +1,296 @@
+package app.thelauncher.progress
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.runtime.Immutable
+import androidx.core.content.edit
+import app.thelauncher.config.LauncherConfig
+import app.thelauncher.hero.HeroRepository
+import app.thelauncher.hero.NuvioLinks
+import app.thelauncher.net.Http
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import timber.log.Timber
+import java.io.File
+import java.net.URLEncoder
+import java.time.Instant
+
+/** Simkl sign-in state for the Continue watching row. */
+@Immutable
+sealed interface SimklState {
+	/** No client id configured: Simkl isn't used. */
+	data object Off : SimklState
+	data object SignedOut : SimklState
+	data class Pin(val code: String, val url: String) : SimklState
+	data object SignedIn : SimklState
+}
+
+/**
+ * Continue watching from Simkl (Nuvio syncs to it): paused movies/episodes with their progress,
+ * plus the next episode of shows being watched. Used because Android doesn't let a normal
+ * launcher read Nuvio's own Watch Next rows.
+ *
+ * - Sign-in: Simkl AUTH V2 device flow (enter a code at simkl.com/pin); polls only while the
+ *   code is on screen, until it expires. Tokens (7-day access, 180-day refresh) stay on the TV.
+ * - Refresh: on resume, at most once a minute (so it's fresh after leaving Nuvio); cached on disk.
+ */
+class SimklRepository(context: Context, private val hero: HeroRepository) {
+	private val config = LauncherConfig(context)
+	private val prefs = context.getSharedPreferences("simkl", Context.MODE_PRIVATE)
+	private val cacheFile = File(context.filesDir, "simkl_progress.json")
+	private val mutex = Mutex()
+
+	private val _items = MutableStateFlow(readCache())
+	val items: StateFlow<List<ProgressItem>> = _items.asStateFlow()
+
+	private val _state = MutableStateFlow(currentState())
+	val state: StateFlow<SimklState> = _state.asStateFlow()
+
+	private fun currentState(): SimklState = when {
+		config.simklClientId == null -> SimklState.Off
+		token == null -> SimklState.SignedOut
+		else -> SimklState.SignedIn
+	}
+
+	private val token: String? get() = prefs.getString(KEY_TOKEN, null)
+
+	/**
+	 * Simkl AUTH V2 device flow (OAuth 2.0 device grant), read-only scope. Shows a code like
+	 * BDWP-HQPK to enter at simkl.com/pin; polls the token endpoint at Simkl's interval until
+	 * approved, expired (15 min) or cancelled (caller's scope). The device code is never shown
+	 * or logged.
+	 */
+	suspend fun signIn() {
+		val clientId = config.simklClientId ?: return
+		val (status, body) = Http.postForm("$API/oauth2/device?$APP", mapOf("client_id" to clientId, "scope" to "media:read"))
+		check(status == 200) { "Simkl device request: HTTP $status ${oauthError(body)}" }
+		val device = Http.json.parseToJsonElement(body).jsonObject
+		val deviceCode = device.str("device_code") ?: error("No device code")
+		val userCode = device.str("user_code") ?: error("No user code")
+		val url = device.str("verification_uri") ?: "https://simkl.com/pin"
+		var interval = (device.str("interval")?.toLongOrNull() ?: 5L).coerceAtLeast(5L)
+		val expiresAt = System.currentTimeMillis() + (device.str("expires_in")?.toLongOrNull() ?: 900L) * 1000
+		_state.value = SimklState.Pin(userCode, url)
+		try {
+			while (System.currentTimeMillis() < expiresAt) {
+				delay(interval * 1000)
+				val (code, text) = runCatching {
+					Http.postForm(
+						"$API/oauth2/token?$APP",
+						mapOf("grant_type" to "urn:ietf:params:oauth:grant-type:device_code", "device_code" to deviceCode, "client_id" to clientId),
+					)
+				}.getOrNull() ?: continue
+				if (code == 200) {
+					saveTokens(Http.json.parseToJsonElement(text).jsonObject)
+					_state.value = SimklState.SignedIn
+					refresh(force = true)
+					return
+				}
+				when (oauthError(text)) {
+					"authorization_pending" -> Unit
+					"slow_down" -> interval += 5
+					else -> return // expired_token, access_denied, invalid_client…: show "Connect" again
+				}
+			}
+		} finally {
+			if (_state.value is SimklState.Pin) _state.value = currentState()
+		}
+	}
+
+	private fun saveTokens(json: JsonObject) {
+		val access = json.str("access_token") ?: error("No access token")
+		val expiresIn = json.str("expires_in")?.toLongOrNull() ?: 604_800L
+		prefs.edit {
+			putString(KEY_TOKEN, access)
+			json.str("refresh_token")?.let { putString(KEY_REFRESH, it) } // non-rotating; keep existing if absent
+			putLong(KEY_EXPIRES, System.currentTimeMillis() + expiresIn * 1000)
+		}
+	}
+
+	/** Access tokens last 7 days; refresh a day early (refresh token: 180 days, sliding). */
+	private suspend fun validToken(clientId: String): String? {
+		val current = token ?: return null
+		if (System.currentTimeMillis() < prefs.getLong(KEY_EXPIRES, Long.MAX_VALUE) - REFRESH_EARLY_MS) return current
+		val refreshToken = prefs.getString(KEY_REFRESH, null) ?: return current
+		val (code, text) = Http.postForm(
+			"$API/oauth2/token?$APP",
+			mapOf("grant_type" to "refresh_token", "refresh_token" to refreshToken, "client_id" to clientId),
+		)
+		return when {
+			code == 200 -> { saveTokens(Http.json.parseToJsonElement(text).jsonObject); token }
+			oauthError(text) == "invalid_grant" -> { signOut(); null } // revoked/expired: sign in again
+			else -> current // network/server trouble: try the old one, retry next time
+		}
+	}
+
+	fun signOut() {
+		prefs.edit { remove(KEY_TOKEN); remove(KEY_REFRESH); remove(KEY_EXPIRES) }
+		_state.value = currentState()
+	}
+
+	private fun oauthError(body: String): String? = runCatching { Http.json.parseToJsonElement(body).jsonObject.str("error") }.getOrNull()
+
+	suspend fun refresh(force: Boolean = false, now: Long = System.currentTimeMillis()) = mutex.withLock {
+		_state.value.let { if (it !is SimklState.Pin) _state.value = currentState() }
+		val clientId = config.simklClientId ?: return@withLock
+		if (token == null) return@withLock
+		if (!force && now - prefs.getLong(KEY_AT, 0L) < MIN_INTERVAL_MS) return@withLock
+		val token = runCatching { validToken(clientId) }.getOrNull() ?: return@withLock
+		val headers = mapOf("simkl-api-key" to clientId, "Authorization" to "Bearer $token")
+		runCatching {
+			// Simkl's rule: check /sync/activities first, fetch lists only when something changed.
+			val activities = Http.json.parseToJsonElement(Http.get("$API/sync/activities?client_id=$clientId&$APP", headers = headers)).jsonObject
+			val all = activities.str("all")
+			// Cards saved by an older version (old link format) are refetched once.
+			val upToDate = _items.value.all { it.intentUri == null || it.intentUri.contains("launchMode") }
+			if (!force && upToDate && all != null && all == prefs.getString(KEY_ACTIVITY, null) && _items.value.isNotEmpty()) {
+				prefs.edit { putLong(KEY_AT, now) }
+				// Nothing new on Simkl, but fill in TMDB art for cached cards that lack it.
+				if (_items.value.any { it.artUri?.contains("image.tmdb.org") != true }) {
+					_items.value = _items.value.map { withArt(it) }
+				}
+				return@runCatching
+			}
+			val paused = (Http.json.parseToJsonElement(Http.get("$API/sync/playback?client_id=$clientId&$APP", headers = headers)) as? JsonArray).orEmpty()
+				.mapNotNull { it as? JsonObject }
+				.mapNotNull { paused(it) }
+			val watching = (Http.json.parseToJsonElement(Http.get("$API/sync/all-items/shows/watching?client_id=$clientId&$APP", headers = headers)) as? JsonObject)
+				?.get("shows").let { it as? JsonArray }.orEmpty()
+				.mapNotNull { it as? JsonObject }
+				.mapNotNull { nextUp(it) }
+			// A paused episode beats "next up" for the same show.
+			val pausedShows = paused.map { it.first }.toSet()
+			val merged = (paused + watching.filter { it.first !in pausedShows })
+				.map { it.second }
+				.sortedByDescending { it.lastEngagement }
+				.take(MAX_ITEMS)
+			val withArt = merged.map { item -> withArt(item) }
+			cacheFile.writeText(Http.json.encodeToString(ListSerializer(Cached.serializer()), withArt.map(Cached::from)))
+			prefs.edit {
+				putLong(KEY_AT, now)
+				all?.let { putString(KEY_ACTIVITY, it) }
+			}
+			_items.value = withArt
+		}.onFailure { e ->
+			Timber.w(e, "Simkl refresh failed")
+			if (e.message?.contains("HTTP 401") == true) signOut() // revoked: show "Connect Simkl" again
+		}
+	}
+
+	// --- mapping (pair.first = show/movie key, to dedupe paused vs next up)
+
+	private data class Meta(val key: String, val title: String, val type: String, val imdb: String?, val tmdb: String?, val poster: String?) {
+		val contentId: String? get() = imdb ?: tmdb?.let { "tmdb:$it" }
+	}
+
+	private fun meta(obj: JsonObject?, type: String): Meta? {
+		obj ?: return null
+		val ids = obj["ids"] as? JsonObject
+		val title = obj.str("title") ?: return null
+		return Meta(
+			key = ids?.str("simkl") ?: title,
+			title = title,
+			type = type,
+			imdb = ids?.str("imdb"),
+			tmdb = ids?.str("tmdb"),
+			poster = obj.str("poster")?.let { "https://simkl.in/posters/${it}_m.webp" },
+		)
+	}
+
+	private fun paused(o: JsonObject): Pair<String, ProgressItem>? {
+		val isMovie = o.str("type") == "movie"
+		val m = meta((if (isMovie) o["movie"] else o["show"]) as? JsonObject, if (isMovie) "movie" else "series") ?: return null
+		val episode = o["episode"] as? JsonObject
+		val season = episode?.str("season")?.toIntOrNull()
+		val number = (episode?.str("number") ?: episode?.str("episode"))?.toIntOrNull()
+		val ep = if (season != null && number != null) "S$season E$number" else null
+		val progress = (o.str("progress")?.toFloatOrNull() ?: 0f) / 100f
+		return m.key to ProgressItem(
+			key = "simkl:p:${m.key}",
+			title = m.title,
+			subtitle = listOfNotNull(ep, "${(progress * 100).toInt()}% watched".takeIf { progress >= 0.01f }).joinToString(", "),
+			progress = progress.takeIf { it > 0f },
+			artUri = m.poster,
+			intentUri = playIntent(m, season, number),
+			lastEngagement = o.str("paused_at").toMillis(),
+		)
+	}
+
+	private fun nextUp(o: JsonObject): Pair<String, ProgressItem>? {
+		val next = o.str("next_to_watch") ?: return null // "S02E05"
+		val m = meta(o["show"] as? JsonObject, "series") ?: return null
+		val match = Regex("S(\\d+)E(\\d+)").find(next)
+		val season = match?.groupValues?.get(1)?.toIntOrNull()
+		val number = match?.groupValues?.get(2)?.toIntOrNull()
+		val label = if (season != null && number != null) "S$season E$number" else next
+		return m.key to ProgressItem(
+			key = "simkl:n:${m.key}",
+			title = m.title,
+			subtitle = "Next up: $label",
+			progress = null,
+			artUri = m.poster,
+			intentUri = playIntent(m, season, number),
+			lastEngagement = o.str("last_watched_at").toMillis(),
+		)
+	}
+
+	/** Plays (resumes) the movie or that exact episode in Nuvio, like Nuvio's own Watch Next. */
+	private fun playIntent(m: Meta, season: Int?, episode: Int?): String? {
+		val id = m.contentId ?: return null
+		return NuvioLinks.play(m.type, id, m.title, season, episode).toUri(Intent.URI_INTENT_SCHEME)
+	}
+
+	/** Prefer a textless 16:9 TMDB backdrop over Simkl's portrait poster. */
+	private suspend fun withArt(item: ProgressItem): ProgressItem {
+		val id = item.intentUri?.let { Regex("S\\.contentId=([^;]+)").find(it)?.groupValues?.get(1) }
+			?.let { Uri.decode(it) } ?: return item
+		val type = if (item.intentUri?.contains("S.contentType=movie") == true) "movie" else "series"
+		val backdrop = hero.backdropFor(id, type) ?: return item
+		return item.copy(artUri = backdrop)
+	}
+
+	// --- cache
+
+	@kotlinx.serialization.Serializable
+	private data class Cached(
+		val key: String, val title: String, val subtitle: String?, val progress: Float?,
+		val artUri: String?, val intentUri: String?, val lastEngagement: Long,
+	) {
+		fun toItem() = ProgressItem(key, title, subtitle, progress, artUri, intentUri, lastEngagement)
+		companion object {
+			fun from(i: ProgressItem) = Cached(i.key, i.title, i.subtitle, i.progress, i.artUri, i.intentUri, i.lastEngagement)
+		}
+	}
+
+	private fun readCache(): List<ProgressItem> = runCatching {
+		if (!cacheFile.exists()) emptyList()
+		else Http.json.decodeFromString(ListSerializer(Cached.serializer()), cacheFile.readText()).map { it.toItem() }
+	}.getOrDefault(emptyList())
+
+	private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+	private fun String?.toMillis(): Long = this?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0L
+
+	companion object {
+		private const val API = "https://api.simkl.com"
+		private const val APP = "app-name=the-launcher&app-version=1.0"
+		private const val KEY_ACTIVITY = "activity_all"
+		private const val KEY_TOKEN = "token"
+		private const val KEY_REFRESH = "refresh_token"
+		private const val KEY_EXPIRES = "expires_at"
+		private const val REFRESH_EARLY_MS = 24 * 60 * 60 * 1000L
+		private const val KEY_AT = "fetched_at"
+		private const val MIN_INTERVAL_MS = 60_000L
+		private const val MAX_ITEMS = 10
+	}
+}

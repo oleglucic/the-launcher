@@ -6,7 +6,9 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.ui.focus.FocusRequester
@@ -48,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import app.thelauncher.designsystem.LauncherColors
 import app.thelauncher.designsystem.LauncherMotion
+import app.thelauncher.designsystem.LauncherRadius
 import app.thelauncher.designsystem.LauncherType
 import app.thelauncher.designsystem.component.animateFocus
 import app.thelauncher.icons.Glyph
@@ -81,13 +84,16 @@ fun Dock(
 	onLongPress: (key: String) -> Unit = {},
 	onMoveBy: (delta: Int) -> Unit = {},
 	onMoveEnd: (commit: Boolean) -> Unit = {},
+	glyphColor: Color = LauncherColors.White,
 ) {
+	val tint by animateColorAsState(glyphColor, tween(400), label = "dockTone")
 	Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
 		apps.forEach { app ->
 			key(app.key) {
 				DockItem(
 					app = app,
 					statusOn = app.showsStatusDot && playStationOn,
+					glyphColor = tint,
 					moving = app.key == movingKey,
 					focusRequest = focusRequest?.takeIf { it.key == app.key },
 					onLongPress = { onLongPress(app.key) },
@@ -105,6 +111,7 @@ private class MoveConfirm { var armed = false }
 private fun DockItem(
 	app: DockApp,
 	statusOn: Boolean,
+	glyphColor: Color,
 	moving: Boolean,
 	focusRequest: DockFocusRequest?,
 	onLongPress: () -> Unit,
@@ -142,7 +149,7 @@ private fun DockItem(
 				if (progress > 0f) {
 					drawRoundRect(
 						color = LauncherColors.White.copy(alpha = progress),
-						cornerRadius = CornerRadius(size.height / 2),
+						cornerRadius = CornerRadius(LauncherRadius.Button.toPx()),
 					)
 				}
 			}
@@ -213,7 +220,7 @@ private fun DockItem(
 			},
 		content = {
 			// 0: glyph (fades out)
-			DockGlyph(app, Modifier.graphicsLayer { alpha = 0.75f * (1f - progress) })
+			DockGlyph(app, glyphColor, Modifier.graphicsLayer { alpha = 0.75f * (1f - progress) })
 			// 1: wordmark (fades in)
 			DockWordmark(app, Modifier.graphicsLayer { alpha = progress })
 		},
@@ -235,8 +242,8 @@ private fun DockItem(
 }
 
 @Composable
-private fun DockGlyph(app: DockApp, modifier: Modifier) {
-	val tint = ColorFilter.tint(LauncherColors.White)
+private fun DockGlyph(app: DockApp, color: Color, modifier: Modifier) {
+	val tint = ColorFilter.tint(color)
 	val size = app.icon?.glyphSize ?: DpSize(16.dp, 16.dp)
 	when (val glyph = app.icon?.glyph) {
 		is Glyph.Drawable -> Image(painterResource(glyph.resId), null, modifier.size(size), contentScale = ContentScale.Fit, colorFilter = tint)

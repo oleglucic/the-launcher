@@ -34,6 +34,10 @@ object LauncherColors {
 	val GlassFillStrong = Color(0x1FFFFFFF)
 	val GlassBorder = Color(0x1FFFFFFF)
 
+	/** Buttons at rest: a solid translucent fill that reads on any backdrop (no hairline glass). */
+	val ButtonRestOnImagery = Color(0x38FFFFFF)
+	val ButtonRestOnBlack = Color(0xFF1E1F21)
+
 	val FocusRing = Color(0xFFFFFFFF)
 	val ProgressTrack = Color(0x33FFFFFF)
 	val ProgressFill = Color(0xFFFFFFFF)
@@ -43,11 +47,19 @@ object LauncherColors {
 	val Scrim = Color(0xCC000000)
 }
 
+/** Subtly rounded rectangles (Netflix-like), never pills. */
+@Immutable
+object LauncherRadius {
+	val Card = 4.dp // continue watching cards, app banners, badges
+	val Button = 6.dp // buttons, dock focus pill, menu rows
+	val Panel = 8.dp // up next panel, album art, menus
+}
+
 @Immutable
 object LauncherShapes {
-	val Card = RoundedCornerShape(8.dp) // continue watching cards, app banners
-	val Panel = RoundedCornerShape(14.dp) // up next panel, album art, backdrop
-	val Pill = RoundedCornerShape(percent = 50) // buttons, dock focus pill
+	val Card = RoundedCornerShape(LauncherRadius.Card)
+	val Panel = RoundedCornerShape(LauncherRadius.Panel)
+	val Button = RoundedCornerShape(LauncherRadius.Button)
 }
 
 @Immutable
@@ -62,7 +74,7 @@ object LauncherSpacing {
 	val Large = 16.dp
 	val XLarge = 24.dp
 
-	val ButtonHeight = 30.dp
+	val ButtonHeight = 34.dp
 	val IconButtonSize = 32.dp
 	val IconButtonSizeLarge = 46.dp
 	val ProgressHeight = 3.dp
@@ -77,12 +89,14 @@ object LauncherMotion {
 	const val FocusIn = 150
 	const val FocusOut = 120
 	const val DockMorph = 220
-	const val Crossfade = 600 // hero backdrops
+	const val Crossfade = 1000 // hero backdrops: slow, soft
+	const val HeroTextIn = 700
+	const val HeroTextOut = 450
 	const val PanelInOut = 300 // now playing panel, track art
 	const val AmbientColor = 1000 // album palette shift
 	const val ScreenSlide = 350 // home ↔ all apps
 	const val ReturnFade = 200 // back to home, image fade-in
-	const val Stagger = 60 // hero title / text
+	const val Stagger = 160 // pause before the next title rises in
 	const val AmbientModeDissolve = 1500
 	const val CarouselInterval = 8000L
 

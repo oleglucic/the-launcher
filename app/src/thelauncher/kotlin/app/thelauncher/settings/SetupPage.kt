@@ -1,0 +1,92 @@
+package app.thelauncher.settings
+
+/** The phone setup page (served by [SetupServer]). Plain HTML + a little JS, no external assets. */
+internal object SetupPage {
+	fun html(key: String): String = """
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Launcher setup</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; font: 16px/1.45 system-ui, sans-serif; background: #000; color: #f2f2f2; }
+  main { max-width: 560px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font: 400 30px Georgia, serif; margin: 0 0 4px; }
+  p.lead { color: #9a9a9a; margin: 0 0 28px; }
+  section { background: #101112; border: 1px solid #1f1f1f; border-radius: 8px; padding: 18px; margin-bottom: 16px; }
+  h2 { font-size: 15px; font-weight: 600; margin: 0 0 10px; }
+  label { display: block; font-size: 13px; color: #9a9a9a; margin: 12px 0 6px; }
+  input[type=text], input[type=password] { width: 100%; box-sizing: border-box; padding: 11px 12px; border-radius: 6px;
+    border: 1px solid #2a2a2a; background: #0a0a0a; color: #fff; font-size: 15px; }
+  button { margin-top: 14px; padding: 11px 16px; border: 0; border-radius: 6px; background: #fff; color: #000; font-weight: 600; font-size: 15px; }
+  button.secondary { background: #1e1e1e; color: #fff; }
+  .cat { display: flex; gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px solid #1a1a1a; }
+  .cat small { color: #8a8a8a; }
+  .hint { font-size: 13px; color: #8a8a8a; margin-top: 8px; }
+  #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: #fff; color: #000;
+    padding: 10px 16px; border-radius: 6px; font-weight: 600; display: none; }
+</style></head>
+<body><main>
+  <h1>The Launcher</h1>
+  <p class="lead">Settings are saved on your TV only.</p>
+
+  <section>
+    <h2>Top picks (hero)</h2>
+    <label for="url">Stremio addon manifest URL</label>
+    <input id="url" type="text" placeholder="https://…/manifest.json" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button class="secondary" onclick="loadCatalogs()">Load catalogs</button>
+    <div id="cats"></div>
+    <p class="hint">Tick the catalogs to mix in the hero. All ticked = every catalog.</p>
+  </section>
+
+  <section>
+    <h2>TMDB (optional)</h2>
+    <label for="tmdb">Your TMDB API key (v3)</label>
+    <input id="tmdb" type="password" placeholder="Leave empty to use the addon's artwork" autocomplete="off">
+    <p class="hint">Adds textless backdrops and title logos. Free at themoviedb.org → Settings → API.</p>
+  </section>
+
+  <button onclick="save()">Save to TV</button>
+  <div id="toast"></div>
+</main>
+<script>
+const K = "$key";
+const api = (p, body) => fetch(p + "?k=" + K, body ? { method: "POST", body: JSON.stringify(body) } : {}).then(r => r.json());
+let chosen = [];
+function toast(t) { const e = document.getElementById("toast"); e.textContent = t; e.style.display = "block"; setTimeout(() => e.style.display = "none", 2500); }
+function render(cats) {
+  const box = document.getElementById("cats"); box.innerHTML = "";
+  cats.forEach((c, i) => {
+    const row = document.createElement("label"); row.className = "cat";
+    const on = chosen.length === 0 || chosen.includes(c.name);
+    row.innerHTML = '<input type="checkbox" data-name="' + c.name.replace(/"/g, "&quot;") + '"' + (on ? " checked" : "") + '> <span></span> <small></small>';
+    row.querySelector("span").textContent = c.name; row.querySelector("small").textContent = c.type;
+    box.appendChild(row);
+  });
+}
+async function loadCatalogs() {
+  const url = document.getElementById("url").value.trim();
+  if (!url) return toast("Paste the manifest URL first");
+  const r = await api("/api/catalogs", { url });
+  if (r.error) return toast(r.error);
+  render(r.catalogs);
+}
+async function save() {
+  const boxes = [...document.querySelectorAll("#cats input")];
+  const picked = boxes.filter(b => b.checked).map(b => b.dataset.name);
+  const names = (boxes.length && picked.length < boxes.length) ? [...new Set(picked)].join("|") : "";
+  const body = { catalog_url: document.getElementById("url").value.trim(), catalog_names: names };
+  const tmdb = document.getElementById("tmdb").value.trim(); if (tmdb) body.tmdb_key = tmdb;
+  const r = await api("/api/save", body);
+  toast(r.error || "Saved. The TV updates when you go back to Home.");
+}
+api("/api/state").then(s => {
+  document.getElementById("url").value = s.catalog_url || "";
+  chosen = s.catalog_names || [];
+  if (s.tmdb_set) document.getElementById("tmdb").placeholder = "Saved (enter a new key to replace)";
+  if (s.catalog_url) loadCatalogs();
+});
+</script>
+</body></html>
+""".trimIndent()
+}

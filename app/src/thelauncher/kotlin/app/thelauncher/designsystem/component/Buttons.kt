@@ -23,16 +23,20 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.thelauncher.designsystem.LauncherColors
 import app.thelauncher.designsystem.LauncherMotion
+import app.thelauncher.designsystem.LauncherRadius
 import app.thelauncher.designsystem.LauncherSpacing
 import app.thelauncher.designsystem.LauncherType
 
 /**
- * Pill button. Unfocused: glass (on imagery) or a subtle tile (on black). Focused: turns white
- * with black text, so there is only ever one white element on screen. Background, border and
- * label colour are all animated in the draw phase.
+ * Primary action button, TV-streaming style (Netflix / Apple TV / Disney+): a bold solid icon and
+ * a semibold label on a solid translucent fill at rest; focused, it turns white with black
+ * content and grows slightly, so there is only ever one white element on screen. Colours are
+ * animated in the draw phase.
  */
 @Composable
 fun PillButton(
@@ -44,40 +48,68 @@ fun PillButton(
 	interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
 	val progress by animateFocus(interactionSource)
-	val restFill = if (onImagery) LauncherColors.GlassFillStrong else LauncherColors.Tile
-	val restBorder = if (onImagery) LauncherColors.GlassBorder else LauncherColors.TileBorder
-
+	val restFill = if (onImagery) LauncherColors.ButtonRestOnImagery else LauncherColors.ButtonRestOnBlack
 	Row(
 		modifier = modifier
-			.launcherFocus(interactionSource, cornerRadius = LauncherSpacing.ButtonHeight / 2, scale = LauncherMotion.DockFocusScale, ring = false)
+			.launcherFocus(interactionSource, cornerRadius = LauncherRadius.Button, scale = LauncherMotion.DockFocusScale, ring = false)
 			.height(LauncherSpacing.ButtonHeight)
 			.drawBehind {
-				val p = progress
-				val radius = CornerRadius(size.height / 2)
-				drawRoundRect(color = lerp(restFill, LauncherColors.White, p), cornerRadius = radius)
-				drawRoundRect(color = lerp(restBorder, LauncherColors.White, p), cornerRadius = radius, style = Stroke(1.dp.toPx()))
+				drawRoundRect(color = lerp(restFill, LauncherColors.White, progress), cornerRadius = CornerRadius(LauncherRadius.Button.toPx()))
 			}
-			.clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
-			.padding(horizontal = 16.dp),
+			.tvClickable(interactionSource, onClick = onClick)
+			.padding(start = if (icon != null) 14.dp else 20.dp, end = 20.dp),
 		verticalAlignment = Alignment.CenterVertically,
-		horizontalArrangement = Arrangement.spacedBy(6.dp),
+		horizontalArrangement = Arrangement.spacedBy(8.dp),
 	) {
 		if (icon != null) {
 			Image(
 				imageVector = icon,
 				contentDescription = null,
-				modifier = Modifier.size(12.dp),
+				modifier = Modifier.size(16.dp),
 				colorFilter = ColorFilter.tint(lerp(LauncherColors.TextPrimary, LauncherColors.OnFocus, progress)),
 			)
 		}
 		BasicText(
 			text = text,
-			style = LauncherType.Button,
+			style = ButtonLabel,
 			color = { lerp(LauncherColors.TextPrimary, LauncherColors.OnFocus, progress) },
 			maxLines = 1,
 		)
 	}
 }
+
+/** Square icon-only button (e.g. Info), same height, corners and states as [PillButton]. */
+@Composable
+fun IconSquareButton(
+	icon: ImageVector,
+	contentDescription: String,
+	onClick: () -> Unit,
+	modifier: Modifier = Modifier,
+	onImagery: Boolean = true,
+	interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+) {
+	val progress by animateFocus(interactionSource)
+	val restFill = if (onImagery) LauncherColors.ButtonRestOnImagery else LauncherColors.ButtonRestOnBlack
+	Box(
+		modifier = modifier
+			.launcherFocus(interactionSource, cornerRadius = LauncherRadius.Button, scale = LauncherMotion.DockFocusScale, ring = false)
+			.size(LauncherSpacing.ButtonHeight)
+			.drawBehind {
+				drawRoundRect(color = lerp(restFill, LauncherColors.White, progress), cornerRadius = CornerRadius(LauncherRadius.Button.toPx()))
+			}
+			.tvClickable(interactionSource, onClick = onClick),
+		contentAlignment = Alignment.Center,
+	) {
+		Image(
+			imageVector = icon,
+			contentDescription = contentDescription,
+			modifier = Modifier.size(18.dp),
+			colorFilter = ColorFilter.tint(lerp(LauncherColors.TextPrimary, LauncherColors.OnFocus, progress)),
+		)
+	}
+}
+
+private val ButtonLabel = LauncherType.Button.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
 
 /** Round icon button (player controls). [large] is the main play/pause control. */
 @Composable

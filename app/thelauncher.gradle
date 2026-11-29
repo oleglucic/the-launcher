@@ -19,6 +19,8 @@ android {
 		applicationId = "app.thelauncher.tv"
 		// Built for one TV (Android 14). A high minSdk lets R8 drop compat code paths.
 		minSdk = 34
+		// The launcher's Simkl app id (app-level, public by design for device sign-in). CI secret.
+		buildConfigField "String", "SIMKL_CLIENT_ID", "\"${System.getenv("SIMKL_CLIENT_ID") ?: ""}\""
 		versionCode = Math.max(versionCodeFromName, 1)
 		versionName = versionNameEnv
 	}
@@ -68,4 +70,9 @@ android {
 			getByName(type).manifest.srcFile("src/thelauncher/AndroidManifest.xml")
 		}
 	}
+}
+
+dependencies {
+	// QR code for the phone setup page (pure Java, shrunk by R8).
+	implementation "com.google.zxing:core:3.5.4"
 }

@@ -199,7 +199,7 @@ private fun SampleCard(card: SampleCardData) {
 	val interaction = remember { MutableInteractionSource() }
 	Box(
 		Modifier
-			.launcherFocus(interaction, cornerRadius = 8.dp)
+			.launcherFocus(interaction, cornerRadius = app.thelauncher.designsystem.LauncherRadius.Card)
 			.size(width = 161.dp, height = 90.dp)
 			.background(Brush.verticalGradient(card.colors), LauncherShapes.Card)
 			.clickable(interactionSource = interaction, indication = null) {},
