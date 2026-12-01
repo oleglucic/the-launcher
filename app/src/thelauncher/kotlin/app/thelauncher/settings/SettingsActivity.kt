@@ -5,6 +5,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
+import app.thelauncher.designsystem.Durations
+import app.thelauncher.designsystem.component.tvClickable
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -240,7 +248,18 @@ private fun SettingsScreen(
 	onSimkl: () -> Unit,
 ) {
 	val firstFocus = remember { FocusRequester() }
-	LaunchedEffect(Unit) { runCatching { firstFocus.requestFocus() } }
+	val scroll = rememberScrollState()
+	LaunchedEffect(Unit) {
+		runCatching { firstFocus.requestFocus() }
+		delay(80)
+		scroll.scrollTo(0) // focusing the first button must not scroll the QR code away
+	}
+	val context = androidx.compose.ui.platform.LocalContext.current
+	val scope = rememberCoroutineScope()
+	var tick by remember { mutableIntStateOf(0) } // bumps when a row changed a setting
+	val weatherRepo = remember { app.thelauncher.home.Repos.weather(context) }
+	val weather by weatherRepo.weather.collectAsState()
+	var detecting by remember { mutableStateOf(false) }
 	// Re-read config whenever the phone saved something.
 	val addon = remember(revision) { config.catalogManifestUrl?.let { runCatching { java.net.URI(it).host }.getOrNull() ?: it } }
 	val catalogs = remember(revision) { config.catalogNames.ifEmpty { listOf("All catalogs") }.joinToString(", ") }
@@ -257,7 +276,7 @@ private fun SettingsScreen(
 				.padding(24.dp)
 				.background(Color(0xFC141517), LauncherShapes.Panel)
 				.padding(28.dp)
-				.verticalScroll(rememberScrollState()),
+				.verticalScroll(scroll),
 		) {
 			BasicText("Launcher settings", style = LauncherType.ScreenTitle, color = { LauncherColors.TextPrimary })
 			Spacer(Modifier.height(LauncherSpacing.Large))
@@ -316,7 +335,100 @@ private fun SettingsScreen(
 							"\nBased on tv-launcher by Niels van Velzen (GPL-3.0)\n" +
 							"This product uses the TMDB API but is not endorsed or certified by TMDB.",
 					) {}
+
+				// ---- Everything else, changed right here (OK steps through the values) ----
+				key(revision, tick) {
+					Header("Home")
+					SettingRow("Hero", if (config.fullScreenHero) "Full screen" else "Classic") {
+						config.set("hero_layout", if (config.fullScreenHero) "classic" else "full"); tick++
+					}
+
+					Header("Weather")
+					SettingRow(
+						"Location",
+						when {
+							detecting -> "Detecting…"
+							weather == null -> "Not found yet"
+							else -> weather!!.place + when (weather!!.placeSource) { "wifi" -> " · Wi-Fi"; "ip" -> " · approximate"; "manual" -> " · set by you"; else -> "" }
+						},
+						hint = "OK detects again. To pick another town, use the phone page.",
+					) {
+						if (!detecting) scope.launch {
+							detecting = true
+							runCatching {
+								weatherRepo.location.clearManual()
+								weatherRepo.location.detectNow()
+								weatherRepo.refreshIfStale(force = true)
+							}
+							detecting = false
+						}
+					}
+
+					Header("Screensaver")
+					val sources = config.screensaverSources
+					fun toggle(source: String) {
+						val next = if (source in sources) sources - source else sources + source
+						config.set("screensaver_sources", next.joinToString(",")); tick++
+					}
+					SettingRow("Show", when (config.screensaverMix) { "both" -> "Photos and movie art"; "movies" -> "Movie art"; else -> "Photos" }) {
+						config.set("screensaver_mix", when (config.screensaverMix) { "photos" -> "both"; "both" -> "movies"; else -> "photos" }); tick++
+					}
+					SettingRow("Bing photos", if ("bing" in sources) "On" else "Off") { toggle("bing") }
+					SettingRow("Wikimedia picture of the day", if ("wikimedia" in sources) "On" else "Off") { toggle("wikimedia") }
+					SettingRow(
+						"Unsplash",
+						when { config.unsplashKey == null -> "Needs a key (phone page)"; "unsplash" in sources -> "On"; else -> "Off" },
+					) { if (config.unsplashKey != null) toggle("unsplash") }
+					SettingRow("Each image", Durations.seconds(config.screensaverSeconds)) {
+						val steps = listOf(30, 60, 120, 300)
+						val next = steps.firstOrNull { it > config.screensaverSeconds } ?: steps.first()
+						config.set("screensaver_seconds", next.toString()); tick++
+					}
+					SettingRow("Place and credit", if (config.screensaverCaption == "brief") "A few seconds" else "Always") {
+						config.set("screensaver_caption", if (config.screensaverCaption == "brief") "always" else "brief"); tick++
+					}
+
+					Header("Remote")
+					val remapOn = remember(tick) {
+						android.provider.Settings.Secure.getString(context.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+							.orEmpty().contains("app.thelauncher.keys.KeyRemapService")
+					}
+					SettingRow(
+						"YouTube button opens TizenTube",
+						if (remapOn) "On" else "Off",
+						hint = "Switched on or off once over adb (see THE-LAUNCHER.md).",
+					) {}
+				}
 			}
+		}
+	}
+}
+
+@Composable
+private fun Header(text: String) {
+	Spacer(Modifier.height(LauncherSpacing.Medium))
+	BasicText(text, style = LauncherType.Label, color = { LauncherColors.TextTertiary })
+}
+
+/** tvOS-style row: name left, value right; OK changes it. Focused = white, black text. */
+@Composable
+private fun SettingRow(title: String, value: String, hint: String? = null, onClick: () -> Unit) {
+	val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+	val focused by interaction.collectIsFocusedAsState()
+	val fg = if (focused) LauncherColors.OnFocus else LauncherColors.TextPrimary
+	Column(
+		Modifier
+			.fillMaxWidth()
+			.background(if (focused) LauncherColors.White else LauncherColors.Tile, LauncherShapes.Button)
+			.tvClickable(interaction, onClick = onClick)
+			.padding(horizontal = 14.dp, vertical = 10.dp),
+	) {
+		Row(verticalAlignment = Alignment.CenterVertically) {
+			BasicText(title, Modifier.weight(1f), style = LauncherType.Body, color = { fg })
+			BasicText(value, style = LauncherType.Body, color = { if (focused) fg else LauncherColors.TextSecondary })
+		}
+		if (hint != null && focused) {
+			BasicText(hint, style = LauncherType.Label, color = { fg.copy(alpha = 0.7f) })
 		}
 	}
 }
