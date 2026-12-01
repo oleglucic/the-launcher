@@ -72,8 +72,35 @@ class PhotoRepository(private val context: Context) {
 		buildList { for (i in 0 until (lists.maxOfOrNull { it.size } ?: 0)) lists.forEach { l -> l.getOrNull(i)?.let(::add) } }
 	}
 
-	/** Bing's photo of the day: last 16 days, 1920×1080, caption "Place (© Photographer)". */
-	private suspend fun bing(): List<Photo> = listOf(0, 8).flatMap { idx ->
+	/**
+	 * Bing's photos of the day: the last 16 days from Bing, plus two random past years from the
+	 * community Bing Wallpaper Archive (bing.npanuhin.me, ~365 photos per year since 2010), so the
+	 * pool is ~750 photos and changes every refresh.
+	 */
+	private suspend fun bing(): List<Photo> = (bingRecent() + runCatching { bingArchive() }.onFailure { Timber.w(it, "Bing archive failed") }.getOrDefault(emptyList()))
+		.distinctBy { it.url }
+
+	private suspend fun bingArchive(): List<Photo> = coroutineScope {
+		val years = (2016..LocalDate.now().year).shuffled().take(2)
+		years.map { year ->
+			async {
+				runCatching {
+					(Http.json.parseToJsonElement(Http.get("https://bing.npanuhin.me/US/en.$year.json", timeoutMs = 15_000)) as? JsonArray).orEmpty().mapNotNull { e ->
+						val o = e.jsonObject
+						val uhd = o.str("bing_url") ?: return@mapNotNull null
+						Photo(
+							url = uhd.replace("_UHD.jpg", "_1920x1080.jpg"),
+							caption = o.str("title") ?: return@mapNotNull null,
+							credit = o.str("copyright"),
+							source = BING,
+						)
+					}
+				}.getOrDefault(emptyList())
+			}
+		}.flatMap { it.await() }
+	}
+
+	private suspend fun bingRecent(): List<Photo> = listOf(0, 8).flatMap { idx ->
 		val root = Http.json.parseToJsonElement(Http.get("https://www.bing.com/HPImageArchive.aspx?format=js&idx=$idx&n=8&mkt=en-US")).jsonObject
 		root["images"]?.jsonArray.orEmpty().mapNotNull { e ->
 			val o = e.jsonObject
