@@ -14,8 +14,8 @@ import androidx.compose.ui.graphics.lerp
 val LocalGlassTone = compositionLocalOf { 0f }
 
 object Glass {
-	private val OnDark = Color(0x2EFFFFFF) // light frost over dark images
-	private val OnBright = Color(0x66101114) // smoky frost over bright images
+	private val OnDark = Color(0x1FFFFFFF) // light frost over dark images
+	private val OnBright = Color(0x4D101114) // smoky frost over bright images
 	private val BorderOnDark = Color(0x26FFFFFF)
 	private val BorderOnBright = Color(0x1FFFFFFF)
 

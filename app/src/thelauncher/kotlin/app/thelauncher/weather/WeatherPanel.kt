@@ -65,7 +65,7 @@ fun WeatherPanel(weather: Weather, onClose: () -> Unit, modifier: Modifier = Mod
 			.padding(end = 24.dp)
 			// Floats on a soft shadow (no outline); real frosted glass when there's an image behind.
 			.shadow(32.dp, LauncherShapes.Panel, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
-			.frostedPanel(frost, Color(0xA6141517), Color(0xEB141517), app.thelauncher.designsystem.LauncherRadius.Panel)
+			.frostedPanel(frost, Color(0x99141517), Color(0xEB141517), app.thelauncher.designsystem.LauncherRadius.Panel)
 			.focusRequester(focus)
 			.focusable()
 			.onPreviewKeyEvent { e ->

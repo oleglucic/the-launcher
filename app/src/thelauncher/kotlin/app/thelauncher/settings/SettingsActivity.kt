@@ -308,8 +308,8 @@ private fun SettingsScreen(
 				.shadow(32.dp, LauncherShapes.Panel, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
 				// Lighter over the system blur; else our frosted copy of Home's picture; else flat and dense.
 				.then(
-					if (windowBlur) Modifier.background(Color(0xA6141517), LauncherShapes.Panel)
-					else Modifier.frostedPanel(frost, Color(0xA6141517), Color(0xEB141517), app.thelauncher.designsystem.LauncherRadius.Panel),
+					if (windowBlur) Modifier.background(Color(0x99141517), LauncherShapes.Panel)
+					else Modifier.frostedPanel(frost, Color(0x99141517), Color(0xEB141517), app.thelauncher.designsystem.LauncherRadius.Panel),
 				)
 				.padding(28.dp)
 				.verticalScroll(scroll),
