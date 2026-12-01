@@ -28,3 +28,7 @@ Settings changed:
   `cmd package set-home-activity …`), set as screensaver, notification listener + coarse location granted,
   REQUEST_INSTALL_PACKAGES allowed for self-updates. Undo Home: `pm enable com.google.android.tvlauncher`,
   then `cmd package set-home-activity com.google.android.tvlauncher/.MainActivity`.
+- 2026-12-01 Launcher config on this TV: `dock_position=below` (large wordmark tiles below the hero),
+  `move_input=com.mediatek.tvinput/.hdmi.HDMIInputService/HW4` (HDMI 1 shown as MOVE, added to the dock).
+  Android 11 here doesn't share other apps' Continue watching with non-system launchers, so that row
+  stays hidden until Simkl is connected.
