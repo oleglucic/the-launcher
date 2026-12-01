@@ -49,7 +49,7 @@ internal object SetupPage {
   <section>
     <h2>Screensaver photos</h2>
     <label class="cat"><input type="checkbox" class="src" value="bing"> <span>Bing photo of the day</span></label>
-    <label class="cat"><input type="checkbox" class="src" value="reddit"> <span>Reddit EarthPorn + CityPorn</span></label>
+    <label class="cat"><input type="checkbox" class="src" value="reddit"> <span>Reddit EarthPorn + CityPorn (blocked by Reddit right now)</span></label>
     <label class="cat"><input type="checkbox" class="src" value="wikimedia"> <span>Wikimedia picture of the day</span></label>
     <label class="cat"><input type="checkbox" class="src" value="unsplash"> <span>Unsplash (needs your key)</span></label>
     <label for="mix">Show</label>

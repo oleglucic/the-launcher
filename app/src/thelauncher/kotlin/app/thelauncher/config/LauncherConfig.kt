@@ -27,7 +27,7 @@ class LauncherConfig(context: Context) {
 	val hasOwnTmdbKey: Boolean get() = tmdbKey != null
 	/** Screensaver photo sources (bing, reddit, wikimedia, unsplash), comma-separated. */
 	val screensaverSources: List<String>
-		get() = (prefs.getString(KEY_SS_SOURCES, null) ?: "bing,reddit,wikimedia,unsplash")
+		get() = (prefs.getString(KEY_SS_SOURCES, null) ?: "bing,wikimedia,unsplash")
 			.split(',').map { it.trim() }.filter { it.isNotEmpty() }
 	/** "photos" (default), "both" (photos + catalog art) or "movies". */
 	val screensaverMix: String get() = prefs.getString(KEY_SS_MIX, null)?.takeIf { it in listOf("photos", "both", "movies") } ?: "photos"
