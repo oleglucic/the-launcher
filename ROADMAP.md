@@ -11,6 +11,22 @@
 - While Spotify plays: album art + track instead.
 - Then remove Google's `com.google.android.backdrop` (ask first).
 
+## Richer hero: mix sources beyond Nuvio
+Slides rotate between sources (max 2 in a row from one), each with a small source label and a
+main button that fits it (Netflix / Google TV pattern). Chosen by Oleg (2026-12-01):
+- **Spotify** (Web API, already connected): "Jump back in" (recently played albums/playlists,
+  top artists) with large cover art; button plays it in the Spotify app.
+- **YouTube via TizenTube:** trending and/or subscriptions through a privacy-friendly YouTube
+  front-end (no Google login); button opens the video in TizenTube (check its intent support).
+- **PlayStation:** "Continue playing" with game art via the unofficial PSN API (one-time NPSSO
+  token from the PSN login, stored on the TV only); button switches to HDMI 1.
+- Not possible: Move (no public API/channels) and other apps' Android TV channel rows (readable
+  only by system launchers).
+
+## Continue watching: new episodes
+- New episodes of shows Oleg watches (Simkl "watching" list, next episode aired recently) show
+  up in Continue watching with a "New episode" label, not in the hero.
+
 ## Make the repo ready to share (Reddit)
 - README for the fork: what it is, screenshots taken on the TV, features, install/setup,
   recovery, credits (upstream tv-launcher, TMDB attribution, Simple Icons, fonts), license.
