@@ -73,7 +73,9 @@ object IconDatabase {
 		NUVIO to IconEntry(
 			Glyph.Drawable(R.drawable.dock_glyph_nuvio), R.drawable.dock_wordmark_nuvio, wordmarkIsMask = true,
 			glyphSize = DpSize(14.8.dp, 16.4.dp), wordmarkHeight = 15.dp, brandColor = 0xFF1B2140,
-			focusTile = listOf(0xFF23264A, 0xFF0E0F1F), focusWordmark = listOf(0xFFFFFFFF, 0xFFA9AEC2),
+			// Nuvio's official logo (NuvioMedia/NuvioTV, GPL-3.0): white at rest; focused, the colour
+			// mark with the text in midnight navy so it reads on the white tile.
+			wordmarkOnDark = R.drawable.dock_wordmark_nuvio_white, wordmarkOnLight = R.drawable.dock_wordmark_nuvio_color,
 		),
 		SPOTIFY to IconEntry(
 			Glyph.Drawable(R.drawable.dock_glyph_spotify), R.drawable.dock_wordmark_spotify,

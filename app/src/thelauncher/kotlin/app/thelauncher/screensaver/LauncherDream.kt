@@ -233,9 +233,9 @@ class LauncherDream : DreamService() {
 		}.start()
 		info.animate().alpha(0f).setDuration(FADE_MS / 2).withEndAction {
 			caption.text = slide.caption
-			// Serbian TV: descriptive captions (Wikimedia, Unsplash) translated, cached after the first time.
-			// Bing's captions are the pictures' official titles and stay as published.
-			if (slide.photo != null && slide.photo.source != PhotoRepository.BING && app.thelauncher.designsystem.L10n.serbian) scope.launch {
+			// Serbian TV: captions are descriptions ("Brown bear fishing in river, Katmai…"), so they're
+			// translated (cached on the TV after the first time).
+			if (slide.photo != null && app.thelauncher.designsystem.L10n.serbian) scope.launch {
 				translator.toSerbian(slide.caption)?.let { if (caption.tag == slide.url) caption.text = it }
 			}
 			caption.tag = slide.url
