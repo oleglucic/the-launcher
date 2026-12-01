@@ -6,6 +6,9 @@
 	<!-- All apps → Uninstall (the system shows its own confirmation). -->
 	<uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
+	<!-- Weather: approximate location from Wi-Fi (granted once over adb, see THE-LAUNCHER.md). -->
+	<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
 	<!-- Self-updater: install new releases of itself, without a prompt once allowed. -->
 	<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 	<uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />

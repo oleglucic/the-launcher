@@ -33,6 +33,14 @@ adb shell am broadcast -a app.thelauncher.tv.CONFIG -n app.thelauncher.tv/app.th
 Without `youtube_key` it only logs key names (`adb logcat | grep "Key seen"`) so one press shows the code.
 Turn off: `adb shell settings delete secure enabled_accessibility_services`.
 
+## Weather location
+Found automatically: Wi-Fi location first (grant once, no prompt on the TV), then the internet
+address. Pick another place on the phone setup page. Grant / undo:
+```
+adb shell pm grant app.thelauncher.tv android.permission.ACCESS_COARSE_LOCATION
+adb shell pm revoke app.thelauncher.tv android.permission.ACCESS_COARSE_LOCATION
+```
+
 ## Screensaver
 The Launcher's screensaver (Apple TV layout: photos from Bing, Reddit, Wikimedia and optionally Unsplash,
 and/or catalog art, chosen on the phone page; album art while
