@@ -188,10 +188,10 @@ class HeroRepository(context: Context) {
 		return tmdbMutex.withLock {
 			val cache = readTmdbCache().toMutableMap()
 			val now = System.currentTimeMillis()
-			cache[id]?.takeIf { it.v >= ART_VERSION && now - it.at < TMDB_TTL_MS }?.let { return@withLock it.backdrop }
+			cache[artKey(id)]?.takeIf { it.v >= ART_VERSION && now - it.at < TMDB_TTL_MS }?.let { return@withLock it.backdrop }
 			val art = runCatching { fetchArt(key, HeroItem(id = id, type = type, title = "")) }
 				.onFailure { Timber.w(it, "TMDB failed for %s", id) }.getOrNull() ?: return@withLock null
-			cache[id] = art.copy(at = now, v = ART_VERSION)
+			cache[artKey(id)] = art.copy(at = now, v = ART_VERSION)
 			tmdbFile.writeText(Http.json.encodeToString(MapSerializer(String.serializer(), Art.serializer()), cache))
 			art.backdrop
 		}
@@ -203,15 +203,15 @@ class HeroRepository(context: Context) {
 		val now = System.currentTimeMillis()
 		var changed = false
 		for (item in _items.value) {
-			val cached = cache[item.id]
+			val cached = cache[artKey(item.id)]
 			if (cached != null && cached.v >= ART_VERSION && now - cached.at < TMDB_TTL_MS) continue
 			val art = runCatching { fetchArt(key, item) }.onFailure { Timber.w(it, "TMDB failed for %s", item.id) }.getOrNull() ?: continue
-			cache[item.id] = art.copy(at = now, v = ART_VERSION)
+			cache[artKey(item.id)] = art.copy(at = now, v = ART_VERSION)
 			changed = true
 		}
 		if (changed) tmdbFile.writeText(Http.json.encodeToString(MapSerializer(String.serializer(), Art.serializer()), cache))
 		_items.value = _items.value.map { item ->
-			val art = cache[item.id] ?: return@map item
+			val art = cache[artKey(item.id)] ?: return@map item
 			item.copy(
 				title = art.title ?: item.title,
 				description = art.overview ?: item.description,
@@ -246,9 +246,15 @@ class HeroRepository(context: Context) {
 				else -> error("Not on TMDB: ${item.id}")
 			}
 		}
+		// Serbian TV: Serbian metadata (TMDB has it in Cyrillic; shown in Latin, see L10n), English where
+		// a Serbian description is missing. Logos stay English (title artwork).
+		val serbian = app.thelauncher.designsystem.L10n.serbian
 		val details = Http.json.parseToJsonElement(
-			Http.get("$TMDB/$tmdbType/$tmdbId?api_key=$key&language=en-US&append_to_response=images,external_ids&include_image_language=en,null"),
+			Http.get("$TMDB/$tmdbType/$tmdbId?api_key=$key&language=${if (serbian) "sr-RS" else "en-US"}&append_to_response=images,external_ids&include_image_language=en,null"),
 		).jsonObject
+		val english = if (serbian && details.str("overview") == null) runCatching {
+			Http.json.parseToJsonElement(Http.get("$TMDB/$tmdbType/$tmdbId?api_key=$key&language=en-US")).jsonObject
+		}.getOrNull() else null
 		val images = details["images"] as? JsonObject ?: JsonObject(emptyMap())
 		fun best(list: String, language: (String?) -> Boolean) = images[list]?.jsonArray.orEmpty()
 			.map { it.jsonObject }
@@ -272,14 +278,19 @@ class HeroRepository(context: Context) {
 		return Art(
 			backdrop = backdrop?.let { "$IMG/w780$it" },
 			logo = logo?.let { "$IMG/w500$it" },
-			title = details.str("title") ?: details.str("name"),
-			overview = details.str("overview"),
+			title = (details.str("title") ?: details.str("name"))?.let(::latin),
+			overview = (details.str("overview") ?: english?.str("overview"))?.let(::latin),
 			year = (details.str("release_date") ?: details.str("first_air_date"))?.take(4),
-			genres = (details["genres"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.str("name") }.take(2),
+			genres = (details["genres"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.str("name")?.let(::latin) }.take(2),
 			runtime = minutes?.let { app.thelauncher.designsystem.Durations.minutes(it) },
 			rating = imdbRating,
 		)
 	}
+
+	private fun latin(text: String) = app.thelauncher.designsystem.L10n.toLatin(text)
+
+	/** Cache entries per UI language, so switching the TV's language refetches the text. */
+	private fun artKey(id: String) = if (app.thelauncher.designsystem.L10n.serbian) "$id|sr" else id
 
 	private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 

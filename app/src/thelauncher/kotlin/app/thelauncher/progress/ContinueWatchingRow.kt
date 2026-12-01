@@ -75,10 +75,11 @@ fun ContinueWatchingRow(
 					if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) { onDown(); true } else false
 				},
 		) {
+			items(items, key = { it.key }, contentType = { "cw" }) { item -> Card(item, onOpen) }
+			// Offer Simkl after what's already there (Android's own list works without it).
 			if (simkl is SimklState.SignedOut || simkl is SimklState.Pin) {
 				item(key = "simkl", contentType = "simkl") { ConnectSimklCard(simkl, onConnectSimkl) }
 			}
-			items(items, key = { it.key }, contentType = { "cw" }) { item -> Card(item, onOpen) }
 		}
 	}
 }

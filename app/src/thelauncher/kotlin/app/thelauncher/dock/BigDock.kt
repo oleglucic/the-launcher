@@ -6,6 +6,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -58,6 +59,9 @@ import nl.ndat.tvlauncher.R
 
 private val BigTileWidth = 150.dp
 
+/** Wordmarks are sized for the 30 dp top-bar pill; tiles show them this much bigger. */
+private const val WordmarkScale = 2.1f
+
 /**
  * Large dock for shared/family TVs (dock position "below the hero"): a row of the apps' own
  * colourful TV banners with names underneath, easy to recognise from the sofa. Same apps, order,
@@ -92,12 +96,6 @@ fun BigDock(
 	}
 }
 
-private sealed interface BigArt {
-	data object Loading : BigArt
-	data class Banner(val bitmap: ImageBitmap) : BigArt
-	data object Fallback : BigArt
-}
-
 @Composable
 private fun BigDockTile(
 	app: DockApp,
@@ -109,49 +107,66 @@ private fun BigDockTile(
 	onMoveEnd: (Boolean) -> Unit,
 ) {
 	val context = LocalContext.current
-	val density = LocalDensity.current
 	val interaction = remember { MutableInteractionSource() }
 	val progress by animateFocus(interaction, label = "bigDock")
-	val art by produceState<BigArt>(BigArt.Loading, app.key, item) {
-		val w = with(density) { BigTileWidth.roundToPx() }
-		val banner = if (item == null || item.isInput || item.packageName == null) null else Banners.banner(context, item, w, w * 9 / 16)
-		value = banner?.let { BigArt.Banner(it) } ?: BigArt.Fallback
-	}
-	Column(modifier.width(BigTileWidth)) {
-		Box(
-			Modifier
-				.launcherFocus(interaction, cornerRadius = LauncherRadius.Card)
-				.fillMaxWidth()
-				.aspectRatio(16f / 9f)
-				.onPreviewKeyEvent { e ->
-					if (!moving || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-					when (e.key) {
-						Key.DirectionLeft -> { onMoveBy(-1); true }
-						Key.DirectionRight -> { onMoveBy(1); true }
-						Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> { onMoveEnd(true); true }
-						Key.Back -> { onMoveEnd(false); true }
-						else -> false
-					}
-				}
-				.tvClickable(interaction, onLongClick = onLongPress) {
-					if (moving) onMoveEnd(true)
-					else runCatching { context.startActivity(app.launchIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-				},
-		) {
-			when (val a = art) {
-				is BigArt.Banner -> Image(a.bitmap, app.label, Modifier.fillMaxSize().clip(LauncherShapes.Card), contentScale = ContentScale.Crop)
-				BigArt.Fallback -> BrandOrGlyphTile(app.key)
-				BigArt.Loading -> Tile(Modifier.fillMaxSize()) {}
+	val entry = app.icon
+	// Launcher-made tiles from the brand wordmarks (not the apps' own banners): one size, one look.
+	// Rest: dark tile, white wordmark. Focused: white tile, black wordmark (same as the top-bar pill).
+	Box(
+		modifier
+			.width(BigTileWidth)
+			.aspectRatio(16f / 9f)
+			.launcherFocus(interaction, cornerRadius = LauncherRadius.Card, ring = false)
+			.drawBehind {
+				drawRoundRect(
+					lerp(Color(0xFF1C1D20), Color.White, progress),
+					cornerRadius = androidx.compose.ui.geometry.CornerRadius(LauncherRadius.Card.toPx()),
+				)
 			}
+			.onPreviewKeyEvent { e ->
+				if (!moving || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+				when (e.key) {
+					Key.DirectionLeft -> { onMoveBy(-1); true }
+					Key.DirectionRight -> { onMoveBy(1); true }
+					Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> { onMoveEnd(true); true }
+					Key.Back -> { onMoveEnd(false); true }
+					else -> false
+				}
+			}
+			.tvClickable(interaction, onLongClick = onLongPress) {
+				if (moving) onMoveEnd(true)
+				else runCatching { context.startActivity(app.launchIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+			},
+		contentAlignment = Alignment.Center,
+	) {
+		val fg = lerp(Color.White, Color.Black, progress)
+		val tint = ColorFilter.tint(fg)
+		when {
+			entry?.wordmark != null -> Image(
+				painterResource(entry.wordmark),
+				app.label,
+				Modifier.height(entry.wordmarkHeight * WordmarkScale),
+				contentScale = ContentScale.FillHeight,
+				colorFilter = tint,
+			)
+			entry != null -> {
+				val g = entry.glyph
+				val size = Modifier.size(entry.glyphSize.width * 2f, entry.glyphSize.height * 2f)
+				when (g) {
+					is Glyph.Drawable -> Image(painterResource(g.resId), app.label, size, contentScale = ContentScale.Fit, colorFilter = tint)
+					is Glyph.Vector -> Image(g.image, app.label, size, contentScale = ContentScale.Fit, colorFilter = tint)
+				}
+			}
+			else -> BasicText(
+				app.label,
+				Modifier.padding(horizontal = 12.dp),
+				style = LauncherType.SectionTitle.copy(fontSize = LauncherType.SectionTitle.fontSize * 1.15f),
+				color = { fg },
+				maxLines = 1,
+				overflow = TextOverflow.Ellipsis,
+			)
 		}
-		BasicText(
-			text = if (moving) "‹  ${app.label}  ›" else app.label,
-			modifier = Modifier.padding(top = 8.dp, start = 2.dp),
-			style = LauncherType.Body.copy(fontWeight = FontWeight.Medium),
-			color = { lerp(LauncherColors.TextSecondary, LauncherColors.TextPrimary, progress) },
-			maxLines = 1,
-			overflow = TextOverflow.Ellipsis,
-		)
+		if (moving) BasicText("‹   ›", Modifier.align(Alignment.Center), style = LauncherType.ScreenTitle, color = { fg.copy(alpha = 0.6f) })
 	}
 }
 

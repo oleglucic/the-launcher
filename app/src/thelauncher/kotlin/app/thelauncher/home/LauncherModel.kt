@@ -40,8 +40,11 @@ class LauncherModel(private val context: Context, private val scope: CoroutineSc
 	 * Continue watching: Nuvio's own Watch Next rows if Android lets us read them (live via
 	 * ContentObserver), otherwise Simkl, which Nuvio syncs to.
 	 */
-	val progress: StateFlow<List<ProgressItem>> = combine(continueWatching.items(), simkl.items) { watchNext, fromSimkl ->
-		watchNext.ifEmpty { fromSimkl }
+	val progress: StateFlow<List<ProgressItem>> = combine(continueWatching.items(), simkl.items, simkl.state) { watchNext, fromSimkl, simklState ->
+		// Simkl connected: Nuvio's rows, else Simkl. Not connected: Android's own Continue watching,
+		// every app that publishes to it (Nuvio, Netflix, Prime Video…).
+		if (simklState is app.thelauncher.progress.SimklState.SignedIn) watchNext.filter { it.fromNuvio }.ifEmpty { fromSimkl }
+		else watchNext
 	}.stateIn(scope, SharingStarted.Eagerly, emptyList())
 	private val dockStore = DockStore(context)
 

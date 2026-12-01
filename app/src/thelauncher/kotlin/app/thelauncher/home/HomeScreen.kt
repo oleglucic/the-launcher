@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -335,11 +336,29 @@ private fun HomeContent(
 	// Full-screen hero (Netflix / Apple TV pattern): at rest the hero fills the screen and only the
 	// top of Continue watching peeks in at the bottom; one Down slides the row up and dims the hero.
 	// Translation only (graphicsLayer), so the slide never recomposes.
-	val peek = fullScreenHero && playing == NowPlaying.None && media.showsContinueRow && !dockBelowHero
+	val peek = fullScreenHero && playing == NowPlaying.None && (media.showsContinueRow || dockBelowHero)
 	var rowFocused by remember { mutableStateOf(false) }
-	LaunchedEffect(rowFocused) { idle.paused = rowFocused }
+	var bigDockFocused by remember { mutableStateOf(false) }
+	LaunchedEffect(rowFocused, bigDockFocused) { idle.paused = rowFocused || bigDockFocused }
+	// Heights of what sits under the hero, measured, so each Down reveals exactly the next section.
+	var dockBlockPx by remember { mutableIntStateOf(0) }
+	var rowBlockPx by remember { mutableIntStateOf(0) }
+	val density = androidx.compose.ui.platform.LocalDensity.current
+	val shiftPx = if (!peek) 0f else with(density) {
+		val peekPx = PeekVisible.toPx()
+		when {
+			rowFocused -> 0f
+			// Apps up, Continue watching peeking below them.
+			bigDockFocused -> (rowBlockPx - peekPx).coerceAtLeast(0f)
+			// At rest: only the top of the first section below the hero shows.
+			dockBelowHero -> (rowBlockPx + dockBlockPx - peekPx).coerceAtLeast(0f)
+			else -> PeekShift.toPx()
+		}
+	}
+	LaunchedEffect(media.showsContinueRow) { if (!media.showsContinueRow) rowBlockPx = 0 }
+	val shift = animateFloatAsState(shiftPx, tween(LauncherMotion.ScreenSlide, easing = LauncherMotion.EaseInOut), label = "sectionsShift")
 	val rowUp = animateFloatAsState(
-		targetValue = if (rowFocused || !peek) 1f else 0f,
+		targetValue = if (rowFocused || bigDockFocused || !peek) 1f else 0f,
 		animationSpec = tween(LauncherMotion.ScreenSlide, easing = LauncherMotion.EaseInOut),
 		label = "rowUp",
 	)
@@ -375,7 +394,7 @@ private fun HomeContent(
 			TopBar(weather = weather, weatherFocus = weatherFocus, onWeatherClick = onOpenWeather) { if (!dockBelowHero) dockRow() }
 			// The hero takes all the space the Continue watching row (pinned to the bottom) leaves.
 			Spacer(Modifier.weight(1f))
-			Column(Modifier.graphicsLayer { translationY = (1f - rowUp.value) * PeekShift.toPx() }) {
+			Column(Modifier.graphicsLayer { translationY = shift.value }) {
 				if (playing is NowPlaying.Music) {
 					MusicHero(playing, mainFocus = heroFocus, onOpenApp = actions::openSpotify, onDown = downFromHero, onUp = upToDock)
 				} else if (playing is NowPlaying.VideoPaused) {
@@ -414,8 +433,9 @@ private fun HomeContent(
 					)
 				}
 				if (dockBelowHero) {
+					// Below the hero the dock is the large, wordmark-tile version (shared/family TVs).
+					Column(Modifier.onSizeChanged { dockBlockPx = it.height }) {
 					Spacer(Modifier.height(18.dp))
-					// Below the hero the dock is the large, banner version (shared/family TVs).
 					app.thelauncher.dock.BigDock(
 						apps = dock,
 						items = items,
@@ -424,10 +444,11 @@ private fun HomeContent(
 						onLongPress = onDockLongPress,
 						onMoveBy = onDockMoveBy,
 						onMoveEnd = onDockMoveEnd,
-						modifier = Modifier.focusRequester(dockEntry),
+						modifier = Modifier.focusRequester(dockEntry).onFocusChanged { bigDockFocused = it.hasFocus },
 					)
+					}
 				}
-				if (media.showsContinueRow) {
+				if (media.showsContinueRow) Column(Modifier.onSizeChanged { rowBlockPx = it.height }) {
 					Spacer(Modifier.height(26.dp))
 					ContinueWatchingRow(
 						items = media.continueWatching,
@@ -448,3 +469,6 @@ private fun HomeContent(
 
 /** How far the hero and Continue watching sit lower at rest: leaves the row's title and the top of its cards in view. */
 private val PeekShift = 100.dp
+
+/** How much of the next section shows at the bottom while it isn't focused. */
+private val PeekVisible = 44.dp

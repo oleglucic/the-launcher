@@ -30,6 +30,8 @@ data class ProgressItem(
 	val artUri: String?,
 	val intentUri: String?,
 	val lastEngagement: Long,
+	/** Published by Nuvio itself (with Simkl connected, other apps' rows are left out). */
+	val fromNuvio: Boolean = false,
 )
 
 /**
@@ -69,6 +71,7 @@ class ContinueWatching(private val context: Context) {
 			artUri = c.str(TvContractCompat.WatchNextPrograms.COLUMN_POSTER_ART_URI),
 			intentUri = c.str(TvContractCompat.WatchNextPrograms.COLUMN_INTENT_URI),
 			lastEngagement = c.long(TvContractCompat.WatchNextPrograms.COLUMN_LAST_ENGAGEMENT_TIME_UTC_MILLIS) ?: 0L,
+			fromNuvio = c.str("package_name") == NUVIO,
 		)
 	}.also { Timber.i("Watch Next rows readable: %d", it.size) }
 		.sortedByDescending { it.lastEngagement }
@@ -83,6 +86,7 @@ class ContinueWatching(private val context: Context) {
 			artUri = c.str(TvContractCompat.PreviewPrograms.COLUMN_POSTER_ART_URI),
 			intentUri = c.str(TvContractCompat.PreviewPrograms.COLUMN_INTENT_URI),
 			lastEngagement = c.long("last_engagement_time_utc_millis") ?: 0L,
+			fromNuvio = true,
 		)
 	}.also { Timber.i("Preview programs readable: %d", it.size) }
 
@@ -100,7 +104,8 @@ class ContinueWatching(private val context: Context) {
 		context.contentResolver.query(uri, columns, null, null, null)?.use { c ->
 			buildList {
 				while (c.moveToNext()) {
-					if (c.str("package_name") != NUVIO) continue
+					// Watch Next: every app (used as-is when Simkl isn't connected); preview channels: Nuvio's only.
+					if (uri != TvContractCompat.WatchNextPrograms.CONTENT_URI && c.str("package_name") != NUVIO) continue
 					map(c)?.let(::add)
 				}
 			}
