@@ -64,13 +64,17 @@ fun ProgressBar(
 	)
 }
 
-/** Carousel position dots; the active one stretches. Width animates in the layout phase. */
+/**
+ * Carousel position dots; the active one stretches. Width animates in the layout phase. With
+ * [progress], the active dot fills left to right as its slide's time runs (read in the draw
+ * phase only, so it never recomposes).
+ */
 @Composable
-fun CarouselDots(count: Int, selected: Int, modifier: Modifier = Modifier) {
+fun CarouselDots(count: Int, selected: Int, modifier: Modifier = Modifier, progress: (() -> Float)? = null) {
 	Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
 		repeat(count) { index ->
 			val active = index == selected
-			val width = animateDpAsState(if (active) 18.dp else 6.dp, tween(LauncherMotion.HeroTextIn, easing = LauncherMotion.EaseInOut), label = "dot")
+			val width = animateDpAsState(if (active) (if (progress != null) 24.dp else 18.dp) else 6.dp, tween(LauncherMotion.HeroTextIn, easing = LauncherMotion.EaseInOut), label = "dot")
 			val alpha = animateFloatAsState(if (active) 1f else 0.35f, tween(LauncherMotion.HeroTextIn), label = "dotAlpha")
 			Box(
 				Modifier
@@ -81,7 +85,14 @@ fun CarouselDots(count: Int, selected: Int, modifier: Modifier = Modifier) {
 						layout(w, h) { placeable.place(0, 0) }
 					}
 					.drawBehind {
-						drawRoundRect(Color.White.copy(alpha = alpha.value), cornerRadius = CornerRadius(size.height / 2))
+						val radius = CornerRadius(size.height / 2)
+						if (active && progress != null) {
+							drawRoundRect(Color.White.copy(alpha = 0.35f), cornerRadius = radius)
+							val p = progress().coerceIn(0f, 1f)
+							if (p > 0f) drawRoundRect(Color.White, size = size.copy(width = size.width * p), cornerRadius = radius)
+						} else {
+							drawRoundRect(Color.White.copy(alpha = alpha.value), cornerRadius = radius)
+						}
 					},
 			)
 		}

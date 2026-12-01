@@ -148,6 +148,24 @@ fun HeroContent(
 		}
 	}
 
+	// Time left on this slide, shown by the active dot: counts from the later of the last slide
+	// change and the last key press (that's when the auto-advance timer restarts); empty while
+	// paused. Small linear steps, drawn only (no recomposition).
+	val slideProgress = remember { androidx.compose.animation.core.Animatable(0f) }
+	LaunchedEffect(items.size) {
+		if (items.size < 2) return@LaunchedEffect
+		lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+			while (true) {
+				val start = maxOf(idle.lastSlideAt, idle.lastInputAt)
+				val target = if (idle.paused) 0f
+				else ((System.currentTimeMillis() - start + 250).toFloat() / LauncherMotion.CarouselInterval).coerceIn(0f, 1f)
+				if (target < slideProgress.value) slideProgress.snapTo(target)
+				else slideProgress.animateTo(target, tween(250, easing = androidx.compose.animation.core.LinearEasing))
+				if (target >= 1f || idle.paused) delay(250)
+			}
+		}
+	}
+
 	Column(modifier) {
 		// Title (logo artwork or serif title), meta and description crossfade + rise, staggered.
 		AnimatedContent(
@@ -220,7 +238,7 @@ fun HeroContent(
 					if (label != null) BasicText(label, style = LauncherType.Label, color = { LauncherColors.TextTertiary })
 				}
 				Spacer(Modifier.width(LauncherSpacing.Medium))
-				CarouselDots(count = items.size, selected = index)
+				CarouselDots(count = items.size, selected = index, progress = { slideProgress.value })
 			}
 		}
 	}
