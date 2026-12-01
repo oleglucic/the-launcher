@@ -153,6 +153,7 @@ class SettingsActivity : ComponentActivity() {
 					put("screensaver_sources", config.screensaverSources.joinToString(","))
 					put("screensaver_mix", config.screensaverMix)
 					put("screensaver_seconds", config.screensaverSeconds.toString())
+					put("screensaver_caption", config.screensaverCaption)
 					put("unsplash_set", config.unsplashKey != null)
 				},
 			)
@@ -178,7 +179,7 @@ class SettingsActivity : ComponentActivity() {
 				config.save(url, body["catalog_names"].str().orEmpty(), body["tmdb_key"].str())
 				body["screensaver_sources"].str()?.let { sources ->
 					val picked = sources.split(',').map { it.trim() }.filter { it in app.thelauncher.screensaver.PhotoRepository.ALL }
-					config.saveScreensaver(picked, body["screensaver_mix"].str() ?: "photos", body["unsplash_key"].str(), body["screensaver_seconds"].str())
+					config.saveScreensaver(picked, body["screensaver_mix"].str() ?: "photos", body["unsplash_key"].str(), body["screensaver_seconds"].str(), body["screensaver_caption"].str())
 				}
 				// Show it right away: update this screen, and refetch the hero for Home now.
 				kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { revision.value++ }

@@ -33,10 +33,13 @@ class LauncherConfig(context: Context) {
 	val screensaverMix: String get() = prefs.getString(KEY_SS_MIX, null)?.takeIf { it in listOf("photos", "both", "movies") } ?: "photos"
 	/** Seconds per screensaver image (default 60). */
 	val screensaverSeconds: Int get() = prefs.getString(KEY_SS_SECONDS, null)?.toIntOrNull()?.coerceIn(10, 600) ?: 60
+	/** "always" (default) or "brief" (place + credit for a few seconds, then hidden). */
+	val screensaverCaption: String get() = if (prefs.getString(KEY_SS_CAPTION, null) == "brief") "brief" else "always"
 	val unsplashKey: String? get() = prefs.getString(KEY_UNSPLASH, null)?.takeIf { it.isNotBlank() }
 
 	/** From the phone setup page. null unsplash = keep the current key. */
-	fun saveScreensaver(sources: List<String>, mix: String, unsplash: String?, seconds: String?) = prefs.edit {
+	fun saveScreensaver(sources: List<String>, mix: String, unsplash: String?, seconds: String?, caption: String? = null) = prefs.edit {
+		caption?.let { putString(KEY_SS_CAPTION, it) }
 		seconds?.toIntOrNull()?.let { putString(KEY_SS_SECONDS, it.toString()) }
 		putString(KEY_SS_SOURCES, sources.joinToString(","))
 		putString(KEY_SS_MIX, mix)
@@ -86,6 +89,7 @@ class LauncherConfig(context: Context) {
 		private const val KEY_SS_MIX = "screensaver_mix"
 		private const val KEY_UNSPLASH = "unsplash_key"
 		private const val KEY_SS_SECONDS = "screensaver_seconds"
+		private const val KEY_SS_CAPTION = "screensaver_caption"
 		private val EXTRAS = listOf(
 			"catalog_url" to KEY_CATALOG_URL,
 			"catalog_names" to KEY_CATALOG_NAME,
@@ -99,6 +103,7 @@ class LauncherConfig(context: Context) {
 			"screensaver_mix" to KEY_SS_MIX,
 			"unsplash_key" to KEY_UNSPLASH,
 			"screensaver_seconds" to KEY_SS_SECONDS,
+			"screensaver_caption" to KEY_SS_CAPTION,
 		)
 	}
 }

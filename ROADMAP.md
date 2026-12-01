@@ -16,6 +16,16 @@ fetches nothing and costs no memory.
 - While Spotify plays: album art + track instead.
 - Then remove Google's `com.google.android.backdrop` (ask first).
 
+## Screensaver: closer to Apple TV (requested 2026-12-01)
+Built: photos (Bing, Wikimedia, Unsplash; Reddit is blocked without login), Apple TV layout,
+Ken Burns + crossfades, 1 min per image, time-of-day matching (darker at night), caption
+always/brief, album art while Spotify plays, Home dims into it and it fades out on wake. Next:
+- **Video aerials:** slow nature/drone video via the TV's hardware decoder. Pexels videos (user's
+  free key); optionally Apple's Aerials streamed from Apple's servers like the open-source Mac
+  "Aerial" project (Apple's footage, so an opt-in toggle only, never the default).
+- **OK shows the place and credit** instead of waking the TV (interactive dream; other keys wake).
+- **Reddit photos** again if a login-free route appears (or via the user's own Reddit app id).
+
 ## Richer hero: mix sources beyond Nuvio
 Slides rotate between sources (max 2 in a row from one), each with a small source label and a
 main button that fits it (Netflix / Google TV pattern). Chosen by Oleg (2026-12-01):

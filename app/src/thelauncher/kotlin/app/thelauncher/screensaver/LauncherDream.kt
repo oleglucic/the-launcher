@@ -2,6 +2,7 @@ package app.thelauncher.screensaver
 
 import android.animation.AnimatorSet
 import android.animation.ObjectAnimator
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.RenderEffect
@@ -60,6 +61,9 @@ class LauncherDream : DreamService() {
 	private lateinit var front: ImageView
 	private lateinit var back: ImageView
 	private lateinit var info: LinearLayout
+	private lateinit var nightDim: View
+	private lateinit var content: View
+	private val briefCaption by lazy { LauncherConfig(applicationContext).screensaverCaption == "brief" }
 	private lateinit var caption: TextView
 	private lateinit var credit: TextView
 	private lateinit var clockBox: LinearLayout
@@ -74,14 +78,23 @@ class LauncherDream : DreamService() {
 		isInteractive = false // any key wakes it
 		isFullscreen = true
 		isScreenBright = true
-		setContentView(buildViews())
+		content = buildViews().apply { alpha = 0f }
+		setContentView(content)
 	}
 
 	override fun onDreamingStarted() {
 		super.onDreamingStarted()
+		// Home has already dimmed toward black; continue from there.
+		content.animate().alpha(1f).setDuration(ENTER_MS).start()
 		slideshow = scope.launch { runSlideshow() }
 		scope.launch { followMusic() }
 		scope.launch { nudgeClock() }
+	}
+
+	/** A key woke the TV: fade out quickly instead of cutting, then let Home show through. */
+	override fun onWakeUp() {
+		content.animate().cancel()
+		content.animate().alpha(0f).setDuration(EXIT_MS).withEndAction { finish() }.start()
 	}
 
 	override fun onDreamingStopped() {
@@ -136,9 +149,14 @@ class LauncherDream : DreamService() {
 		}
 		var i = 0
 		var misses = 0
+		var skipped = 0
 		while (true) {
 			val slide = slides[i % slides.size]
 			i++
+			// Time of day: darker images at night, no near-black ones by day (like Apple's day/night
+			// aerials). Skip at most a full round, so a one-sided list still plays.
+			if (skipped < slides.size && !fitsTimeOfDay(slide.url)) { skipped++; continue }
+			skipped = 0
 			val image = load(slide.url)
 			if (image == null) {
 				if (++misses >= slides.size) return
@@ -149,6 +167,29 @@ class LauncherDream : DreamService() {
 			slide.photo?.let { scope.launch { photos.track(it) } }
 			delay(slideMs)
 		}
+	}
+
+	private val luminance = HashMap<String, Float>()
+
+	/** Average brightness 0..1 from a tiny software decode (the full image comes from the disk cache later). */
+	private suspend fun brightness(url: String): Float? = luminance[url] ?: runCatching {
+		val request = ImageRequest.Builder(this).data(url).size(32, 18).allowHardware(false).memoryCacheKey("lum:$url").build()
+		val bitmap = ((Images.loader(this).execute(request) as? SuccessResult)?.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+			?: return@runCatching null
+		val small = Bitmap.createScaledBitmap(bitmap, 16, 9, true)
+		var sum = 0.0
+		for (y in 0 until small.height) for (x in 0 until small.width) {
+			val c = small.getPixel(x, y)
+			sum += (0.2126 * Color.red(c) + 0.7152 * Color.green(c) + 0.0722 * Color.blue(c)) / 255.0
+		}
+		(sum / (small.width * small.height)).toFloat()
+	}.getOrNull()?.also { luminance[url] = it }
+
+	private fun isNight(): Boolean = java.time.LocalTime.now().hour.let { it >= 21 || it < 6 }
+
+	private suspend fun fitsTimeOfDay(url: String): Boolean {
+		val b = brightness(url) ?: return true
+		return if (isNight()) b < 0.42f else b > 0.12f
 	}
 
 	private suspend fun load(url: String): Drawable? = runCatching {
@@ -189,7 +230,11 @@ class LauncherDream : DreamService() {
 			// Burn-in care without visible motion: the caption only shifts while it's hidden.
 			info.translationX = (-1..1).random() * nudgePx
 			info.translationY = (-1..0).random() * nudgePx
-			info.animate().alpha(1f).setDuration(FADE_MS / 2).start()
+			info.animate().alpha(1f).setDuration(FADE_MS / 2).withEndAction {
+				// "Brief" captions: where it is for a few seconds, then just the picture.
+				if (briefCaption) info.animate().alpha(0f).setStartDelay(CAPTION_MS).setDuration(FADE_MS).start()
+			}.start()
+			nightDim.animate().alpha(if (isNight()) 0.25f else 0f).setDuration(FADE_MS).start()
 		}.start()
 	}
 
@@ -257,6 +302,10 @@ class LauncherDream : DreamService() {
 			translationZ = 2f
 			outlineProvider = null
 		}, MATCH_PARENT, MATCH_PARENT)
+
+		// Slightly dimmer late at night.
+		nightDim = View(ctx).apply { setBackgroundColor(Color.BLACK); alpha = 0f; translationZ = 1.8f; outlineProvider = null }
+		root.addView(nightDim, MATCH_PARENT, MATCH_PARENT)
 
 		val bottomMargin = dp(36)
 		val sideMargin = dp(52)
@@ -332,6 +381,9 @@ class LauncherDream : DreamService() {
 
 	private companion object {
 		const val FADE_MS = 3_000L
+		const val CAPTION_MS = 6_000L
+		const val ENTER_MS = 2_000L
+		const val EXIT_MS = 500L
 		const val Z_BACK = 0f
 		const val Z_FRONT = 1f
 		const val Z_INCOMING = 1.5f
