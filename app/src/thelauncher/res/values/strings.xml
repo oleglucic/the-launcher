@@ -2,5 +2,5 @@
 <!-- The Launcher overrides of upstream strings. -->
 <resources>
 	<string name="app_name">The Launcher</string>
-	<string name="key_remap_description">Makes the remote's YouTube button open TizenTube. Reads only that button; nothing on screen.</string>
+	<string name="key_remap_description">Makes the YouTube button on the remote open TizenTube. Reads only that button; nothing on screen.</string>
 </resources>
