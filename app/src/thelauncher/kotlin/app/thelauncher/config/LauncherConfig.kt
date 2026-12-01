@@ -25,6 +25,8 @@ class LauncherConfig(context: Context) {
 	/** The user's own TMDB key (user-level, optional). Without it the addon's artwork is used. */
 	val tmdbKey: String? get() = prefs.getString(KEY_TMDB, null)?.takeIf { it.isNotBlank() }
 	val hasOwnTmdbKey: Boolean get() = tmdbKey != null
+	/** Full-screen hero with Continue watching peeking in (default) vs. the classic split layout. */
+	val fullScreenHero: Boolean get() = prefs.getString("hero_layout", null) != "classic"
 
 	/**
 	 * The launcher's Simkl app id (app-level, like Nuvio's): built in from the SIMKL_CLIENT_ID
@@ -67,6 +69,10 @@ class LauncherConfig(context: Context) {
 			"catalog_names" to KEY_CATALOG_NAME,
 			"tmdb_key" to KEY_TMDB,
 			"simkl_client_id" to KEY_SIMKL,
+			// Remote's YouTube button key code, read by app.thelauncher.keys.KeyRemapService.
+			"youtube_key" to "youtube_key",
+			// "full" (default) or "classic".
+			"hero_layout" to "hero_layout",
 		)
 	}
 }

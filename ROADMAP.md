@@ -157,5 +157,4 @@ One row, sources mixed by last watched, each card with a small app badge; each s
 - Route the remote's YouTube button to TizenTube (needs Oleg to press it once), then remove
   stock YouTube's leftover updates.
 - Baseline profiles in CI; All apps slide (~43 fps) to 60 fps.
-- Crash safety net (no fallback Home since the stock launcher is uninstalled).
 - Tests for Simkl/Spotify parsing and Nuvio links.

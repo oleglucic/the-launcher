@@ -1,11 +1,12 @@
-# Undo every reversible debloat change listed in device/debloat-log.md.
-# Usage: .\scripts\restore.ps1 [-Device 192.168.0.32:5555] [-Batch 1]
+# Undo every reversible debloat change listed in a debloat log (default: the VOX TV's).
+# Usage: .\scripts\restore.ps1 [-Device 192.168.0.32:5555] [-Batch 1] [-Log device\digitech-debloat-log.md]
 param(
     [string]$Device = "192.168.0.32:5555",
-    [string]$Batch = ""
+    [string]$Batch = "",
+    [string]$Log = ""
 )
 
-$log = Join-Path $PSScriptRoot "..\device\debloat-log.md"
+$log = if ($Log) { $Log } else { Join-Path $PSScriptRoot "..\device\debloat-log.md" }
 $rows = Get-Content $log | Where-Object { $_ -match '^\|\s*\d{4}-\d{2}-\d{2}' }
 
 foreach ($row in $rows) {
