@@ -20,9 +20,12 @@ Methods: `disable-user` = `pm disable-user --user 0` (undo: `pm enable`) · `uni
 | 2026-11-29 | 2 | com.vestel.tv.speedup | uninstall-user | Vestel "System Speed Up" cleaner app, clutter |
 | 2026-11-29 | 2 | com.vestel.tv.eib | uninstall-user | Vestel eIB (e-manual), clutter |
 | 2026-11-29 | home | com.google.android.tvlauncher | uninstall-user | Stock launcher removed after The Launcher became Home (Oleg's choice: uninstall, not disable). Undo: see THE-LAUNCHER.md → Recovery |
+| 2026-12-01 | screensaver | com.google.android.backdrop | uninstall-user | Google's screensaver replaced by The Launcher's (set as active and default screensaver) |
 
 Note (batch 1): first disabled, then switched to `uninstall-user` the same day after Oleg confirmed everything worked. Reason: on this Vestel ROM, disabled *persistent* apps (smartlogger, smartcenter) were still started at boot, and `com.cltv.fast` re-enabled itself on boot.
 
 Settings changed: 2026-11-29 `animator_duration_scale` 0.6 → 1.0 (Android default) so animations run at their designed speed. Undo: `adb shell settings put global animator_duration_scale 0.6`.
 
 Settings changed: 2026-12-01 enabled The Launcher's key remapper (accessibility service, key filter only) so the remote's YouTube button (key 247) opens TizenTube. Undo: `adb shell settings delete secure enabled_accessibility_services` and `adb shell settings put secure accessibility_enabled 0`.
+
+Settings changed: 2026-12-01 screensaver set to The Launcher (`screensaver_components` and `screensaver_default_component` = app.thelauncher.tv/app.thelauncher.screensaver.LauncherDream). Undo: `cmd package install-existing com.google.android.backdrop`, then set both back to `com.google.android.backdrop/.Backdrop`. Also: coarse location granted to The Launcher for weather (`pm revoke ... ACCESS_COARSE_LOCATION` to undo).
