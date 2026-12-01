@@ -27,6 +27,15 @@ main button that fits it (Netflix / Google TV pattern). Chosen by Oleg (2026-12-
 - New episodes of shows Oleg watches (Simkl "watching" list, next episode aired recently) show
   up in Continue watching with a "New episode" label, not in the hero.
 
+## News via RSS (requested by people online)
+- Feeds (RSS/Atom) added on the phone setup page; refreshed hourly only when stale; parsed with
+  Android's built-in XmlPullParser (no new library); image from media:content / enclosure.
+- Placement is the user's choice (setting on the phone page): **in the hero** (mixed into the
+  carousel, e.g. 1 in 4 slides, headline over the article image, button "Read"), **as its own
+  "Headlines" row** below Continue watching, **both**, or **off**.
+- Selecting a headline opens an in-launcher reader (image, title, summary) with a QR code to
+  read the full article on the phone (TVs have no good browser; no WebView in the launcher).
+
 ## Make the repo ready to share (Reddit)
 - README for the fork: what it is, screenshots taken on the TV, features, install/setup,
   recovery, credits (upstream tv-launcher, TMDB attribution, Simple Icons, fonts), license.
