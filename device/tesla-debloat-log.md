@@ -1,0 +1,20 @@
+# Debloat log: family TV (Tesla 2K Android TV)
+
+Tesla 2K Android TV (Expressluck/CVTE board, MediaTek m5621), Android 11 (SDK 30, user build), 32-bit,
+~900 MB RAM, 4.5 GB data. Family TV; Move runs on a set-top box on HDMI 1. adb over Wi-Fi; its DHCP
+address changes on reboot (was .31, now .21).
+
+`scripts/restore.ps1 -Device <ip>:5555 -Log device\tesla-debloat-log.md` undoes the table rows.
+
+| Date | Batch | Package | Method | Reason |
+|---|---|---|---|---|
+
+Found already disabled (before us): Amazon Prime Video, TalkBack, Play Games, Google TV (videos),
+stock YouTube, YouTube Music, Netflix.
+
+Settings changed:
+- 2026-12-01 `sleep_timeout` 1800000 (30 min) → -1 (never), because the TV went to standby during
+  Spotify (music isn't "activity"). Android's own ~4 h "are you still there?" limit
+  (`attentive_timeout` 14100000) still applies. Undo: `adb shell settings put secure sleep_timeout 1800000`.
+- 2026-12-01 restarted after 29 days up (system process flagged hung); `pm trim-caches` freed ~500 MB
+  (app caches only, no logins lost).
