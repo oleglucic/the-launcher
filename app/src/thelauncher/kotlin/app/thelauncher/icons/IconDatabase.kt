@@ -41,6 +41,12 @@ data class IconEntry(
 	/** Large dock: multi-colour wordmarks drawn as-is instead of tinted (YouTube's play box). */
 	@DrawableRes val wordmarkOnDark: Int? = null,
 	@DrawableRes val wordmarkOnLight: Int? = null,
+	/**
+	 * Large dock, focused: the brand's own tile instead of white (Nuvio: silver logo on midnight
+	 * navy, like its banner). [focusTile] is the background gradient, [focusWordmark] the logo's.
+	 */
+	val focusTile: List<Long>? = null,
+	val focusWordmark: List<Long>? = null,
 )
 
 object IconDatabase {
@@ -67,6 +73,7 @@ object IconDatabase {
 		NUVIO to IconEntry(
 			Glyph.Drawable(R.drawable.dock_glyph_nuvio), R.drawable.dock_wordmark_nuvio, wordmarkIsMask = true,
 			glyphSize = DpSize(14.8.dp, 16.4.dp), wordmarkHeight = 15.dp, brandColor = 0xFF1B2140,
+			focusTile = listOf(0xFF23264A, 0xFF0E0F1F), focusWordmark = listOf(0xFFFFFFFF, 0xFFA9AEC2),
 		),
 		SPOTIFY to IconEntry(
 			Glyph.Drawable(R.drawable.dock_glyph_spotify), R.drawable.dock_wordmark_spotify,

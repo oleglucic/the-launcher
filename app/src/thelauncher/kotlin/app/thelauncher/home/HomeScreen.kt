@@ -465,6 +465,7 @@ private fun HomeContent(
 						onMoveBy = onDockMoveBy,
 						onMoveEnd = onDockMoveEnd,
 						modifier = Modifier.focusRequester(dockEntry).onFocusChanged { bigDockFocused = it.hasFocus },
+						onDown = { if (!media.showsContinueRow) { onOpenAllApps(); true } else false },
 					)
 					}
 				}

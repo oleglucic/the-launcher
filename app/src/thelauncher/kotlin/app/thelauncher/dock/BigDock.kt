@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -82,9 +83,16 @@ fun BigDock(
 	onMoveBy: (Int) -> Unit,
 	onMoveEnd: (Boolean) -> Unit,
 	modifier: Modifier = Modifier,
+	/** Down from the apps when nothing is below them: opens All apps. Returns true if handled. */
+	onDown: () -> Boolean = { false },
 ) {
 	val byKey = remember(items) { items.associateBy { it.key } }
-	Row(modifier, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+	Row(
+		modifier.onPreviewKeyEvent { e ->
+			e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown && movingKey == null && onDown()
+		},
+		horizontalArrangement = Arrangement.spacedBy(14.dp),
+	) {
 		apps.forEachIndexed { index, app ->
 			val requester = remember(app.key) { FocusRequester() }
 			LaunchedEffect(focusRequest) { if (focusRequest?.key == app.key) runCatching { requester.requestFocus() } }
@@ -126,7 +134,16 @@ private fun BigDockTile(
 			.drawBehind {
 				// Rest: frosted glass over the hero (translucent white + hairline). Focused: white.
 				val radius = androidx.compose.ui.geometry.CornerRadius(LauncherRadius.Card.toPx())
-				drawRoundRect(lerp(glassFill, Color.White, progress), cornerRadius = radius)
+				val brandTile = entry?.focusTile
+				if (brandTile != null) {
+					drawRoundRect(glassFill.copy(alpha = glassFill.alpha * (1f - progress)), cornerRadius = radius)
+					drawRoundRect(
+						Brush.linearGradient(brandTile.map { Color(it).copy(alpha = progress) }),
+						cornerRadius = radius,
+					)
+				} else {
+					drawRoundRect(lerp(glassFill, Color.White, progress), cornerRadius = radius)
+				}
 				if (progress < 1f) drawRoundRect(
 					glassBorder.copy(alpha = glassBorder.alpha * (1f - progress)),
 					cornerRadius = radius,
@@ -160,6 +177,22 @@ private fun BigDockTile(
 				Image(painterResource(entry.wordmarkOnDark), app.label, wordmarkSize.graphicsLayer { alpha = 1f - progress }, contentScale = ContentScale.FillHeight)
 				Image(painterResource(entry.wordmarkOnLight), null, wordmarkSize.graphicsLayer { alpha = progress }, contentScale = ContentScale.FillHeight)
 			}
+			entry?.wordmark != null && entry.focusWordmark != null -> Image(
+				painterResource(entry.wordmark),
+				app.label,
+				// White at rest; focused, the brand's silver gradient (drawn through the logo's shape).
+				wordmarkSize
+					.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+					.drawWithContent {
+						drawContent()
+						drawRect(
+							Brush.verticalGradient(entry.focusWordmark.map { lerp(Color.White, Color(it), progress) }),
+							blendMode = androidx.compose.ui.graphics.BlendMode.SrcIn,
+						)
+					},
+				contentScale = ContentScale.FillHeight,
+				colorFilter = ColorFilter.tint(Color.White),
+			)
 			entry?.wordmark != null -> Image(
 				painterResource(entry.wordmark),
 				app.label,
