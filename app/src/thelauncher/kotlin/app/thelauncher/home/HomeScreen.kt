@@ -335,7 +335,7 @@ private fun HomeContent(
 	// Full-screen hero (Netflix / Apple TV pattern): at rest the hero fills the screen and only the
 	// top of Continue watching peeks in at the bottom; one Down slides the row up and dims the hero.
 	// Translation only (graphicsLayer), so the slide never recomposes.
-	val peek = fullScreenHero && playing == NowPlaying.None && media.showsContinueRow
+	val peek = fullScreenHero && playing == NowPlaying.None && media.showsContinueRow && !dockBelowHero
 	var rowFocused by remember { mutableStateOf(false) }
 	LaunchedEffect(rowFocused) { idle.paused = rowFocused }
 	val rowUp = animateFloatAsState(
@@ -414,7 +414,7 @@ private fun HomeContent(
 					)
 				}
 				if (dockBelowHero) {
-					Spacer(Modifier.height(22.dp))
+					Spacer(Modifier.height(18.dp))
 					// Below the hero the dock is the large, banner version (shared/family TVs).
 					app.thelauncher.dock.BigDock(
 						apps = dock,

@@ -56,7 +56,7 @@ import app.thelauncher.designsystem.component.tvClickable
 import app.thelauncher.icons.IconDatabase
 import nl.ndat.tvlauncher.R
 
-private val BigTileWidth = 176.dp
+private val BigTileWidth = 150.dp
 
 /**
  * Large dock for shared/family TVs (dock position "below the hero"): a row of the apps' own
@@ -75,7 +75,7 @@ fun BigDock(
 	modifier: Modifier = Modifier,
 ) {
 	val byKey = remember(items) { items.associateBy { it.key } }
-	Row(modifier, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+	Row(modifier, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
 		apps.forEachIndexed { index, app ->
 			val requester = remember(app.key) { FocusRequester() }
 			LaunchedEffect(focusRequest) { if (focusRequest?.key == app.key) runCatching { requester.requestFocus() } }

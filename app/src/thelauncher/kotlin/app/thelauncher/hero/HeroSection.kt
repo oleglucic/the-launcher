@@ -231,7 +231,7 @@ fun HeroContent(
 				// The catalog the current title comes from (mixed catalogs: changes per slide).
 				// Fades with the title when the slide changes catalog.
 				Crossfade(
-					targetState = item?.catalog ?: catalogLabel.takeIf { it.isNotBlank() },
+					targetState = (item?.catalog ?: catalogLabel.takeIf { it.isNotBlank() })?.let { if (it == "Popular") app.thelauncher.designsystem.L10n.tr("Popular", "Popularno") else it },
 					animationSpec = tween(LauncherMotion.HeroTextIn, easing = LauncherMotion.EaseInOut),
 					label = "catalogLabel",
 				) { label ->
