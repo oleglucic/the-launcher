@@ -151,7 +151,7 @@ class HeroRepository(context: Context) {
 					title = meta.str("name") ?: return@mapNotNull null,
 					year = meta.str("releaseInfo") ?: meta.str("year"),
 					genres = (meta["genres"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty().take(2),
-					runtime = meta.str("runtime"),
+					runtime = app.thelauncher.designsystem.Durations.normalize(meta.str("runtime")),
 					rating = meta.str("imdbRating"),
 					description = meta.str("description"),
 					backdropUrl = meta.str("background"),
@@ -275,7 +275,7 @@ class HeroRepository(context: Context) {
 			overview = details.str("overview"),
 			year = (details.str("release_date") ?: details.str("first_air_date"))?.take(4),
 			genres = (details["genres"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.str("name") }.take(2),
-			runtime = minutes?.let { if (it >= 60) "${it / 60} h ${"%02d".format(it % 60)} min" else "$it min" },
+			runtime = minutes?.let { app.thelauncher.designsystem.Durations.minutes(it) },
 			rating = imdbRating,
 		)
 	}

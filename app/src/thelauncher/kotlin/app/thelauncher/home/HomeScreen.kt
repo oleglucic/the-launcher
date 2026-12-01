@@ -157,6 +157,15 @@ fun HomeRoot(
 	}
 	BackHandler(enabled = allAppsOpen) { allAppsOpen = false }
 
+	// Weather panel: select the weather in the top bar; Back or OK closes and focus returns there.
+	var weatherOpen by remember { mutableStateOf(false) }
+	val weatherFocus = remember { FocusRequester() }
+	fun closeWeather() {
+		weatherOpen = false
+		runCatching { weatherFocus.requestFocus() }
+	}
+	BackHandler(enabled = weatherOpen) { closeWeather() }
+
 	// Seamless screensaver entry (Apple TV feel): in the last seconds before the TV's screensaver is
 	// due, Home slowly dims toward black, so the screensaver fades in from where Home left off.
 	// Any key, or coming back from the screensaver (window refocused), brightens it again.
@@ -227,6 +236,8 @@ fun HomeRoot(
 				onOpenAllApps = { dockFocus = null; allAppsOpen = true },
 				onOpenNuvio = actions::openNuvio,
 				fullScreenHero = fullScreenHero,
+				weatherFocus = weatherFocus,
+				onOpenWeather = { weatherOpen = true },
 			)
 		}
 		if (allAppsReady || allAppsOpen || sliding) {
@@ -252,6 +263,15 @@ fun HomeRoot(
 					}
 				},
 			)
+		}
+		androidx.compose.animation.AnimatedVisibility(
+			visible = weatherOpen && weather != null,
+			modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd),
+			enter = androidx.compose.animation.slideInHorizontally(tween(LauncherMotion.ScreenSlide, easing = LauncherMotion.EaseInOut)) { it / 3 } +
+				androidx.compose.animation.fadeIn(tween(LauncherMotion.ScreenSlide)),
+			exit = androidx.compose.animation.slideOutHorizontally(tween(250)) { it / 3 } + androidx.compose.animation.fadeOut(tween(250)),
+		) {
+			weather?.let { app.thelauncher.weather.WeatherPanel(it, onClose = ::closeWeather) }
 		}
 	}
 }
@@ -294,6 +314,8 @@ private fun HomeContent(
 	onOpenAllApps: () -> Unit,
 	onOpenNuvio: () -> Unit,
 	fullScreenHero: Boolean,
+	weatherFocus: FocusRequester,
+	onOpenWeather: () -> Unit,
 ) {
 	val heroIndex = rememberHeroIndex(media.hero)
 	val current = media.hero.getOrNull(heroIndex.intValue)
@@ -331,7 +353,7 @@ private fun HomeContent(
 			Box(Modifier.fillMaxSize().graphicsLayer { alpha = rowUp.value * 0.45f }.background(LauncherColors.Black))
 		}
 		Column(Modifier.fillMaxSize().padding(horizontal = LauncherSpacing.SafeHorizontal, vertical = LauncherSpacing.SafeVertical)) {
-			TopBar(weather = weather) {
+			TopBar(weather = weather, weatherFocus = weatherFocus, onWeatherClick = onOpenWeather) {
 				Dock(
 					modifier = Modifier.focusRequester(dockEntry),
 					apps = dock,

@@ -124,8 +124,7 @@ class ContinueWatching(private val context: Context) {
 	}
 
 	private fun minutesLeft(ms: Long): String {
-		val minutes = (ms / 60_000).toInt().coerceAtLeast(1)
-		return if (minutes >= 60) "${minutes / 60} h ${minutes % 60} min left" else "$minutes min left"
+		return app.thelauncher.designsystem.Durations.minutes((ms / 60_000).toInt()) + " left"
 	}
 
 	private fun Cursor.str(column: String): String? = getColumnIndex(column).takeIf { it >= 0 }?.let { if (isNull(it)) null else getString(it) }

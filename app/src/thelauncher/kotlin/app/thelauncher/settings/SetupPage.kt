@@ -47,6 +47,16 @@ internal object SetupPage {
   </section>
 
   <section>
+    <h2>Weather location</h2>
+    <p class="hint" id="locnow">Detecting…</p>
+    <label for="city">Wrong place? Search your town</label>
+    <input id="city" type="text" placeholder="e.g. Čačak" autocomplete="off">
+    <button class="secondary" onclick="findPlace()">Search</button>
+    <button class="secondary" onclick="useAuto()">Use automatic</button>
+    <div id="places"></div>
+  </section>
+
+  <section>
     <h2>Screensaver photos</h2>
     <label class="cat"><input type="checkbox" class="src" value="bing"> <span>Bing photo of the day</span></label>
     <label class="cat"><input type="checkbox" class="src" value="reddit"> <span>Reddit EarthPorn + CityPorn (blocked by Reddit right now)</span></label>
@@ -93,6 +103,34 @@ function render(cats) {
     box.appendChild(row);
   });
 }
+function showLoc(s) {
+  const e = document.getElementById("locnow");
+  if (s.location_manual) e.textContent = "Using " + s.location_manual + " (set by you)" + (s.location_auto ? ". Detected: " + s.location_auto : "");
+  else e.textContent = s.location_auto ? "Detected: " + s.location_auto : "Not detected yet. Search your town below.";
+}
+async function findPlace() {
+  const q = document.getElementById("city").value.trim();
+  const r = await api("/api/places", { q });
+  if (r.error) return toast(r.error);
+  const box = document.getElementById("places"); box.innerHTML = "";
+  if (!r.places.length) return toast("No match, try another spelling");
+  r.places.forEach(p => {
+    const b = document.createElement("button"); b.className = "secondary"; b.style.display = "block"; b.style.width = "100%"; b.style.textAlign = "left";
+    b.textContent = p.name;
+    b.onclick = async () => {
+      const s = await api("/api/location", { lat: String(p.lat), lon: String(p.lon), name: p.name });
+      if (s.error) return toast(s.error);
+      box.innerHTML = ""; toast("Weather now for " + p.name.split(",")[0]);
+      api("/api/state").then(showLoc);
+    };
+    box.appendChild(b);
+  });
+}
+async function useAuto() {
+  const s = await api("/api/location", { auto: "true" });
+  toast(s.error || ("Automatic: " + (s.name || "detecting…")));
+  api("/api/state").then(showLoc);
+}
 async function loadCatalogs() {
   const url = document.getElementById("url").value.trim();
   if (!url) return toast("Paste the manifest URL first");
@@ -119,6 +157,7 @@ api("/api/state").then(s => {
   chosen = s.catalog_names || [];
   if (s.tmdb_set) document.getElementById("tmdb").placeholder = "Saved (enter a new key to replace)";
   if (s.catalog_url) loadCatalogs();
+  showLoc(s);
   const srcs = (s.screensaver_sources || "").split(",");
   document.querySelectorAll(".src").forEach(b => b.checked = srcs.includes(b.value));
   document.getElementById("mix").value = s.screensaver_mix || "photos";

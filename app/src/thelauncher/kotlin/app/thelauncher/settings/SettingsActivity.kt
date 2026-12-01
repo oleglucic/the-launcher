@@ -5,6 +5,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -154,6 +157,9 @@ class SettingsActivity : ComponentActivity() {
 					put("screensaver_mix", config.screensaverMix)
 					put("screensaver_seconds", config.screensaverSeconds.toString())
 					put("screensaver_caption", config.screensaverCaption)
+					val loc = app.thelauncher.home.Repos.weather(this@SettingsActivity).location
+					loc.auto()?.let { put("location_auto", it.name + (if (it.source == "ip") " (by internet address)" else " (by Wi-Fi)")) }
+					loc.manual()?.let { put("location_manual", it.name) }
 					put("unsplash_set", config.unsplashKey != null)
 				},
 			)
@@ -171,6 +177,35 @@ class SettingsActivity : ComponentActivity() {
 						})
 					})
 				}.getOrElse { err("Couldn't load that addon (${it.message})") }
+			}
+			req.method == "POST" && req.path == "/api/places" -> {
+				val q = runCatching { Http.json.parseToJsonElement(req.body).jsonObject["q"].str() }.getOrNull()
+				if (q.isNullOrBlank() || q.length < 2) return err("Type a town or city")
+				runCatching { app.thelauncher.weather.LocationRepository.search(q) }.fold(
+					onSuccess = { places ->
+						json(buildJsonObject {
+							put("places", buildJsonArray {
+								places.forEach { p -> add(buildJsonObject { put("name", p.name); put("lat", p.lat); put("lon", p.lon) }) }
+							})
+						})
+					},
+					onFailure = { err("Search failed, try again") },
+				)
+			}
+			req.method == "POST" && req.path == "/api/location" -> {
+				val body = runCatching { Http.json.parseToJsonElement(req.body).jsonObject }.getOrNull() ?: return err("Bad request")
+				val weather = app.thelauncher.home.Repos.weather(this@SettingsActivity)
+				if (body["auto"].str() == "true") {
+					weather.location.clearManual()
+					weather.location.detectNow()
+				} else {
+					val lat = body["lat"].str()?.toDoubleOrNull() ?: return err("Pick a place from the list")
+					val lon = body["lon"].str()?.toDoubleOrNull() ?: return err("Pick a place from the list")
+					val name = body["name"].str() ?: return err("Pick a place from the list")
+					weather.location.setManual(app.thelauncher.weather.Place(lat, lon, name, "manual"))
+				}
+				runCatching { weather.refreshIfStale(force = true) }
+				json(buildJsonObject { put("ok", true); put("name", weather.location.current()?.name.orEmpty()) })
 			}
 			req.method == "POST" && req.path == "/api/save" -> {
 				val body = runCatching { Http.json.parseToJsonElement(req.body).jsonObject }.getOrNull() ?: return err("Bad request")
@@ -211,21 +246,32 @@ private fun SettingsScreen(
 	val catalogs = remember(revision) { config.catalogNames.ifEmpty { listOf("All catalogs") }.joinToString(", ") }
 	val tmdb = remember(revision) { config.hasOwnTmdbKey }
 
-	Box(Modifier.fillMaxSize().background(LauncherColors.Black).padding(horizontal = LauncherSpacing.SafeHorizontal, vertical = LauncherSpacing.SafeVertical)) {
-		Column {
+	// Right-side panel, set in from the screen edges (tvOS Control Center / Google TV panels):
+	// Home stays visible, dimmed, behind it. The activity window is translucent.
+	Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f))) {
+		Column(
+			Modifier
+				.align(Alignment.CenterEnd)
+				.fillMaxHeight()
+				.width(560.dp)
+				.padding(24.dp)
+				.background(Color(0xF2141517), LauncherShapes.Panel)
+				.padding(28.dp)
+				.verticalScroll(rememberScrollState()),
+		) {
 			BasicText("Launcher settings", style = LauncherType.ScreenTitle, color = { LauncherColors.TextPrimary })
-			Spacer(Modifier.height(LauncherSpacing.XLarge))
-			Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-				// Phone setup
-				Column(Modifier.width(230.dp)) {
-					Box(Modifier.size(190.dp).background(Color.White, LauncherShapes.Panel).padding(12.dp), contentAlignment = Alignment.Center) {
-						if (setupUrl != null) QrCode(setupUrl, Modifier.fillMaxSize())
-						else BasicText("No network", style = LauncherType.Body, color = { Color.Black })
-					}
-					Spacer(Modifier.height(LauncherSpacing.Medium))
+			Spacer(Modifier.height(LauncherSpacing.Large))
+			// Phone setup: QR on the left, how-to on the right.
+			Row(verticalAlignment = Alignment.CenterVertically) {
+				Box(Modifier.size(132.dp).background(Color.White, LauncherShapes.Panel).padding(8.dp), contentAlignment = Alignment.Center) {
+					if (setupUrl != null) QrCode(setupUrl, Modifier.fillMaxSize())
+					else BasicText("No network", style = LauncherType.Body, color = { Color.Black })
+				}
+				Spacer(Modifier.width(LauncherSpacing.Medium))
+				Column {
 					BasicText(qrCaption ?: "Set up from your phone", style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
 					BasicText(
-						"Scan the code on the same Wi-Fi. Works while this screen is open.",
+						"Scan on the same Wi-Fi: addon, weather place, screensaver and more. Works while this panel is open.",
 						style = LauncherType.CardSubtitle,
 						color = { LauncherColors.TextSecondary },
 					)
@@ -234,7 +280,9 @@ private fun SettingsScreen(
 						BasicText(it.substringBefore("/?"), style = LauncherType.Label, color = { LauncherColors.TextTertiary })
 					}
 				}
-				Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(LauncherSpacing.Medium)) {
+			}
+			Spacer(Modifier.height(LauncherSpacing.Large))
+			Column(verticalArrangement = Arrangement.spacedBy(LauncherSpacing.Small)) {
 					Section("Simkl", when (simkl) {
 						SimklState.Off -> "Not available in this build"
 						SimklState.SignedOut -> "Not connected: Continue watching needs Simkl"
@@ -268,7 +316,6 @@ private fun SettingsScreen(
 							"\nBased on tv-launcher by Niels van Velzen (GPL-3.0)\n" +
 							"This product uses the TMDB API but is not endorsed or certified by TMDB.",
 					) {}
-				}
 			}
 		}
 	}
