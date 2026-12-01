@@ -33,6 +33,15 @@ adb shell am broadcast -a app.thelauncher.tv.CONFIG -n app.thelauncher.tv/app.th
 Without `youtube_key` it only logs key names (`adb logcat | grep "Key seen"`) so one press shows the code.
 Turn off: `adb shell settings delete secure enabled_accessibility_services`.
 
+## Screensaver
+The Launcher's screensaver (catalog artwork with slow crossfades and a clock; album art while
+Spotify plays). Turn on / back to Google's:
+```
+adb shell settings put secure screensaver_components app.thelauncher.tv/app.thelauncher.screensaver.LauncherDream
+adb shell settings put secure screensaver_components com.google.android.backdrop/.Backdrop
+```
+Preview now: `adb shell cmd dreams start-dreaming` (any key ends it).
+
 ## Recovery (if Home breaks or the TV shows a blank screen)
 Built in: if Home crashes twice within 5 minutes it opens in **safe mode**, a plain list of apps
 with "Try normal Home again". The self-updater keeps running there, and installing a new version

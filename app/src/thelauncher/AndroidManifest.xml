@@ -43,6 +43,18 @@
 			</intent-filter>
 		</service>
 
+		<!-- Screensaver: catalog artwork + clock, album art while Spotify plays. Chosen over adb (THE-LAUNCHER.md). -->
+		<service
+			android:name="app.thelauncher.screensaver.LauncherDream"
+			android:exported="true"
+			android:label="@string/app_name"
+			android:permission="android.permission.BIND_DREAM_SERVICE">
+			<intent-filter>
+				<action android:name="android.service.dreams.DreamService" />
+				<category android:name="android.intent.category.DEFAULT" />
+			</intent-filter>
+		</service>
+
 		<!-- Remote's YouTube button → TizenTube (off until enabled over adb, see THE-LAUNCHER.md). -->
 		<service
 			android:name="app.thelauncher.keys.KeyRemapService"
