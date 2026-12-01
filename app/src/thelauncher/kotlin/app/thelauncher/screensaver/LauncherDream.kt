@@ -360,7 +360,10 @@ class LauncherDream : DreamService() {
 			setBackgroundColor(Color.BLACK)
 		}
 		musicBackdrop = image().apply {
-			setRenderEffect(RenderEffect.createBlurEffect(80f, 80f, Shader.TileMode.CLAMP))
+			// Blur needs Android 12; on 11 the dimmed art alone still works as a backdrop.
+			if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+				setRenderEffect(RenderEffect.createBlurEffect(80f, 80f, Shader.TileMode.CLAMP))
+			}
 			alpha = 0.45f
 		}
 		music.addView(musicBackdrop, MATCH_PARENT, MATCH_PARENT)
