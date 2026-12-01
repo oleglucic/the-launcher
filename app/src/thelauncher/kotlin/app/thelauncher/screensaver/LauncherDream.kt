@@ -81,7 +81,7 @@ class LauncherDream : DreamService() {
 		super.onDreamingStarted()
 		slideshow = scope.launch { runSlideshow() }
 		scope.launch { followMusic() }
-		scope.launch { driftOverlay() }
+		scope.launch { nudgeClock() }
 	}
 
 	override fun onDreamingStopped() {
@@ -186,6 +186,9 @@ class LauncherDream : DreamService() {
 			caption.text = slide.caption
 			credit.text = slide.credit.orEmpty()
 			credit.visibility = if (slide.credit.isNullOrEmpty()) View.GONE else View.VISIBLE
+			// Burn-in care without visible motion: the caption only shifts while it's hidden.
+			info.translationX = (-1..1).random() * nudgePx
+			info.translationY = (-1..0).random() * nudgePx
 			info.animate().alpha(1f).setDuration(FADE_MS / 2).start()
 		}.start()
 	}
@@ -214,17 +217,19 @@ class LauncherDream : DreamService() {
 			}
 	}
 
-	/** Moves the clock and caption a few pixels every minute so nothing sits still on the panel for hours. */
-	private suspend fun driftOverlay() {
-		val px = 10f * resources.displayMetrics.density
+	/** Moves the clock a few pixels about every 10 minutes, faded out and back in so it never slides on screen. */
+	private suspend fun nudgeClock() {
 		while (true) {
-			delay(60_000)
-			val x = (-1..1).random() * px
-			val y = (-1..0).random() * px
-			clockBox.animate().translationX(x).translationY(y).setDuration(2_000).start()
-			info.animate().translationX(x).translationY(y).setDuration(2_000).start()
+			delay(10 * 60_000L)
+			clockBox.animate().alpha(0f).setDuration(FADE_MS / 2).withEndAction {
+				clockBox.translationX = (-1..1).random() * nudgePx
+				clockBox.translationY = (-1..0).random() * nudgePx
+				clockBox.animate().alpha(1f).setDuration(FADE_MS / 2).start()
+			}.start()
 		}
 	}
+
+	private val nudgePx by lazy { 10f * resources.displayMetrics.density }
 
 	// ---- Views -----------------------------------------------------------------------------
 
