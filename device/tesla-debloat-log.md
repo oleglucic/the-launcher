@@ -8,6 +8,11 @@ address changes on reboot (was .31, now .21).
 
 | Date | Batch | Package | Method | Reason |
 |---|---|---|---|---|
+| 2026-12-01 | 1 | fusion.android.tv.demo | disable-user | Retail store demo mode |
+| 2026-12-01 | 1 | com.google.android.feedback | disable-user | Google feedback/bug reports |
+| 2026-12-01 | 1 | com.cvte.tv.cvte_help | disable-user | TV maker help manual |
+| 2026-12-01 | 1 | com.google.android.tvrecommendations | disable-user | Stock launcher recommendation rows |
+| 2026-12-01 | 1 | com.google.android.syncadapters.calendar | disable-user | Calendar sync, unused on a TV |
 
 Found already disabled (before us): Amazon Prime Video, TalkBack, Play Games, Google TV (videos),
 stock YouTube, YouTube Music, Netflix.
