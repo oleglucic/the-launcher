@@ -13,6 +13,7 @@ address changes on reboot (was .31, now .21).
 | 2026-12-01 | 1 | com.cvte.tv.cvte_help | disable-user | TV maker help manual |
 | 2026-12-01 | 1 | com.google.android.tvrecommendations | disable-user | Stock launcher recommendation rows |
 | 2026-12-01 | 1 | com.google.android.syncadapters.calendar | disable-user | Calendar sync, unused on a TV |
+| 2026-12-01 | home | com.google.android.tvlauncher | disable-user | Stock launcher disabled so The Launcher is Home (kept installed; undo: `pm enable`) |
 
 Found already disabled (before us): Amazon Prime Video, TalkBack, Play Games, Google TV (videos),
 stock YouTube, YouTube Music, Netflix.
@@ -23,3 +24,7 @@ Settings changed:
   (`attentive_timeout` 14100000) still applies. Undo: `adb shell settings put secure sleep_timeout 1800000`.
 - 2026-12-01 restarted after 29 days up (system process flagged hung); `pm trim-caches` freed ~500 MB
   (app caches only, no logins lost).
+- 2026-12-01 The Launcher installed and made Home (`cmd role add-role-holder android.app.role.HOME app.thelauncher.tv`,
+  `cmd package set-home-activity …`), set as screensaver, notification listener + coarse location granted,
+  REQUEST_INSTALL_PACKAGES allowed for self-updates. Undo Home: `pm enable com.google.android.tvlauncher`,
+  then `cmd package set-home-activity com.google.android.tvlauncher/.MainActivity`.
