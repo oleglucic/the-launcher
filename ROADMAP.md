@@ -67,10 +67,11 @@ main button that fits it (Netflix / Google TV pattern). Chosen by Oleg (2026-12-
   music; late: calmer, dimmer), learned locally, never leaves the TV.
 - **Context nudges from HDMI-CEC:** when the PlayStation turns on, a small "Switch to PlayStation"
   prompt appears on Home (event-driven, dismissible), instead of digging for the input.
-- **"Because you watched…":** TMDB recommendations seeded by Simkl history as an occasional hero
-  slide; opens in Nuvio.
-- **Watch trailer:** a third hero button that opens the official trailer in TizenTube (no
-  autoplaying video on Home: too heavy for a 1 GB TV).
+- **"Because you watched…" via Watchly:** integrate Watchly (personalised-recommendation Stremio
+  addon), e.g. its ElfHosted instance, instead of building our own: it's a Stremio addon, so its
+  catalogs plug into the hero like any other. Needs: **multiple addon URLs** on the phone page
+  (not just one), each with its own catalog picks and on/off toggle.
+- ~~Watch trailer button~~: dropped, Nuvio already plays trailers from its info page (our ⓘ button).
 - **Send to phone:** a QR on any hero / Continue watching item to open details, cast, reviews on
   the phone without leaving the TV.
 - **Spoiler-free mode:** hide episode titles and thumbnails for shows still being watched.
