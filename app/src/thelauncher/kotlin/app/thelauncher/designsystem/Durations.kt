@@ -13,6 +13,13 @@ object Durations {
 		}
 	}
 
+	/** "30 s", "1 min", "2 min", "1 min 30 s". */
+	fun seconds(total: Int): String = when {
+		total < 60 -> "$total s"
+		total % 60 == 0 -> "${total / 60} min"
+		else -> "${total / 60} min ${total % 60} s"
+	}
+
 	/** Addon runtimes come as "104 min", "1h 44min", "2h"…; anything else is kept as is. */
 	fun normalize(raw: String?): String? {
 		val s = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null

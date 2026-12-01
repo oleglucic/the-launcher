@@ -64,6 +64,9 @@ class LauncherConfig(context: Context) {
 		if (!tmdb.isNullOrBlank()) putString(KEY_TMDB, tmdb.trim())
 	}
 
+	/** For Launcher settings rows on the TV (same keys as the adb extras / phone page). */
+	fun set(key: String, value: String) = prefs.edit { putString(key, value) }
+
 	fun apply(intent: Intent): List<String> {
 		val changed = mutableListOf<String>()
 		prefs.edit {

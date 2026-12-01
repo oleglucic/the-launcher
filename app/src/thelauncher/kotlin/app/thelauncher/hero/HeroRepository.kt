@@ -66,7 +66,8 @@ class HeroRepository(context: Context) {
 	private val mutex = Mutex()
 	private val tmdbMutex = Mutex() // guards tmdb_cache.json read-modify-write
 
-	private val _items = MutableStateFlow(readCatalog())
+	// Shuffled: every Home start (and every catalog refresh) opens on a different title.
+	private val _items = MutableStateFlow(readCatalog().shuffled())
 	val items: StateFlow<List<HeroItem>> = _items.asStateFlow()
 
 	val catalogLabel: String get() = prefs.getString(KEY_LABEL, null) ?: config.catalogNames.firstOrNull().orEmpty()
@@ -95,7 +96,7 @@ class HeroRepository(context: Context) {
 				putLong(KEY_FETCHED_AT, now)
 				putString(KEY_SOURCE, source)
 			}
-			_items.value = items
+			_items.value = items.shuffled()
 		}.onFailure { Timber.w(it, "Catalog refresh failed; keeping the last good one") }
 		enrich()
 	}
