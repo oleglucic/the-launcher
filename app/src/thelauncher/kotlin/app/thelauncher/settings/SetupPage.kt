@@ -58,6 +58,13 @@ internal object SetupPage {
       <option value="both">Photos and movie art</option>
       <option value="movies">Movie art only</option>
     </select>
+    <label for="secs">Each image stays</label>
+    <select id="secs" style="width:100%;padding:11px 12px;border-radius:6px;border:1px solid #2a2a2a;background:#0a0a0a;color:#fff;font-size:15px">
+      <option value="30">30 seconds</option>
+      <option value="60">1 minute</option>
+      <option value="120">2 minutes</option>
+      <option value="300">5 minutes</option>
+    </select>
     <label for="unsplash">Unsplash Access Key (optional)</label>
     <input id="unsplash" type="password" placeholder="Free at unsplash.com/developers" autocomplete="off">
     <p class="hint">While Spotify plays, the screensaver shows the album instead.</p>
@@ -96,6 +103,7 @@ async function save() {
   const tmdb = document.getElementById("tmdb").value.trim(); if (tmdb) body.tmdb_key = tmdb;
   body.screensaver_sources = [...document.querySelectorAll(".src")].filter(b => b.checked).map(b => b.value).join(",");
   body.screensaver_mix = document.getElementById("mix").value;
+  body.screensaver_seconds = document.getElementById("secs").value;
   const us = document.getElementById("unsplash").value.trim(); if (us) body.unsplash_key = us;
   const r = await api("/api/save", body);
   toast(r.error || "Saved. The TV updates when you go back to Home.");
@@ -108,6 +116,7 @@ api("/api/state").then(s => {
   const srcs = (s.screensaver_sources || "").split(",");
   document.querySelectorAll(".src").forEach(b => b.checked = srcs.includes(b.value));
   document.getElementById("mix").value = s.screensaver_mix || "photos";
+  document.getElementById("secs").value = s.screensaver_seconds || "60";
   if (s.unsplash_set) document.getElementById("unsplash").placeholder = "Saved (enter a new key to replace)";
 });
 </script>

@@ -56,6 +56,7 @@ class LauncherDream : DreamService() {
 	private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 	private var slideshow: Job? = null
 	private val photos by lazy { PhotoRepository(applicationContext) }
+	private val slideMs by lazy { LauncherConfig(applicationContext).screensaverSeconds * 1000L }
 	private lateinit var front: ImageView
 	private lateinit var back: ImageView
 	private lateinit var info: LinearLayout
@@ -146,7 +147,7 @@ class LauncherDream : DreamService() {
 			misses = 0
 			show(image, slide)
 			slide.photo?.let { scope.launch { photos.track(it) } }
-			delay(SLIDE_MS)
+			delay(slideMs)
 		}
 	}
 
@@ -158,6 +159,7 @@ class LauncherDream : DreamService() {
 	private fun show(image: Drawable, slide: Slide) {
 		back.setImageDrawable(image)
 		back.alpha = 0f
+		back.translationZ = Z_INCOMING // fade the new image in on top of the current one
 		// Ken Burns: slow zoom and pan, a different direction each slide.
 		val dir = if ((0..1).random() == 0) 1f else -1f
 		back.scaleX = 1.0f; back.scaleY = 1.0f; back.translationX = 0f
@@ -167,7 +169,7 @@ class LauncherDream : DreamService() {
 				ObjectAnimator.ofFloat(back, View.SCALE_Y, 1.0f, 1.08f),
 				ObjectAnimator.ofFloat(back, View.TRANSLATION_X, 0f, dir * 30f * resources.displayMetrics.density),
 			)
-			duration = SLIDE_MS + FADE_MS
+			duration = slideMs + FADE_MS
 			interpolator = LinearInterpolator()
 			start()
 		}
@@ -324,9 +326,9 @@ class LauncherDream : DreamService() {
 	}
 
 	private companion object {
-		const val SLIDE_MS = 20_000L
-		const val FADE_MS = 1_500L
+		const val FADE_MS = 3_000L
 		const val Z_BACK = 0f
 		const val Z_FRONT = 1f
+		const val Z_INCOMING = 1.5f
 	}
 }
