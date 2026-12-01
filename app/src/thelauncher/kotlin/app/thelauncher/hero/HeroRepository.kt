@@ -279,7 +279,7 @@ class HeroRepository(context: Context) {
 			backdrop = backdrop?.let { "$IMG/w780$it" },
 			logo = logo?.let { "$IMG/w500$it" },
 			title = (details.str("title") ?: details.str("name"))?.let(::latin),
-			overview = (details.str("overview") ?: english?.str("overview"))?.let(::latin),
+			overview = (details.str("overview") ?: english?.str("overview")?.let { translateToSerbian(it) ?: it })?.let(::latin),
 			year = (details.str("release_date") ?: details.str("first_air_date"))?.take(4),
 			genres = (details["genres"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.str("name")?.let(::latin) }.take(2),
 			runtime = minutes?.let { app.thelauncher.designsystem.Durations.minutes(it) },
@@ -288,6 +288,22 @@ class HeroRepository(context: Context) {
 	}
 
 	private fun latin(text: String) = app.thelauncher.designsystem.L10n.toLatin(text)
+
+	/**
+	 * Fallback when TMDB has no Serbian description: Google Translate's free web endpoint (no key).
+	 * Cached with the rest of the TMDB data for 30 days, so it runs a handful of times a day.
+	 * Unofficial: on any failure the English text is shown.
+	 */
+	private suspend fun translateToSerbian(text: String): String? = runCatching {
+		val q = java.net.URLEncoder.encode(text.take(900), "UTF-8")
+		val root = Http.json.parseToJsonElement(
+			Http.get("https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=sr&dt=t&q=$q", timeoutMs = 6_000),
+		) as JsonArray
+		(root.firstOrNull() as? JsonArray).orEmpty()
+			.mapNotNull { ((it as? JsonArray)?.firstOrNull() as? JsonPrimitive)?.contentOrNull }
+			.joinToString("")
+			.takeIf { it.isNotBlank() }
+	}.onFailure { Timber.w(it, "Translation failed") }.getOrNull()
 
 	/** Cache entries per UI language, so switching the TV's language refetches the text. */
 	private fun artKey(id: String) = if (app.thelauncher.designsystem.L10n.serbian) "$id|sr" else id
@@ -304,7 +320,8 @@ class HeroRepository(context: Context) {
 
 	companion object {
 		private const val TMDB = "https://api.themoviedb.org/3"
-		private const val ART_VERSION = 2
+		private const val ART_VERSION = 3 // 3: Serbian metadata + translated descriptions
+
 		private const val IMG = "https://image.tmdb.org/t/p"
 		private const val CATALOG_TTL_MS = 6 * 60 * 60 * 1000L
 		private const val TMDB_TTL_MS = 30L * 24 * 60 * 60 * 1000

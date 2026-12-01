@@ -48,7 +48,7 @@ fun PillButton(
 	interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
 	val progress by animateFocus(interactionSource)
-	val restFill = if (onImagery) LauncherColors.ButtonRestOnImagery else LauncherColors.ButtonRestOnBlack
+	val restFill = if (onImagery) app.thelauncher.designsystem.Glass.fill else LauncherColors.ButtonRestOnBlack
 	Row(
 		modifier = modifier
 			.launcherFocus(interactionSource, cornerRadius = LauncherRadius.Button, scale = LauncherMotion.DockFocusScale, ring = false)
@@ -89,7 +89,7 @@ fun IconSquareButton(
 	interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
 	val progress by animateFocus(interactionSource)
-	val restFill = if (onImagery) LauncherColors.ButtonRestOnImagery else LauncherColors.ButtonRestOnBlack
+	val restFill = if (onImagery) app.thelauncher.designsystem.Glass.fill else LauncherColors.ButtonRestOnBlack
 	Box(
 		modifier = modifier
 			.launcherFocus(interactionSource, cornerRadius = LauncherRadius.Button, scale = LauncherMotion.DockFocusScale, ring = false)

@@ -37,4 +37,19 @@ object BackdropTone {
 	}
 
 	const val MAX = 0.62f
+
+	/** Average brightness (0..1) of the lower-left area behind the hero buttons, apps and cards. */
+	suspend fun lowerBrightness(context: Context, url: String): Float = withContext(Dispatchers.Default) {
+		val request = ImageRequest.Builder(context).data(url).size(48, 27).allowHardware(false).build()
+		val result = Images.loader(context).execute(request) as? SuccessResult ?: return@withContext 0f
+		val bitmap = (result.drawable as? BitmapDrawable)?.bitmap ?: return@withContext 0f
+		var sum = 0f
+		var n = 0
+		for (y in (bitmap.height * 0.55f).toInt() until bitmap.height) for (x in 0 until (bitmap.width * 0.75f).toInt()) {
+			val c = bitmap.getPixel(x, y)
+			sum += 0.2126f * (c shr 16 and 0xFF) / 255f + 0.7152f * (c shr 8 and 0xFF) / 255f + 0.0722f * (c and 0xFF) / 255f
+			n++
+		}
+		if (n == 0) 0f else sum / n
+	}
 }

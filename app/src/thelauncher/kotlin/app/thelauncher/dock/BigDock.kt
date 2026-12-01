@@ -114,6 +114,8 @@ private fun BigDockTile(
 	val interaction = remember { MutableInteractionSource() }
 	val progress by animateFocus(interaction, label = "bigDock")
 	val entry = app.icon
+	val glassFill = app.thelauncher.designsystem.Glass.fill
+	val glassBorder = app.thelauncher.designsystem.Glass.border
 	// Launcher-made tiles from the brand wordmarks (not the apps' own banners): one size, one look.
 	// Rest: dark tile, white wordmark. Focused: white tile, black wordmark (same as the top-bar pill).
 	Box(
@@ -123,9 +125,9 @@ private fun BigDockTile(
 			.drawBehind {
 				// Rest: frosted glass over the hero (translucent white + hairline). Focused: white.
 				val radius = androidx.compose.ui.geometry.CornerRadius(LauncherRadius.Card.toPx())
-				drawRoundRect(lerp(LauncherColors.GlassFillStrong.copy(alpha = 0.16f), Color.White, progress), cornerRadius = radius)
+				drawRoundRect(lerp(glassFill, Color.White, progress), cornerRadius = radius)
 				if (progress < 1f) drawRoundRect(
-					LauncherColors.GlassBorder.copy(alpha = LauncherColors.GlassBorder.alpha * (1f - progress)),
+					glassBorder.copy(alpha = glassBorder.alpha * (1f - progress)),
 					cornerRadius = radius,
 					style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()),
 				)

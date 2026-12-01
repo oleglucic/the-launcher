@@ -27,14 +27,15 @@ fun GlassPanel(
 	strong: Boolean = false,
 	content: @Composable BoxScope.() -> Unit,
 ) {
-	val fill = if (strong) LauncherColors.GlassFillStrong else LauncherColors.GlassFill
+	val adaptive = app.thelauncher.designsystem.Glass.fill
+	val fill = if (strong) adaptive else adaptive.copy(alpha = adaptive.alpha * 0.7f)
 	Box(
 		modifier = modifier
 			.background(
 				brush = Brush.verticalGradient(listOf(fill.copy(alpha = fill.alpha * 1.4f), fill)),
 				shape = shape,
 			)
-			.border(1.dp, LauncherColors.GlassBorder, shape),
+			.border(1.dp, app.thelauncher.designsystem.Glass.border, shape),
 		content = content,
 	)
 }

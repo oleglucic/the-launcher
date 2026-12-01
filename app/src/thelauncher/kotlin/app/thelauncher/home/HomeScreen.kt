@@ -268,6 +268,12 @@ fun HomeRoot(
 				},
 			)
 		}
+		// Home dims behind the weather panel (like Launcher settings), so the glass panel stays readable.
+		androidx.compose.animation.AnimatedVisibility(
+			visible = weatherOpen && weather != null,
+			enter = androidx.compose.animation.fadeIn(tween(LauncherMotion.ScreenSlide)),
+			exit = androidx.compose.animation.fadeOut(tween(250)),
+		) { Box(Modifier.fillMaxSize().background(LauncherColors.Black.copy(alpha = 0.5f))) }
 		androidx.compose.animation.AnimatedVisibility(
 			visible = weatherOpen && weather != null,
 			modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd),
@@ -325,6 +331,15 @@ private fun HomeContent(
 ) {
 	val heroIndex = rememberHeroIndex(media.hero)
 	val current = media.hero.getOrNull(heroIndex.intValue)
+	// Adaptive glass: brightness behind the controls for this slide (music/video heroes are dark).
+	val toneContext = androidx.compose.ui.platform.LocalContext.current
+	var glassTarget by remember { mutableStateOf(0f) }
+	LaunchedEffect(current?.backdropUrl, media.nowPlaying::class) {
+		val url = current?.backdropUrl
+		glassTarget = if (media.nowPlaying != NowPlaying.None || url == null) 0f
+		else runCatching { app.thelauncher.hero.BackdropTone.lowerBrightness(toneContext, url) }.getOrDefault(0f)
+	}
+	val glassTone by animateFloatAsState(glassTarget, tween(LauncherMotion.Crossfade), label = "glassTone")
 	val playing = media.nowPlaying
 	// When the hero kind changes (music starts/stops, video paused), put focus on its main control.
 	val heroKind = playing::class
@@ -362,6 +377,7 @@ private fun HomeContent(
 		animationSpec = tween(LauncherMotion.ScreenSlide, easing = LauncherMotion.EaseInOut),
 		label = "rowUp",
 	)
+	androidx.compose.runtime.CompositionLocalProvider(app.thelauncher.designsystem.LocalGlassTone provides glassTone) {
 	Box(Modifier.fillMaxSize()) {
 		when (playing) {
 			is NowPlaying.Music -> AmbientGlow(playing.art, Modifier.fillMaxSize())
@@ -464,6 +480,7 @@ private fun HomeContent(
 				}
 			}
 		}
+	}
 	}
 }
 
