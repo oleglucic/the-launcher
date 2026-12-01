@@ -1,5 +1,10 @@
 # Roadmap (noted, not built yet)
 
+**Principle: everything is configurable.** Every feature below (hero sources, rows, news,
+sports, search, quick settings, screensaver…) can be turned on/off and tuned from Launcher
+settings / the phone setup page. Defaults stay calm: a feature nobody enabled draws nothing,
+fetches nothing and costs no memory.
+
 ## Custom screensaver (replace Google's Backdrop)
 - Android `DreamService` in The Launcher, set as the TV's screensaver over adb
   (`settings put secure screensaver_components app.thelauncher.tv/<DreamService>`).
@@ -44,6 +49,34 @@ main button that fits it (Netflix / Google TV pattern). Chosen by Oleg (2026-12-
 - Hard parts: fuzzy EPG ↔ fixture matching, players without channel deep links, live scores
   need polling during matches only (the one exception to the no-polling rule).
 - Only the user's own legitimate IPTV subscription; the launcher never ships or finds streams.
+
+## Everyday conveniences (chosen 2026-12-01)
+- **One search for everything:** a search icon in the dock; results from movies/shows (TMDB →
+  opens in Nuvio), YouTube (→ TizenTube) and Spotify, in one list.
+- **Phone as keyboard and remote:** the phone setup page can type into search and act as a
+  touchpad/D-pad (typing with a TV remote is the worst part of every TV).
+- **Quick settings panel:** one icon (or long-press Settings): switch input (PlayStation/HDMI),
+  sound output (TV / Bluetooth headphones), picture mode, sleep timer (check first whether a
+  normal app may put this TV to standby).
+- **Watchlist:** Simkl "plan to watch" titles appear now and then in the hero ("From your watchlist").
+
+## Further ideas (outside the box, still calm)
+- **Copy setup to another TV:** export/import all settings (addon, catalogs, dock, toggles) via
+  the phone page or a QR "send my setup" between TVs; useful with a second TV.
+- **Time-of-day Home:** the hero mix adapts by time (morning: news + weather; evening: movies,
+  music; late: calmer, dimmer), learned locally, never leaves the TV.
+- **Context nudges from HDMI-CEC:** when the PlayStation turns on, a small "Switch to PlayStation"
+  prompt appears on Home (event-driven, dismissible), instead of digging for the input.
+- **"Because you watched…":** TMDB recommendations seeded by Simkl history as an occasional hero
+  slide; opens in Nuvio.
+- **Watch trailer:** a third hero button that opens the official trailer in TizenTube (no
+  autoplaying video on Home: too heavy for a 1 GB TV).
+- **Send to phone:** a QR on any hero / Continue watching item to open details, cast, reviews on
+  the phone without leaving the TV.
+- **Spoiler-free mode:** hide episode titles and thumbnails for shows still being watched.
+- **Guest / kids mode:** hide chosen apps and lock Launcher settings behind a PIN.
+- **Idle power saver:** if Home sits untouched with nothing playing for N hours, dim to the
+  screensaver and (if the TV allows it) go to standby.
 
 ## Make the repo ready to share (Reddit)
 - README for the fork: what it is, screenshots taken on the TV, features, install/setup,
