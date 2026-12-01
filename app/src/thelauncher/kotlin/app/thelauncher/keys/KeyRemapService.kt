@@ -29,9 +29,11 @@ class KeyRemapService : AccessibilityService() {
 
 	override fun onKeyEvent(event: KeyEvent): Boolean {
 		if (youtubeKey == KeyEvent.KEYCODE_UNKNOWN) {
-			if (event.action == KeyEvent.ACTION_DOWN) Timber.i("Key seen: %s (%d)", KeyEvent.keyCodeToString(event.keyCode), event.keyCode)
 			youtubeKey = configuredKey(this) // picks up a newly set key without restarting the service
-			return false
+			if (youtubeKey == KeyEvent.KEYCODE_UNKNOWN) {
+				if (event.action == KeyEvent.ACTION_DOWN) Timber.i("Key seen: %s (%d)", KeyEvent.keyCodeToString(event.keyCode), event.keyCode)
+				return false
+			}
 		}
 		if (event.keyCode != youtubeKey) return false
 		if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) openTizenTube()
