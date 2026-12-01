@@ -111,8 +111,9 @@ One row, sources mixed by last watched, each card with a small app badge; each s
 - **Stremio:** sign in to the Stremio account (api.strem.io library has progress per item);
   resume opens Stremio or Nuvio, user's choice. **Nuvio:** already via Simkl.
 - **Android TV Watch Next:** apps like Netflix, Prime Video, Disney+ publish "continue watching"
-  to the system Watch Next list. Check how much of it we can read now that we are Home
-  (Nuvio's became readable); if readable, it covers most big streaming apps for free.
+  to the system Watch Next list. Checked 2026-12-01: The Launcher (READ_EPG_DATA only) already
+  reads Watch Next rows that are not its own (2 rows on the VOX TV), so any installed app that
+  publishes there should show up for free. Confirm with Netflix etc. when one is installed.
 - **Anything that plays (fallback):** we already see media sessions (Now Playing). Record the
   last item per app with title, art and position when playback stops; resume opens the app
   (deep link when the app supports one). This is the way for **YouTube/TizenTube** (YouTube
@@ -135,6 +136,15 @@ One row, sources mixed by last watched, each card with a small app badge; each s
   main button opens it in an **installed** app that has it (Netflix, Prime…), else Nuvio/Stremio,
   else hidden. Needs a mapping provider → package → deep link (lives next to the icon database).
   TMDB requires JustWatch attribution for this data.
+
+## Local weather and live scores (requested 2026-12-01)
+- **Local weather:** location from the city typed on the phone page (Open-Meteo geocoding), or
+  automatic from the IP address; °C/°F; top-bar chip plus an optional forecast panel (today,
+  next hours, 5 days) on select. Open-Meteo, no key. Replaces the hard-coded city.
+- **Live sports scores (Oleg likes this):** pick teams/leagues; while a followed match is live, a
+  small score chip appears in the top bar (and a slide in the hero if enabled), updating every
+  minute or so only during the match; goal = brief, subtle highlight. Nothing polls when no
+  followed match is live. First step toward the sports hub above.
 
 ## Make the repo ready to share (Reddit), later (Oleg, 2026-12-01)
 - README for the fork: what it is, screenshots taken on the TV, features, install/setup,
