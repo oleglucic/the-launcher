@@ -90,9 +90,13 @@ data class HomeMedia(
 	/** Hero priority: Nuvio paused > Spotify playing > Top picks carousel. */
 	val nowPlaying: NowPlaying = NowPlaying.None,
 ) {
-	/** Show the row when there's something to continue, or a "Connect Simkl" card to offer. */
+	/**
+	 * Show the row only when there's something to continue (or a Simkl sign-in in progress). Without
+	 * Simkl, and on TVs that don't share Android's Continue watching list, it stays hidden; Simkl
+	 * can be connected from Launcher settings.
+	 */
 	val showsContinueRow: Boolean
-		get() = continueWatching.isNotEmpty() || simkl is SimklState.SignedOut || simkl is SimklState.Pin
+		get() = continueWatching.isNotEmpty() || simkl is SimklState.Pin
 }
 
 /**

@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.thelauncher.apps.Banners
 import app.thelauncher.apps.LauncherItem
+import app.thelauncher.designsystem.Glass
 import app.thelauncher.designsystem.LauncherColors
 import app.thelauncher.designsystem.LauncherRadius
 import app.thelauncher.designsystem.LauncherShapes
@@ -114,8 +115,8 @@ private fun BigDockTile(
 	val interaction = remember { MutableInteractionSource() }
 	val progress by animateFocus(interaction, label = "bigDock")
 	val entry = app.icon
-	val glassFill = app.thelauncher.designsystem.Glass.fill
-	val glassBorder = app.thelauncher.designsystem.Glass.border
+	val glassFill = Glass.fill
+	val glassBorder = Glass.border
 	// Launcher-made tiles from the brand wordmarks (not the apps' own banners): one size, one look.
 	// Rest: dark tile, white wordmark. Focused: white tile, black wordmark (same as the top-bar pill).
 	Box(
