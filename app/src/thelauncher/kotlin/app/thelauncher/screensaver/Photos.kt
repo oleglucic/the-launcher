@@ -192,14 +192,14 @@ class PhotoRepository(private val context: Context) {
 		runCatching { Http.get(url, headers = mapOf("Authorization" to "Client-ID $key")) }
 	}
 
-	/** "© Tom Mackie/plainpicture" → "Photo by Tom Mackie · plainpicture" (photographer, then agency). */
+	/** "© Tom Mackie/plainpicture" → "Tom Mackie · plainpicture" (photographer, then agency). */
 	private fun bingCredit(raw: String?): String? {
 		val s = raw?.replace("©", "")?.trim()?.trim(',', ' ')?.takeIf { it.isNotEmpty() } ?: return null
 		val parts = s.split('/').map { it.trim() }.filter { it.isNotEmpty() }
 		return when (parts.size) {
 			0 -> null
-			1 -> "Photo by ${parts[0]}"
-			else -> "Photo by ${parts.dropLast(1).joinToString(" / ")} · ${parts.last()}"
+			1 -> parts[0]
+			else -> "${parts.dropLast(1).joinToString(" / ")} · ${parts.last()}"
 		}
 	}
 
