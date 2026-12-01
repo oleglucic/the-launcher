@@ -231,7 +231,7 @@ fun HeroContent(
 				// The catalog the current title comes from (mixed catalogs: changes per slide).
 				// Fades with the title when the slide changes catalog.
 				Crossfade(
-					targetState = (item?.catalog ?: catalogLabel.takeIf { it.isNotBlank() })?.let { if (it == "Popular") app.thelauncher.designsystem.L10n.tr("Popular", "Popularno") else it },
+					targetState = (item?.catalog ?: catalogLabel.takeIf { it.isNotBlank() })?.let(::catalogName),
 					animationSpec = tween(LauncherMotion.HeroTextIn, easing = LauncherMotion.EaseInOut),
 					label = "catalogLabel",
 				) { label ->
@@ -268,4 +268,14 @@ private fun HeroTitle(item: HeroItem?) {
 @Composable
 fun rememberHeroIndex(items: List<HeroItem>) = remember { mutableIntStateOf(0) }.also { state ->
 	if (state.intValue >= items.size) state.intValue = 0
+}
+
+/** Common catalog names (Cinemeta and most addons) in the UI language; others as the addon names them. */
+private fun catalogName(name: String): String {
+	val sr = mapOf(
+		"Popular" to "Popularno", "Featured" to "Izdvojeno", "New" to "Novo", "Trending" to "U trendu",
+		"Top" to "Najbolje", "Top Rated" to "Najbolje ocenjeno", "Top Picks for You" to "Preporuke za tebe",
+		"Top picks for you" to "Preporuke za tebe", "Movies" to "Filmovi", "Series" to "Serije",
+	)
+	return if (app.thelauncher.designsystem.L10n.serbian) sr[name] ?: sr[name.trim()] ?: name else name
 }

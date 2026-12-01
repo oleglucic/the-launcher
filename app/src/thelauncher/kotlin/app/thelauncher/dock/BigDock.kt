@@ -58,10 +58,13 @@ import app.thelauncher.designsystem.component.tvClickable
 import app.thelauncher.icons.IconDatabase
 import nl.ndat.tvlauncher.R
 
-private val BigTileWidth = 150.dp
+// Same width and gap as the Continue watching cards, so apps and cards line up in columns; shorter,
+// since a wordmark needs less height than artwork.
+private val BigTileWidth = 161.dp
+private val BigTileHeight = 66.dp
 
 /** Wordmarks are sized for the 30 dp top-bar pill; tiles show them this much bigger. */
-private const val WordmarkScale = 2.1f
+private const val WordmarkScale = 1.9f
 
 /**
  * Large dock for shared/family TVs (dock position "below the hero"): a row of the apps' own
@@ -80,7 +83,7 @@ fun BigDock(
 	modifier: Modifier = Modifier,
 ) {
 	val byKey = remember(items) { items.associateBy { it.key } }
-	Row(modifier, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+	Row(modifier, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
 		apps.forEachIndexed { index, app ->
 			val requester = remember(app.key) { FocusRequester() }
 			LaunchedEffect(focusRequest) { if (focusRequest?.key == app.key) runCatching { requester.requestFocus() } }
@@ -115,8 +118,7 @@ private fun BigDockTile(
 	// Rest: dark tile, white wordmark. Focused: white tile, black wordmark (same as the top-bar pill).
 	Box(
 		modifier
-			.width(BigTileWidth)
-			.aspectRatio(16f / 9f)
+			.size(BigTileWidth, BigTileHeight)
 			.launcherFocus(interaction, cornerRadius = LauncherRadius.Card, ring = false)
 			.drawBehind {
 				// Rest: frosted glass over the hero (translucent white + hairline). Focused: white.
