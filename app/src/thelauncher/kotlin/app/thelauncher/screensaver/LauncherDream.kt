@@ -3,8 +3,10 @@ package app.thelauncher.screensaver
 import android.animation.AnimatorSet
 import android.animation.ObjectAnimator
 import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.RenderEffect
 import android.graphics.Shader
+import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.service.dreams.DreamService
@@ -13,6 +15,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.ViewOutlineProvider
 import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -20,7 +23,7 @@ import android.widget.LinearLayout
 import android.widget.TextClock
 import android.widget.TextView
 import androidx.core.content.res.ResourcesCompat
-import app.thelauncher.hero.HeroItem
+import app.thelauncher.config.LauncherConfig
 import app.thelauncher.hero.HeroRepository
 import app.thelauncher.images.Images
 import app.thelauncher.media.MediaSessions
@@ -40,10 +43,11 @@ import nl.ndat.tvlauncher.R
 import timber.log.Timber
 
 /**
- * The Launcher's screensaver (replaces Google's Backdrop). Large artwork from the hero's catalogs
- * (already cached on disk), slow crossfades with a gentle Ken Burns drift, a big clock. While
- * Spotify plays: the album art and track instead. Plain views + animators (no Compose), nothing
- * fetched except the images themselves.
+ * The Launcher's screensaver (replaces Google's Backdrop), laid out like Apple TV's: a full-screen
+ * image with a slow Ken Burns drift and crossfades, where-it-is + credit bottom left, a small clock
+ * bottom right. Images: photos (Bing, Reddit, Wikimedia, Unsplash; see [PhotoRepository]) and/or
+ * the hero's catalog art, per the phone page. While Spotify plays: the album and track instead.
+ * Plain views + animators (no Compose).
  *
  * Set it over adb (see THE-LAUNCHER.md):
  * settings put secure screensaver_components app.thelauncher.tv/app.thelauncher.screensaver.LauncherDream
@@ -51,11 +55,14 @@ import timber.log.Timber
 class LauncherDream : DreamService() {
 	private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 	private var slideshow: Job? = null
+	private val photos by lazy { PhotoRepository(applicationContext) }
 	private lateinit var front: ImageView
 	private lateinit var back: ImageView
+	private lateinit var info: LinearLayout
 	private lateinit var caption: TextView
+	private lateinit var credit: TextView
 	private lateinit var clockBox: LinearLayout
-	private lateinit var music: LinearLayout
+	private lateinit var music: FrameLayout
 	private lateinit var musicBackdrop: ImageView
 	private lateinit var musicArt: ImageView
 	private lateinit var musicTitle: TextView
@@ -73,7 +80,7 @@ class LauncherDream : DreamService() {
 		super.onDreamingStarted()
 		slideshow = scope.launch { runSlideshow() }
 		scope.launch { followMusic() }
-		scope.launch { driftClock() }
+		scope.launch { driftOverlay() }
 	}
 
 	override fun onDreamingStopped() {
@@ -88,33 +95,67 @@ class LauncherDream : DreamService() {
 
 	// ---- Slideshow -------------------------------------------------------------------------
 
+	private data class Slide(val url: String, val caption: String, val credit: String?, val photo: Photo? = null)
+
+	private suspend fun playlist(): List<Slide> {
+		val mix = LauncherConfig(applicationContext).screensaverMix
+		val photoSlides = if (mix == "movies") emptyList() else {
+			// Start from the cache at once; refresh in the background when stale (≤ every 12 h).
+			val cached = photos.cached()
+			val list = cached.ifEmpty { runCatching { photos.refreshIfStale() }.getOrNull().orEmpty() }
+			if (cached.isNotEmpty()) scope.launch { runCatching { photos.refreshIfStale() } }
+			list.map { Slide(it.url, it.caption, it.credit, it) }
+		}
+		val movieSlides = if (mix == "photos") emptyList() else HeroRepository(applicationContext).items.value
+			.mapNotNull { item ->
+				item.backdropUrl?.let { Slide(it.replace("/t/p/w780/", "/t/p/w1280/"), item.title, listOfNotNull(item.year, item.genres.firstOrNull()).joinToString(" · ").ifEmpty { null }) }
+			}
+		return when {
+			movieSlides.isEmpty() -> photoSlides.shuffled()
+			photoSlides.isEmpty() -> movieSlides.shuffled()
+			// Both: three photos, then one movie.
+			else -> {
+				val p = photoSlides.shuffled().iterator()
+				val m = movieSlides.shuffled().iterator()
+				buildList {
+					while (p.hasNext() || m.hasNext()) {
+						repeat(3) { if (p.hasNext()) add(p.next()) }
+						if (m.hasNext()) add(m.next())
+					}
+				}
+			}
+		}
+	}
+
 	private suspend fun runSlideshow() {
-		val items = HeroRepository(applicationContext).items.value
-			.filter { it.backdropUrl != null }
-			.shuffled()
-		if (items.isEmpty()) {
-			caption.text = ""
-			return // clock on black (no catalog set up yet)
+		val slides = playlist()
+		if (slides.isEmpty()) {
+			info.alpha = 0f
+			return // just the clock on black (offline, nothing cached yet)
 		}
 		var i = 0
+		var misses = 0
 		while (true) {
-			val item = items[i % items.size]
-			val image = load(largeBackdrop(item))
-			if (image != null) show(image, item)
+			val slide = slides[i % slides.size]
 			i++
+			val image = load(slide.url)
+			if (image == null) {
+				if (++misses >= slides.size) return
+				continue
+			}
+			misses = 0
+			show(image, slide)
+			slide.photo?.let { scope.launch { photos.track(it) } }
 			delay(SLIDE_MS)
 		}
 	}
 
 	private suspend fun load(url: String): Drawable? = runCatching {
-		val request = ImageRequest.Builder(this).data(url).size(1280, 720).build()
+		val request = ImageRequest.Builder(this).data(url).size(1920, 1080).build()
 		(Images.loader(this).execute(request) as? SuccessResult)?.drawable
 	}.onFailure { Timber.w(it, "Screensaver image failed") }.getOrNull()
 
-	/** The hero stores TMDB's w780 backdrops; the screensaver shows them full screen. */
-	private fun largeBackdrop(item: HeroItem): String = item.backdropUrl!!.replace("/t/p/w780/", "/t/p/w1280/")
-
-	private fun show(image: Drawable, item: HeroItem) {
+	private fun show(image: Drawable, slide: Slide) {
 		back.setImageDrawable(image)
 		back.alpha = 0f
 		// Ken Burns: slow zoom and pan, a different direction each slide.
@@ -139,9 +180,11 @@ class LauncherDream : DreamService() {
 			front.translationZ = Z_FRONT
 			back.translationZ = Z_BACK
 		}.start()
-		caption.animate().alpha(0f).setDuration(FADE_MS / 2).withEndAction {
-			caption.text = item.title
-			caption.animate().alpha(1f).setDuration(FADE_MS / 2).start()
+		info.animate().alpha(0f).setDuration(FADE_MS / 2).withEndAction {
+			caption.text = slide.caption
+			credit.text = slide.credit.orEmpty()
+			credit.visibility = if (slide.credit.isNullOrEmpty()) View.GONE else View.VISIBLE
+			info.animate().alpha(1f).setDuration(FADE_MS / 2).start()
 		}.start()
 	}
 
@@ -149,9 +192,8 @@ class LauncherDream : DreamService() {
 
 	private suspend fun followMusic() {
 		MediaSessions(applicationContext).state()
-			.map { it as? NowPlaying.Music }
-			.map { m -> m?.takeIf { it.playing } }
-			.distinctUntilChanged { a, b -> a?.title == b?.title && a?.artist == b?.artist && (a == null) == (b == null) }
+			.map { (it as? NowPlaying.Music)?.takeIf { m -> m.playing } }
+			.distinctUntilChanged { a, b -> a?.title == b?.title && a?.artist == b?.artist }
 			.collect { m ->
 				if (m == null) {
 					music.animate().alpha(0f).setDuration(FADE_MS).start()
@@ -161,18 +203,24 @@ class LauncherDream : DreamService() {
 					musicArt.setImageBitmap(m.art)
 					musicBackdrop.setImageBitmap(m.art)
 					musicTitle.text = m.title
-					musicArtist.text = listOfNotNull(m.album, m.artist).let { if (it.size == 2) "${it[0]} by ${it[1]}" else it.firstOrNull().orEmpty() }
+					musicArtist.text = when {
+						m.album != null && m.artist != null -> "${m.album} by ${m.artist}"
+						else -> m.album ?: m.artist.orEmpty()
+					}
 					music.animate().alpha(1f).setDuration(FADE_MS).start()
 				}
 			}
 	}
 
-	/** Moves the clock a few pixels every minute so nothing sits still on the panel for hours. */
-	private suspend fun driftClock() {
-		val px = 12f * resources.displayMetrics.density
+	/** Moves the clock and caption a few pixels every minute so nothing sits still on the panel for hours. */
+	private suspend fun driftOverlay() {
+		val px = 10f * resources.displayMetrics.density
 		while (true) {
 			delay(60_000)
-			clockBox.animate().translationX((-1..1).random() * px).translationY((-1..1).random() * px).setDuration(2_000).start()
+			val x = (-1..1).random() * px
+			val y = (-1..0).random() * px
+			clockBox.animate().translationX(x).translationY(y).setDuration(2_000).start()
+			info.animate().translationX(x).translationY(y).setDuration(2_000).start()
 		}
 	}
 
@@ -182,88 +230,95 @@ class LauncherDream : DreamService() {
 		val ctx = this
 		fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 		val sans = ResourcesCompat.getFont(ctx, R.font.instrument_sans)
-		val serif = ResourcesCompat.getFont(ctx, R.font.instrument_serif)
 		fun image() = ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-		fun text(sp: Float, color: Int, face: android.graphics.Typeface?) = TextView(ctx).apply {
+		fun text(sp: Float, color: Int, face: Typeface?, style: Int = Typeface.NORMAL) = TextView(ctx).apply {
 			setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
 			setTextColor(color)
-			typeface = face
-			setShadowLayer(12f, 0f, 2f, 0x99000000.toInt())
+			typeface = Typeface.create(face, style)
+			setShadowLayer(10f, 0f, 1f, 0x99000000.toInt())
+			maxLines = 1
+			ellipsize = android.text.TextUtils.TruncateAt.END
 		}
 
 		val root = FrameLayout(ctx).apply { setBackgroundColor(Color.BLACK) }
 		// Draw order is fixed with translationZ (the two images swap roles each slide).
 		back = image().also { it.translationZ = Z_BACK; root.addView(it, MATCH_PARENT, MATCH_PARENT) }
 		front = image().also { it.translationZ = Z_FRONT; root.addView(it, MATCH_PARENT, MATCH_PARENT) }
-		// Soft scrims so the clock and caption stay readable on bright artwork.
+		// A soft scrim along the bottom only, where the caption and clock sit.
 		root.addView(View(ctx).apply {
-			background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x80000000.toInt(), 0x00000000, 0x00000000, 0x99000000.toInt()))
+			background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0x00000000, 0x33000000, 0x8C000000.toInt()))
 			translationZ = 2f
 			outlineProvider = null
 		}, MATCH_PARENT, MATCH_PARENT)
 
-		caption = text(18f, 0xCCFFFFFF.toInt(), sans).also {
-			it.translationZ = 3f
-			root.addView(it, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply {
-				leftMargin = dp(48); bottomMargin = dp(36)
-			})
-		}
+		val bottomMargin = dp(36)
+		val sideMargin = dp(52)
 
+		// Bottom left: where it is, and who took it.
+		info = LinearLayout(ctx).apply {
+			orientation = LinearLayout.VERTICAL
+			translationZ = 3f
+			alpha = 0f
+		}
+		caption = text(20f, Color.WHITE, sans, Typeface.BOLD)
+		credit = text(13f, 0xB3FFFFFF.toInt(), sans)
+		info.addView(caption)
+		info.addView(credit)
+		root.addView(info, FrameLayout.LayoutParams(dp(760), WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply {
+			leftMargin = sideMargin; this.bottomMargin = bottomMargin
+		})
+
+		// Bottom right: a small clock and the date.
 		clockBox = LinearLayout(ctx).apply {
-			translationZ = 5f
 			orientation = LinearLayout.VERTICAL
 			gravity = Gravity.END
+			translationZ = 5f
 			addView(TextClock(ctx).apply {
 				format12Hour = "h:mm"; format24Hour = "HH:mm"
-				setTextSize(TypedValue.COMPLEX_UNIT_SP, 72f)
+				setTextSize(TypedValue.COMPLEX_UNIT_SP, 34f)
 				setTextColor(Color.WHITE)
-				typeface = serif
-				setShadowLayer(16f, 0f, 2f, 0x99000000.toInt())
+				typeface = Typeface.create(sans, Typeface.BOLD)
+				setShadowLayer(10f, 0f, 1f, 0x99000000.toInt())
 			})
 			addView(TextClock(ctx).apply {
-				format12Hour = "EEEE, d MMMM"; format24Hour = "EEEE, d MMMM"
-				setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-				setTextColor(0xCCFFFFFF.toInt())
+				format12Hour = "EEE, d MMMM"; format24Hour = "EEE, d MMMM"
+				setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+				setTextColor(0xB3FFFFFF.toInt())
 				typeface = sans
-				setShadowLayer(12f, 0f, 2f, 0x99000000.toInt())
+				setShadowLayer(10f, 0f, 1f, 0x99000000.toInt())
 			})
 		}
-		root.addView(clockBox, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
-			rightMargin = dp(48); topMargin = dp(28)
+		root.addView(clockBox, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply {
+			rightMargin = sideMargin; this.bottomMargin = bottomMargin
 		})
 
 		// Music: blurred, dimmed art fills the screen; the cover and track sit in the middle.
-		music = LinearLayout(ctx).apply {
+		music = FrameLayout(ctx).apply {
 			translationZ = 4f
-			outlineProvider = null
-			orientation = LinearLayout.VERTICAL
-			gravity = Gravity.CENTER
 			alpha = 0f
+			setBackgroundColor(Color.BLACK)
 		}
-		val musicLayer = FrameLayout(ctx)
 		musicBackdrop = image().apply {
 			setRenderEffect(RenderEffect.createBlurEffect(80f, 80f, Shader.TileMode.CLAMP))
 			alpha = 0.45f
 		}
-		musicLayer.addView(musicBackdrop, MATCH_PARENT, MATCH_PARENT)
+		music.addView(musicBackdrop, MATCH_PARENT, MATCH_PARENT)
 		val column = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
 		musicArt = ImageView(ctx).apply {
 			scaleType = ImageView.ScaleType.CENTER_CROP
 			clipToOutline = true
-			outlineProvider = object : android.view.ViewOutlineProvider() {
-				override fun getOutline(view: View, outline: android.graphics.Outline) =
+			outlineProvider = object : ViewOutlineProvider() {
+				override fun getOutline(view: View, outline: Outline) =
 					outline.setRoundRect(0, 0, view.width, view.height, 8f * resources.displayMetrics.density)
 			}
 			elevation = dp(12).toFloat()
 		}
-		column.addView(musicArt, LinearLayout.LayoutParams(dp(300), dp(300)).apply { bottomMargin = dp(24) })
-		musicTitle = text(28f, Color.WHITE, sans).apply { gravity = Gravity.CENTER }
+		column.addView(musicArt, LinearLayout.LayoutParams(dp(300), dp(300)).apply { this.bottomMargin = dp(24) })
+		musicTitle = text(28f, Color.WHITE, sans, Typeface.BOLD).apply { gravity = Gravity.CENTER }
 		musicArtist = text(18f, 0xB3FFFFFF.toInt(), sans).apply { gravity = Gravity.CENTER }
 		column.addView(musicTitle)
 		column.addView(musicArtist)
-		musicLayer.addView(column, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
-		music.addView(musicLayer, MATCH_PARENT, MATCH_PARENT)
-		music.setBackgroundColor(Color.BLACK)
+		music.addView(column, FrameLayout.LayoutParams(dp(700), WRAP_CONTENT, Gravity.CENTER))
 		root.addView(music, MATCH_PARENT, MATCH_PARENT)
 		return root
 	}

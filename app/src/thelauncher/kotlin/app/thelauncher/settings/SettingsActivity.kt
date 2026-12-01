@@ -150,6 +150,9 @@ class SettingsActivity : ComponentActivity() {
 					put("catalog_url", config.catalogManifestUrl.orEmpty())
 					put("catalog_names", buildJsonArray { config.catalogNames.forEach { add(JsonPrimitive(it)) } })
 					put("tmdb_set", config.hasOwnTmdbKey)
+					put("screensaver_sources", config.screensaverSources.joinToString(","))
+					put("screensaver_mix", config.screensaverMix)
+					put("unsplash_set", config.unsplashKey != null)
 				},
 			)
 			req.method == "POST" && req.path == "/api/catalogs" -> {
@@ -172,6 +175,10 @@ class SettingsActivity : ComponentActivity() {
 				val url = body["catalog_url"].str().orEmpty()
 				if (url.isNotEmpty() && !url.startsWith("https://")) return err("The addon URL must start with https://")
 				config.save(url, body["catalog_names"].str().orEmpty(), body["tmdb_key"].str())
+				body["screensaver_sources"].str()?.let { sources ->
+					val picked = sources.split(',').map { it.trim() }.filter { it in app.thelauncher.screensaver.PhotoRepository.ALL }
+					config.saveScreensaver(picked, body["screensaver_mix"].str() ?: "photos", body["unsplash_key"].str())
+				}
 				// Show it right away: update this screen, and refetch the hero for Home now.
 				kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { revision.value++ }
 				lifecycleScope.launch { runCatching { hero.refreshNow() } }

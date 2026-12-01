@@ -25,6 +25,21 @@ class LauncherConfig(context: Context) {
 	/** The user's own TMDB key (user-level, optional). Without it the addon's artwork is used. */
 	val tmdbKey: String? get() = prefs.getString(KEY_TMDB, null)?.takeIf { it.isNotBlank() }
 	val hasOwnTmdbKey: Boolean get() = tmdbKey != null
+	/** Screensaver photo sources (bing, reddit, wikimedia, unsplash), comma-separated. */
+	val screensaverSources: List<String>
+		get() = (prefs.getString(KEY_SS_SOURCES, null) ?: "bing,reddit,wikimedia,unsplash")
+			.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+	/** "photos" (default), "both" (photos + catalog art) or "movies". */
+	val screensaverMix: String get() = prefs.getString(KEY_SS_MIX, null)?.takeIf { it in listOf("photos", "both", "movies") } ?: "photos"
+	val unsplashKey: String? get() = prefs.getString(KEY_UNSPLASH, null)?.takeIf { it.isNotBlank() }
+
+	/** From the phone setup page. null unsplash = keep the current key. */
+	fun saveScreensaver(sources: List<String>, mix: String, unsplash: String?) = prefs.edit {
+		putString(KEY_SS_SOURCES, sources.joinToString(","))
+		putString(KEY_SS_MIX, mix)
+		if (!unsplash.isNullOrBlank()) putString(KEY_UNSPLASH, unsplash.trim())
+	}
+
 	/** Full-screen hero with Continue watching peeking in (default) vs. the classic split layout. */
 	val fullScreenHero: Boolean get() = prefs.getString("hero_layout", null) != "classic"
 
@@ -64,6 +79,9 @@ class LauncherConfig(context: Context) {
 		private const val KEY_CATALOG_NAME = "catalog_name"
 		private const val KEY_TMDB = "tmdb_key"
 		private const val KEY_SIMKL = "simkl_client_id"
+		private const val KEY_SS_SOURCES = "screensaver_sources"
+		private const val KEY_SS_MIX = "screensaver_mix"
+		private const val KEY_UNSPLASH = "unsplash_key"
 		private val EXTRAS = listOf(
 			"catalog_url" to KEY_CATALOG_URL,
 			"catalog_names" to KEY_CATALOG_NAME,
@@ -73,6 +91,9 @@ class LauncherConfig(context: Context) {
 			"youtube_key" to "youtube_key",
 			// "full" (default) or "classic".
 			"hero_layout" to "hero_layout",
+			"screensaver_sources" to KEY_SS_SOURCES,
+			"screensaver_mix" to KEY_SS_MIX,
+			"unsplash_key" to KEY_UNSPLASH,
 		)
 	}
 }

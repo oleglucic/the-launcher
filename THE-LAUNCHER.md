@@ -34,7 +34,8 @@ Without `youtube_key` it only logs key names (`adb logcat | grep "Key seen"`) so
 Turn off: `adb shell settings delete secure enabled_accessibility_services`.
 
 ## Screensaver
-The Launcher's screensaver (catalog artwork with slow crossfades and a clock; album art while
+The Launcher's screensaver (Apple TV layout: photos from Bing, Reddit, Wikimedia and optionally Unsplash,
+and/or catalog art, chosen on the phone page; album art while
 Spotify plays). Turn on / back to Google's:
 ```
 adb shell settings put secure screensaver_components app.thelauncher.tv/app.thelauncher.screensaver.LauncherDream

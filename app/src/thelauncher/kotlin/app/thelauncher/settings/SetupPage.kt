@@ -46,6 +46,23 @@ internal object SetupPage {
     <p class="hint">Adds textless backdrops and title logos. Free at themoviedb.org → Settings → API.</p>
   </section>
 
+  <section>
+    <h2>Screensaver photos</h2>
+    <label class="cat"><input type="checkbox" class="src" value="bing"> <span>Bing photo of the day</span></label>
+    <label class="cat"><input type="checkbox" class="src" value="reddit"> <span>Reddit EarthPorn + CityPorn</span></label>
+    <label class="cat"><input type="checkbox" class="src" value="wikimedia"> <span>Wikimedia picture of the day</span></label>
+    <label class="cat"><input type="checkbox" class="src" value="unsplash"> <span>Unsplash (needs your key)</span></label>
+    <label for="mix">Show</label>
+    <select id="mix" style="width:100%;padding:11px 12px;border-radius:6px;border:1px solid #2a2a2a;background:#0a0a0a;color:#fff;font-size:15px">
+      <option value="photos">Photos only</option>
+      <option value="both">Photos and movie art</option>
+      <option value="movies">Movie art only</option>
+    </select>
+    <label for="unsplash">Unsplash Access Key (optional)</label>
+    <input id="unsplash" type="password" placeholder="Free at unsplash.com/developers" autocomplete="off">
+    <p class="hint">While Spotify plays, the screensaver shows the album instead.</p>
+  </section>
+
   <button onclick="save()">Save to TV</button>
   <div id="toast"></div>
 </main>
@@ -77,6 +94,9 @@ async function save() {
   const names = (boxes.length && picked.length < boxes.length) ? [...new Set(picked)].join("|") : "";
   const body = { catalog_url: document.getElementById("url").value.trim(), catalog_names: names };
   const tmdb = document.getElementById("tmdb").value.trim(); if (tmdb) body.tmdb_key = tmdb;
+  body.screensaver_sources = [...document.querySelectorAll(".src")].filter(b => b.checked).map(b => b.value).join(",");
+  body.screensaver_mix = document.getElementById("mix").value;
+  const us = document.getElementById("unsplash").value.trim(); if (us) body.unsplash_key = us;
   const r = await api("/api/save", body);
   toast(r.error || "Saved. The TV updates when you go back to Home.");
 }
@@ -85,6 +105,10 @@ api("/api/state").then(s => {
   chosen = s.catalog_names || [];
   if (s.tmdb_set) document.getElementById("tmdb").placeholder = "Saved (enter a new key to replace)";
   if (s.catalog_url) loadCatalogs();
+  const srcs = (s.screensaver_sources || "").split(",");
+  document.querySelectorAll(".src").forEach(b => b.checked = srcs.includes(b.value));
+  document.getElementById("mix").value = s.screensaver_mix || "photos";
+  if (s.unsplash_set) document.getElementById("unsplash").placeholder = "Saved (enter a new key to replace)";
 });
 </script>
 </body></html>
