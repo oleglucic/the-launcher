@@ -236,7 +236,7 @@ class LauncherDream : DreamService() {
 			// Serbian TV: captions are descriptions ("Brown bear fishing in river, Katmai…"), so they're
 			// translated (cached on the TV after the first time).
 			if (slide.photo != null && app.thelauncher.designsystem.L10n.serbian) scope.launch {
-				translator.toSerbian(slide.caption)?.let { if (caption.tag == slide.url) caption.text = it }
+				translator.captionToSerbian(slide.caption)?.let { if (caption.tag == slide.url) caption.text = it }
 			}
 			caption.tag = slide.url
 			credit.text = if (slide.photo != null) localizedCredit(slide.credit.orEmpty()) else slide.credit.orEmpty()

@@ -39,9 +39,16 @@ class Translator(context: Context) {
 	private var cache: MutableMap<String, String>? = null
 	private val serializer = MapSerializer(String.serializer(), String.serializer())
 
-	suspend fun toSerbian(english: String): String? {
+	/** Short photo captions: names protected, see [CaptionTranslation]. */
+	suspend fun captionToSerbian(english: String): String? {
+		val (masked, names) = CaptionTranslation.protect(english.trim())
+		val translated = toSerbian(masked, keyPrefix = "c2:") ?: return null
+		return CaptionTranslation.restore(translated, names, english)
+	}
+
+	suspend fun toSerbian(english: String, keyPrefix: String = ""): String? {
 		val text = english.trim().take(1500).ifEmpty { return null }
-		val key = text.hashCode().toString() + ":" + text.length
+		val key = keyPrefix + text.hashCode().toString() + ":" + text.length
 		mutex.withLock {
 			val map = cache ?: load().also { cache = it }
 			map[key]?.let { return it }

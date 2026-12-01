@@ -172,8 +172,13 @@ class PhotoRepository(private val context: Context) {
 		return (Http.json.parseToJsonElement(text) as? JsonArray).orEmpty().mapNotNull { e ->
 			val o = e.jsonObject
 			val raw = o["urls"]?.jsonObject?.str("raw") ?: return@mapNotNull null
+			// Prefer the place, then Unsplash's own generated description; the author's text only when
+			// it's a clean description (no links, handles, "support me on PayPal"…).
 			val place = o["location"]?.jsonObject?.str("name")
-			val caption = place ?: o.str("description") ?: o.str("alt_description")?.replaceFirstChar { it.uppercase() } ?: ""
+			val caption = place
+				?: o.str("alt_description")?.replaceFirstChar { it.uppercase() }
+				?: o.str("description")?.takeIf { isCleanCaption(it) }
+				?: ""
 			val author = o["user"]?.jsonObject?.str("name")
 			Photo(
 				url = "$raw&w=1920&q=80&fm=jpg&fit=max",
@@ -202,6 +207,14 @@ class PhotoRepository(private val context: Context) {
 			else -> "${parts.dropLast(1).joinToString(" / ")} · ${parts.last()}"
 		}
 	}
+
+	private val junk = Regex(
+		"""https?://|www\.|@\w|\.com|paypal|patreon|ko-?fi|buy ?me|donat|support (me|my)|follow (me|my)|instagram|insta|tiktok|youtube|subscribe|my (shop|store|website|portfolio)|check out|link in|dm me|e-?mail|contact|available for|hire|thank you|thanks for""",
+		RegexOption.IGNORE_CASE,
+	)
+
+	/** A user-written Unsplash description that reads like a caption (short, no promotion). */
+	private fun isCleanCaption(text: String) = text.length in 3..120 && !junk.containsMatchIn(text) && text.count { it == '#' } == 0
 
 	private fun JsonObject.str(name: String) = this[name]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
 	private fun JsonObject.int(name: String) = this[name]?.jsonPrimitive?.let { it.intOrNull ?: it.doubleOrNull?.toInt() }
