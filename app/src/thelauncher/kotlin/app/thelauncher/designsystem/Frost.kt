@@ -44,7 +44,30 @@ import kotlinx.coroutines.withContext
  * TV supports it (Launcher settings), with this as the fallback.
  */
 object Frost {
-	private val cache = LruCache<String, ImageBitmap>(2)
+	private val cache = LruCache<String, ImageBitmap>(4) // current, next (prefetched), previous
+	private val tones = LruCache<String, Float>(8)
+
+	/** Called by the backdrop composer with the finished (software) image: blur a small copy. */
+	fun storeFromComposed(url: String, composed: Bitmap) {
+		val small = Bitmap.createScaledBitmap(composed, 96, 54, true).let { if (it === composed) it.copy(Bitmap.Config.ARGB_8888, true) else it }
+		repeat(3) { boxBlur(small, 3) }
+		tones.put(url, lowerBrightness(small))
+		cache.put(url, small.asImageBitmap())
+	}
+
+	/** Brightness (0..1) behind the hero buttons, apps and cards, from the finished image. */
+	fun tone(url: String): Float? = tones.get(url)
+
+	private fun lowerBrightness(b: Bitmap): Float {
+		var sum = 0f
+		var n = 0
+		for (y in (b.height * 0.6f).toInt() until b.height) for (x in 0 until (b.width * 0.8f).toInt()) {
+			val c = b.getPixel(x, y)
+			sum += 0.2126f * (c shr 16 and 0xFF) / 255f + 0.7152f * (c shr 8 and 0xFF) / 255f + 0.0722f * (c and 0xFF) / 255f
+			n++
+		}
+		return if (n == 0) 0f else sum / n
+	}
 
 	suspend fun blurred(context: Context, url: String): ImageBitmap? = cache.get(url) ?: withContext(Dispatchers.Default) {
 		val request = ImageRequest.Builder(context).data(url).size(96, 54).allowHardware(false).build()

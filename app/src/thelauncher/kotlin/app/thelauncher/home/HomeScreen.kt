@@ -353,7 +353,8 @@ private fun HomeContent(
 	LaunchedEffect(current?.backdropUrl, media.nowPlaying::class) {
 		val url = current?.backdropUrl
 		glassTarget = if (media.nowPlaying != NowPlaying.None || url == null) 0f
-		else runCatching { app.thelauncher.hero.BackdropTone.lowerBrightness(toneContext, url) }.getOrDefault(0f)
+		else app.thelauncher.designsystem.Frost.tone(url)
+			?: runCatching { app.thelauncher.hero.BackdropTone.lowerBrightness(toneContext, url) }.getOrDefault(0f)
 	}
 	val glassTone by animateFloatAsState(glassTarget, tween(LauncherMotion.Crossfade), label = "glassTone")
 	var frost by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }

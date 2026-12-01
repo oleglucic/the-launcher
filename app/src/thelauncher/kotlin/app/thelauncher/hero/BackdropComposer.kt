@@ -71,6 +71,9 @@ object BackdropComposer {
 				)
 				canvas.drawRect(0f, 0f, w.toFloat(), top, paint)
 			}
+			// Frosted glass and its light/dark tint come from this finished image, so the glass shows
+			// exactly what's behind it (black where the picture fades to black).
+			app.thelauncher.designsystem.Frost.storeFromComposed(url, out)
 			(out.copy(Bitmap.Config.HARDWARE, false)?.also { out.recycle() } ?: out).asImageBitmap()
 		}
 		cache.put(key(url, w, h), composed)

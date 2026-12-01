@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import app.thelauncher.designsystem.frostedPanel
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.border
 import androidx.compose.runtime.setValue
@@ -308,7 +309,7 @@ private fun SettingsScreen(
 				// Lighter over the system blur; else our frosted copy of Home's picture; else flat and dense.
 				.then(
 					if (windowBlur) Modifier.background(Color(0xA6141517), LauncherShapes.Panel)
-					else app.thelauncher.designsystem.frostedPanelModifier(frost, Color(0xA6141517), Color(0xEB141517), app.thelauncher.designsystem.LauncherRadius.Panel),
+					else Modifier.frostedPanel(frost, Color(0xA6141517), Color(0xEB141517), app.thelauncher.designsystem.LauncherRadius.Panel),
 				)
 				.padding(28.dp)
 				.verticalScroll(scroll),
