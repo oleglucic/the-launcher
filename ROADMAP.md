@@ -156,6 +156,17 @@ One row, sources mixed by last watched, each card with a small app badge; each s
   minute or so only during the match; goal = brief, subtle highlight. Nothing polls when no
   followed match is live. First step toward the sports hub above.
 
+## Branding (requested 2026-12-01)
+Bring the whole project's branding together: keep what's good, improve what's weak, invent
+what's missing.
+- **Audit what exists:** name ("The Launcher"), app icon and TV banner, type (Instrument Sans +
+  Instrument Serif), colours and radii (tokens), motion, screensaver look, phone setup page,
+  Spotify callback page (GitHub Pages), README/screenshots, release notes, QR/setup screens.
+- **Decide:** final name (is "The Launcher" searchable/ownable?), wordmark + logo mark, app icon
+  and Android TV banner, accent colour (if any), tone of voice for all UI text.
+- **Apply everywhere:** TV app, phone page, GitHub Pages, README, release notes, Reddit post,
+  screenshots; a small brand sheet (logo, colours, type, do/don't) in the repo.
+
 ## Make the repo ready to share (Reddit), later (Oleg, 2026-12-01)
 - README for the fork: what it is, screenshots taken on the TV, features, install/setup,
   recovery, credits (upstream tv-launcher, TMDB attribution, Simple Icons, fonts), license.
