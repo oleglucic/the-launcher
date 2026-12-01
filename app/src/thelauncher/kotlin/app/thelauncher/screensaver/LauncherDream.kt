@@ -57,6 +57,7 @@ class LauncherDream : DreamService() {
 	private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 	private var slideshow: Job? = null
 	private val photos by lazy { PhotoRepository(applicationContext) }
+	private val translator by lazy { app.thelauncher.net.Translator(applicationContext) }
 	private val slideMs by lazy { LauncherConfig(applicationContext).screensaverSeconds * 1000L }
 	private lateinit var front: ImageView
 	private lateinit var back: ImageView
@@ -232,6 +233,12 @@ class LauncherDream : DreamService() {
 		}.start()
 		info.animate().alpha(0f).setDuration(FADE_MS / 2).withEndAction {
 			caption.text = slide.caption
+			// Serbian TV: descriptive captions (Wikimedia, Unsplash) translated, cached after the first time.
+			// Bing's captions are the pictures' official titles and stay as published.
+			if (slide.photo != null && slide.photo.source != PhotoRepository.BING && app.thelauncher.designsystem.L10n.serbian) scope.launch {
+				translator.toSerbian(slide.caption)?.let { if (caption.tag == slide.url) caption.text = it }
+			}
+			caption.tag = slide.url
 			credit.text = if (slide.photo != null) localizedCredit(slide.credit.orEmpty()) else slide.credit.orEmpty()
 			credit.visibility = if (slide.credit.isNullOrEmpty()) View.GONE else View.VISIBLE
 			// Burn-in care without visible motion: the caption only shifts while it's hidden.
@@ -250,7 +257,9 @@ class LauncherDream : DreamService() {
 		if (credit.isEmpty()) return credit
 		val unsplash = Regex("^Photo by (.+) on Unsplash$").find(credit)
 		val who = unsplash?.let { "${it.groupValues[1]} · Unsplash" } ?: credit.removePrefix("Photo by ")
-		return app.thelauncher.designsystem.L10n.tr("Photo: $who", "Foto: $who")
+		// English reads as a sentence; Serbian uses the press-credit form ("Foto: …"), since a
+		// sentence would need the photographer's gender (snimio / snimila).
+		return app.thelauncher.designsystem.L10n.tr("Photo by $who", "Foto: $who")
 	}
 
 	// ---- Music -----------------------------------------------------------------------------

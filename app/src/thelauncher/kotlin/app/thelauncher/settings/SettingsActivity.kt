@@ -166,6 +166,8 @@ class SettingsActivity : ComponentActivity() {
 					put("screensaver_mix", config.screensaverMix)
 					put("screensaver_seconds", config.screensaverSeconds.toString())
 					put("screensaver_caption", config.screensaverCaption)
+					put("translator_set", config.translatorKey != null)
+					put("translator_region", config.translatorRegion.orEmpty())
 					val loc = app.thelauncher.home.Repos.weather(this@SettingsActivity).location
 					loc.auto()?.let { put("location_auto", it.name + (if (it.source == "ip") " (by internet address)" else " (by Wi-Fi)")) }
 					loc.manual()?.let { put("location_manual", it.name) }
@@ -221,6 +223,8 @@ class SettingsActivity : ComponentActivity() {
 				val url = body["catalog_url"].str().orEmpty()
 				if (url.isNotEmpty() && !url.startsWith("https://")) return err("The addon URL must start with https://")
 				config.save(url, body["catalog_names"].str().orEmpty(), body["tmdb_key"].str())
+				body["translator_key"].str()?.let { config.set("translator_key", it) }
+				body["translator_region"].str()?.let { config.set("translator_region", it) }
 				body["screensaver_sources"].str()?.let { sources ->
 					val picked = sources.split(',').map { it.trim() }.filter { it in app.thelauncher.screensaver.PhotoRepository.ALL }
 					config.saveScreensaver(picked, body["screensaver_mix"].str() ?: "photos", body["unsplash_key"].str(), body["screensaver_seconds"].str(), body["screensaver_caption"].str())

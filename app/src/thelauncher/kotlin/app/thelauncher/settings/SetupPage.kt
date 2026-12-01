@@ -57,6 +57,15 @@ internal object SetupPage {
   </section>
 
   <section>
+    <h2>Translation (optional)</h2>
+    <label for="mskey">Microsoft Translator key</label>
+    <input id="mskey" type="password" placeholder="Leave empty to use the free fallback" autocomplete="off">
+    <label for="msregion">Region</label>
+    <input id="msregion" type="text" placeholder="e.g. westeurope" autocomplete="off" autocapitalize="off">
+    <p class="hint">Used when the TV is in Serbian, for descriptions and photo captions only available in English. Free tier: 2 million characters a month (Azure portal → Translator).</p>
+  </section>
+
+  <section>
     <h2>Screensaver photos</h2>
     <label class="cat"><input type="checkbox" class="src" value="bing"> <span>Bing photo of the day</span></label>
     <label class="cat"><input type="checkbox" class="src" value="reddit"> <span>Reddit EarthPorn + CityPorn (blocked by Reddit right now)</span></label>
@@ -148,6 +157,8 @@ async function save() {
   body.screensaver_mix = document.getElementById("mix").value;
   body.screensaver_seconds = document.getElementById("secs").value;
   body.screensaver_caption = document.getElementById("cap").value;
+  const mk = document.getElementById("mskey").value.trim(); if (mk) body.translator_key = mk;
+  const mr = document.getElementById("msregion").value.trim(); if (mr) body.translator_region = mr;
   const us = document.getElementById("unsplash").value.trim(); if (us) body.unsplash_key = us;
   const r = await api("/api/save", body);
   toast(r.error || "Saved. The TV updates when you go back to Home.");
@@ -158,6 +169,8 @@ api("/api/state").then(s => {
   if (s.tmdb_set) document.getElementById("tmdb").placeholder = "Saved (enter a new key to replace)";
   if (s.catalog_url) loadCatalogs();
   showLoc(s);
+  if (s.translator_set) document.getElementById("mskey").placeholder = "Saved (enter a new key to replace)";
+  document.getElementById("msregion").value = s.translator_region || "";
   const srcs = (s.screensaver_sources || "").split(",");
   document.querySelectorAll(".src").forEach(b => b.checked = srcs.includes(b.value));
   document.getElementById("mix").value = s.screensaver_mix || "photos";

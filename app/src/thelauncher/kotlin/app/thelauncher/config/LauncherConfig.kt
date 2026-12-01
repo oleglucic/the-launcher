@@ -38,6 +38,9 @@ class LauncherConfig(context: Context) {
 	val screensaverSeconds: Int get() = prefs.getString(KEY_SS_SECONDS, null)?.toIntOrNull()?.coerceIn(10, 600) ?: 60
 	/** "always" (default) or "brief" (place + credit for a few seconds, then hidden). */
 	val screensaverCaption: String get() = if (prefs.getString(KEY_SS_CAPTION, null) == "brief") "brief" else "always"
+	/** Microsoft Translator (optional, phone page): key and Azure region, e.g. "westeurope". */
+	val translatorKey: String? get() = prefs.getString("translator_key", null)?.takeIf { it.isNotBlank() }
+	val translatorRegion: String? get() = prefs.getString("translator_region", null)?.takeIf { it.isNotBlank() }
 	val unsplashKey: String? get() = prefs.getString(KEY_UNSPLASH, null)?.takeIf { it.isNotBlank() }
 
 	/** From the phone setup page. null unsplash = keep the current key. */
@@ -115,6 +118,8 @@ class LauncherConfig(context: Context) {
 			// "top" (default) or "below".
 			"dock_position" to "dock_position",
 			"move_input" to "move_input",
+			"translator_key" to "translator_key",
+			"translator_region" to "translator_region",
 			"screensaver_sources" to KEY_SS_SOURCES,
 			"screensaver_mix" to KEY_SS_MIX,
 			"unsplash_key" to KEY_UNSPLASH,
