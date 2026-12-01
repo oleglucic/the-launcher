@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import app.thelauncher.designsystem.Durations
@@ -274,7 +275,8 @@ private fun SettingsScreen(
 				.fillMaxHeight()
 				.width(560.dp)
 				.padding(24.dp)
-				.background(Color(0xFC141517), LauncherShapes.Panel)
+				.background(Color(0xE0141517), LauncherShapes.Panel)
+				.border(1.dp, app.thelauncher.designsystem.LauncherColors.GlassBorder, LauncherShapes.Panel)
 				.padding(28.dp)
 				.verticalScroll(scroll),
 		) {

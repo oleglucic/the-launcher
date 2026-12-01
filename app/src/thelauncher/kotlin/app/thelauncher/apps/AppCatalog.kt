@@ -83,7 +83,7 @@ object AppCatalog {
 					?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return@mapNotNull null
 				LauncherItem(
 					key = pkg,
-					label = info.activityInfo.loadLabel(pm).toString(),
+					label = app.thelauncher.designsystem.L10n.toLatin(info.activityInfo.loadLabel(pm).toString()),
 					launchIntent = intent,
 					packageName = pkg,
 					isSystemApp = info.activityInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0,
@@ -111,7 +111,7 @@ object AppCatalog {
 		// An input set as "move_input" (adb / settings) shows as the Move set-top box.
 		val moveInput = app.thelauncher.config.LauncherConfig(context).moveInput
 		fun label(info: TvInputInfo) = runCatching {
-			(info.loadCustomLabel(context) ?: info.loadLabel(context)).toString()
+			app.thelauncher.designsystem.L10n.toLatin((info.loadCustomLabel(context) ?: info.loadLabel(context)).toString())
 		}.getOrDefault("HDMI")
 
 		return hdmi

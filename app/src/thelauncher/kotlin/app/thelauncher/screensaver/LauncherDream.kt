@@ -226,7 +226,7 @@ class LauncherDream : DreamService() {
 		}.start()
 		info.animate().alpha(0f).setDuration(FADE_MS / 2).withEndAction {
 			caption.text = slide.caption
-			credit.text = slide.credit.orEmpty()
+			credit.text = localizedCredit(slide.credit.orEmpty())
 			credit.visibility = if (slide.credit.isNullOrEmpty()) View.GONE else View.VISIBLE
 			// Burn-in care without visible motion: the caption only shifts while it's hidden.
 			info.translationX = (-1..1).random() * nudgePx
@@ -237,6 +237,14 @@ class LauncherDream : DreamService() {
 			}.start()
 			nightDim.animate().alpha(if (isNight()) 0.25f else 0f).setDuration(FADE_MS).start()
 		}.start()
+	}
+
+	/** Credits are stored in English ("Photo by X on Unsplash"); show them in the UI language. */
+	private fun localizedCredit(credit: String): String {
+		val unsplash = Regex("^Photo by (.+) on Unsplash$").find(credit)
+		if (unsplash != null) return app.thelauncher.designsystem.L10n.tr(credit, "Fotografija: ${unsplash.groupValues[1]}, Unsplash")
+		if (credit.startsWith("Photo by ")) return credit.removePrefix("Photo by ")
+		return credit
 	}
 
 	// ---- Music -----------------------------------------------------------------------------

@@ -1,6 +1,7 @@
 package app.thelauncher.weather
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,7 +61,8 @@ fun WeatherPanel(weather: Weather, onClose: () -> Unit, modifier: Modifier = Mod
 			.width(420.dp)
 			.padding(vertical = 24.dp)
 			.padding(end = 24.dp)
-			.background(Color(0xFC141517), LauncherShapes.Panel)
+			.background(Color(0xE0141517), LauncherShapes.Panel)
+				.border(1.dp, app.thelauncher.designsystem.LauncherColors.GlassBorder, LauncherShapes.Panel)
 			.focusRequester(focus)
 			.focusable()
 			.onPreviewKeyEvent { e ->

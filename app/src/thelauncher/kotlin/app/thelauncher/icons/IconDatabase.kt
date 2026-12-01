@@ -36,6 +36,11 @@ data class IconEntry(
 	val wordmarkHeight: Dp = 13.dp,
 	/** Name in the dock when it differs from the app's own (TizenTube → "YouTube"). */
 	val dockLabel: String? = null,
+	/** Large dock: the wordmark's colour when focused (white tile). Null → black. */
+	val brandColor: Long? = null,
+	/** Large dock: multi-colour wordmarks drawn as-is instead of tinted (YouTube's play box). */
+	@DrawableRes val wordmarkOnDark: Int? = null,
+	@DrawableRes val wordmarkOnLight: Int? = null,
 )
 
 object IconDatabase {
@@ -55,30 +60,31 @@ object IconDatabase {
 	private val youtube = IconEntry(
 		Glyph.Drawable(R.drawable.dock_glyph_youtube), R.drawable.dock_wordmark_youtube,
 		glyphSize = DpSize(16.0.dp, 11.3.dp), wordmarkHeight = 9.5.dp, dockLabel = "YouTube",
+		wordmarkOnDark = R.drawable.dock_wordmark_youtube_white, wordmarkOnLight = R.drawable.dock_wordmark_youtube_color,
 	)
 
 	private val entries: Map<String, IconEntry> = mapOf(
 		NUVIO to IconEntry(
 			Glyph.Drawable(R.drawable.dock_glyph_nuvio), R.drawable.dock_wordmark_nuvio, wordmarkIsMask = true,
-			glyphSize = DpSize(14.8.dp, 16.4.dp), wordmarkHeight = 15.dp,
+			glyphSize = DpSize(14.8.dp, 16.4.dp), wordmarkHeight = 15.dp, brandColor = 0xFF1B2140,
 		),
 		SPOTIFY to IconEntry(
 			Glyph.Drawable(R.drawable.dock_glyph_spotify), R.drawable.dock_wordmark_spotify,
-			glyphSize = DpSize(15.6.dp, 15.6.dp), wordmarkHeight = 14.5.dp,
+			glyphSize = DpSize(15.6.dp, 15.6.dp), wordmarkHeight = 14.5.dp, brandColor = 0xFF1DB954,
 		),
 		TIZENTUBE to youtube,
 		STOCK_YOUTUBE to youtube,
 		MOVE to IconEntry(
 			Glyph.Drawable(R.drawable.dock_glyph_move), R.drawable.dock_wordmark_move, wordmarkIsMask = true,
-			glyphSize = DpSize(16.6.dp, 16.7.dp), wordmarkHeight = 8.5.dp, dockLabel = "Move", // all-caps wordmark: cap height = its height
+			glyphSize = DpSize(16.6.dp, 16.7.dp), wordmarkHeight = 8.5.dp, dockLabel = "Move", brandColor = 0xFFE4242B, // all-caps wordmark: cap height = its height
 		),
 		MOVE_INPUT to IconEntry(
 			Glyph.Drawable(R.drawable.dock_glyph_move), R.drawable.dock_wordmark_move, wordmarkIsMask = true,
-			glyphSize = DpSize(16.6.dp, 16.7.dp), wordmarkHeight = 8.5.dp, dockLabel = "Move", // all-caps wordmark: cap height = its height
+			glyphSize = DpSize(16.6.dp, 16.7.dp), wordmarkHeight = 8.5.dp, dockLabel = "Move", brandColor = 0xFFE4242B, // all-caps wordmark: cap height = its height
 		),
 		PLAYSTATION_INPUT to IconEntry(
 			Glyph.Drawable(R.drawable.dock_glyph_playstation), R.drawable.dock_wordmark_playstation,
-			glyphSize = DpSize(19.0.dp, 14.7.dp), wordmarkHeight = 13.dp, dockLabel = "PlayStation",
+			glyphSize = DpSize(19.0.dp, 14.7.dp), wordmarkHeight = 13.dp, dockLabel = "PlayStation", brandColor = 0xFF0070D1,
 		),
 		app.thelauncher.apps.AppCatalog.SETTINGS_KEY to IconEntry(Glyph.Vector(LauncherIcons.Settings), glyphSize = DpSize(17.3.dp, 17.3.dp), dockLabel = "Launcher"),
 		SETTINGS to IconEntry(Glyph.Vector(LauncherIcons.Settings), glyphSize = DpSize(17.3.dp, 17.3.dp), dockLabel = "Settings"),

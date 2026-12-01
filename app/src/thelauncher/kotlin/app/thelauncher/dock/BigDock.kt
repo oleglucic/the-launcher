@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
@@ -118,9 +119,13 @@ private fun BigDockTile(
 			.aspectRatio(16f / 9f)
 			.launcherFocus(interaction, cornerRadius = LauncherRadius.Card, ring = false)
 			.drawBehind {
-				drawRoundRect(
-					lerp(Color(0xFF1C1D20), Color.White, progress),
-					cornerRadius = androidx.compose.ui.geometry.CornerRadius(LauncherRadius.Card.toPx()),
+				// Rest: frosted glass over the hero (translucent white + hairline). Focused: white.
+				val radius = androidx.compose.ui.geometry.CornerRadius(LauncherRadius.Card.toPx())
+				drawRoundRect(lerp(LauncherColors.GlassFillStrong.copy(alpha = 0.16f), Color.White, progress), cornerRadius = radius)
+				if (progress < 1f) drawRoundRect(
+					LauncherColors.GlassBorder.copy(alpha = LauncherColors.GlassBorder.alpha * (1f - progress)),
+					cornerRadius = radius,
+					style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()),
 				)
 			}
 			.onPreviewKeyEvent { e ->
@@ -139,13 +144,21 @@ private fun BigDockTile(
 			},
 		contentAlignment = Alignment.Center,
 	) {
-		val fg = lerp(Color.White, Color.Black, progress)
+		// Focused, the wordmark takes its brand colour (Spotify green, Move red…); YouTube switches
+		// to its own two-colour artwork so the play triangle stays visible.
+		val brand = entry?.brandColor?.let { Color(it) } ?: Color.Black
+		val fg = lerp(Color.White, brand, progress)
 		val tint = ColorFilter.tint(fg)
+		val wordmarkSize = Modifier.height((entry?.wordmarkHeight ?: 13.dp) * WordmarkScale)
 		when {
+			entry?.wordmarkOnDark != null && entry.wordmarkOnLight != null -> Box(contentAlignment = Alignment.Center) {
+				Image(painterResource(entry.wordmarkOnDark), app.label, wordmarkSize.graphicsLayer { alpha = 1f - progress }, contentScale = ContentScale.FillHeight)
+				Image(painterResource(entry.wordmarkOnLight), null, wordmarkSize.graphicsLayer { alpha = progress }, contentScale = ContentScale.FillHeight)
+			}
 			entry?.wordmark != null -> Image(
 				painterResource(entry.wordmark),
 				app.label,
-				Modifier.height(entry.wordmarkHeight * WordmarkScale),
+				wordmarkSize,
 				contentScale = ContentScale.FillHeight,
 				colorFilter = tint,
 			)
