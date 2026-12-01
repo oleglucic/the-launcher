@@ -99,6 +99,16 @@ class LocationRepository(private val context: Context) {
 
 	private suspend fun androidName(lat: Double, lon: Double): String? {
 		if (!Geocoder.isPresent()) return null
+		if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
+			// Android 11/12: the older blocking call, off the main thread.
+			return withTimeoutOrNull(8_000) {
+				withContext(Dispatchers.IO) {
+					@Suppress("DEPRECATION")
+					runCatching { Geocoder(context, Locale.ENGLISH).getFromLocation(lat, lon, 1)?.firstOrNull() }.getOrNull()
+						?.let { it.locality ?: it.subAdminArea ?: it.adminArea }
+				}
+			}
+		}
 		return withTimeoutOrNull(8_000) {
 			suspendCancellableCoroutine { cont ->
 				runCatching {

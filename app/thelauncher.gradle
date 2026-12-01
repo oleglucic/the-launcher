@@ -17,8 +17,8 @@ def hasSigning = keystorePath != null && new File(keystorePath).exists()
 android {
 	defaultConfig {
 		applicationId = "app.thelauncher.tv"
-		// Built for one TV (Android 14). A high minSdk lets R8 drop compat code paths.
-		minSdk = 34
+		// Android 11+ (the family TV runs 11); newer APIs are guarded by SDK_INT checks.
+		minSdk = 30
 		// The launcher's Simkl app id (app-level, public by design for device sign-in). CI secret.
 		buildConfigField "String", "SIMKL_CLIENT_ID", "\"${System.getenv("SIMKL_CLIENT_ID") ?: ""}\""
 		buildConfigField "String", "SPOTIFY_CLIENT_ID", "\"${System.getenv("SPOTIFY_CLIENT_ID") ?: ""}\""
