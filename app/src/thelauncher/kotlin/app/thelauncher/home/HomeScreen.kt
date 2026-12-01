@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -106,6 +107,7 @@ fun HomeRoot(
 	media: HomeMedia,
 	homeFocusNonce: Int,
 	actions: HomeActions,
+	fullScreenHero: Boolean = true,
 ) {
 	var allAppsOpen by remember { mutableStateOf(false) }
 	val idle = remember { Idle() }
@@ -191,6 +193,7 @@ fun HomeRoot(
 				},
 				onOpenAllApps = { dockFocus = null; allAppsOpen = true },
 				onOpenNuvio = actions::openNuvio,
+				fullScreenHero = fullScreenHero,
 			)
 		}
 		if (allAppsReady || allAppsOpen || sliding) {
@@ -254,6 +257,7 @@ private fun HomeContent(
 	onDockMoveEnd: (Boolean) -> Unit,
 	onOpenAllApps: () -> Unit,
 	onOpenNuvio: () -> Unit,
+	fullScreenHero: Boolean,
 ) {
 	val heroIndex = rememberHeroIndex(media.hero)
 	val current = media.hero.getOrNull(heroIndex.intValue)
@@ -264,15 +268,31 @@ private fun HomeContent(
 	val downFromHero = { if (!media.showsContinueRow) { onOpenAllApps(); true } else false }
 	val dockEntry = remember { FocusRequester() }
 	val upToDock = { runCatching { dockEntry.requestFocus() }; Unit }
+	// Full-screen hero (Netflix / Apple TV pattern): at rest the hero fills the screen and only the
+	// top of Continue watching peeks in at the bottom; one Down slides the row up and dims the hero.
+	// Translation only (graphicsLayer), so the slide never recomposes.
+	val peek = fullScreenHero && playing == NowPlaying.None && media.showsContinueRow
+	var rowFocused by remember { mutableStateOf(false) }
+	LaunchedEffect(rowFocused) { idle.paused = rowFocused }
+	val rowUp = animateFloatAsState(
+		targetValue = if (rowFocused || !peek) 1f else 0f,
+		animationSpec = tween(LauncherMotion.ScreenSlide, easing = LauncherMotion.EaseInOut),
+		label = "rowUp",
+	)
 	Box(Modifier.fillMaxSize()) {
 		when (playing) {
 			is NowPlaying.Music -> AmbientGlow(playing.art, Modifier.fillMaxSize())
 			is NowPlaying.VideoPaused -> AmbientGlow(playing.art, Modifier.fillMaxSize())
 			NowPlaying.None -> if (current != null) HeroBackdrop(
 				current,
-				Modifier.fillMaxWidth().height(if (media.showsContinueRow) 430.dp else 540.dp),
+				if (fullScreenHero) Modifier.fillMaxSize()
+				else Modifier.fillMaxWidth().height(if (media.showsContinueRow) 430.dp else 540.dp),
 				next = media.hero.getOrNull((heroIndex.intValue + 1) % media.hero.size.coerceAtLeast(1)),
 			)
+		}
+		if (peek) {
+			// Dims the hero while the row is up.
+			Box(Modifier.fillMaxSize().graphicsLayer { alpha = rowUp.value * 0.45f }.background(LauncherColors.Black))
 		}
 		Column(Modifier.fillMaxSize().padding(horizontal = LauncherSpacing.SafeHorizontal, vertical = LauncherSpacing.SafeVertical)) {
 			TopBar(weather = weather) {
@@ -289,55 +309,62 @@ private fun HomeContent(
 			}
 			// The hero takes all the space the Continue watching row (pinned to the bottom) leaves.
 			Spacer(Modifier.weight(1f))
-			if (playing is NowPlaying.Music) {
-				MusicHero(playing, mainFocus = heroFocus, onOpenApp = actions::openSpotify, onDown = downFromHero, onUp = upToDock)
-			} else if (playing is NowPlaying.VideoPaused) {
-				VideoPausedHero(
-					playing,
-					mainFocus = heroFocus,
-					onResume = { actions.resumeVideo(playing) },
-					onStartOver = { actions.startOverVideo(playing) },
-					onDown = downFromHero,
-					onUp = upToDock,
-				)
-			} else if (media.hero.isNotEmpty()) {
-				HeroContent(
-					items = media.hero,
-					index = heroIndex.intValue,
-					onIndexChange = { heroIndex.intValue = it },
-					catalogLabel = media.heroLabel,
-					idle = idle,
-					mainButtonFocus = heroFocus,
-					onPlay = onPlayHero,
-					onInfo = onInfoHero,
-					onDownFromButtons = { if (!media.showsContinueRow) { onOpenAllApps(); true } else false },
-				)
-			} else {
-				// No catalog configured yet (or never loaded): a quiet stand-in hero.
-				PillButton(
-					text = "Open Nuvio",
-					onClick = onOpenNuvio,
-					icon = LauncherIcons.Play,
-					onImagery = false,
-					modifier = Modifier
-						.focusRequester(heroFocus)
-						.onPreviewKeyEvent { e ->
-							if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown && !media.showsContinueRow) { onOpenAllApps(); true } else false
-						},
-				)
-			}
-			if (media.showsContinueRow) {
-				Spacer(Modifier.height(26.dp))
-				ContinueWatchingRow(
-					items = media.continueWatching,
-					simkl = media.simkl,
-					onOpen = onOpenProgress,
-					onConnectSimkl = onConnectSimkl,
-					onDown = onOpenAllApps,
-				)
-			} else {
-				Spacer(Modifier.height(120.dp)) // keep the hero at the same height without the row
+			Column(Modifier.graphicsLayer { translationY = (1f - rowUp.value) * PeekShift.toPx() }) {
+				if (playing is NowPlaying.Music) {
+					MusicHero(playing, mainFocus = heroFocus, onOpenApp = actions::openSpotify, onDown = downFromHero, onUp = upToDock)
+				} else if (playing is NowPlaying.VideoPaused) {
+					VideoPausedHero(
+						playing,
+						mainFocus = heroFocus,
+						onResume = { actions.resumeVideo(playing) },
+						onStartOver = { actions.startOverVideo(playing) },
+						onDown = downFromHero,
+						onUp = upToDock,
+					)
+				} else if (media.hero.isNotEmpty()) {
+					HeroContent(
+						items = media.hero,
+						index = heroIndex.intValue,
+						onIndexChange = { heroIndex.intValue = it },
+						catalogLabel = media.heroLabel,
+						idle = idle,
+						mainButtonFocus = heroFocus,
+						onPlay = onPlayHero,
+						onInfo = onInfoHero,
+						onDownFromButtons = { if (!media.showsContinueRow) { onOpenAllApps(); true } else false },
+					)
+				} else {
+					// No catalog configured yet (or never loaded): a quiet stand-in hero.
+					PillButton(
+						text = "Open Nuvio",
+						onClick = onOpenNuvio,
+						icon = LauncherIcons.Play,
+						onImagery = false,
+						modifier = Modifier
+							.focusRequester(heroFocus)
+							.onPreviewKeyEvent { e ->
+								if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown && !media.showsContinueRow) { onOpenAllApps(); true } else false
+							},
+					)
+				}
+				if (media.showsContinueRow) {
+					Spacer(Modifier.height(26.dp))
+					ContinueWatchingRow(
+						items = media.continueWatching,
+						simkl = media.simkl,
+						onOpen = onOpenProgress,
+						onConnectSimkl = onConnectSimkl,
+						onDown = onOpenAllApps,
+						modifier = Modifier.onFocusChanged { rowFocused = it.hasFocus },
+					)
+				} else {
+					// Classic layout keeps the hero at the same height without the row; full-screen lets it sit low.
+					Spacer(Modifier.height(if (fullScreenHero) 24.dp else 120.dp))
+				}
 			}
 		}
 	}
 }
+
+/** How far the hero and Continue watching sit lower at rest: leaves the row's title and the top of its cards in view. */
+private val PeekShift = 120.dp

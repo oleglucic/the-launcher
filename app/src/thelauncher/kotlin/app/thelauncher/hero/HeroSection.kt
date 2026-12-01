@@ -70,6 +70,8 @@ const val LEFT_SCRIM = 0.82f
 class Idle {
 	var lastInputAt: Long = 0L
 	var lastSlideAt: Long = System.currentTimeMillis()
+	/** True while focus is below the hero (Continue watching): the carousel holds still. */
+	var paused: Boolean = false
 }
 
 /**
@@ -138,7 +140,7 @@ fun HeroContent(
 			while (true) {
 				delay(1_000)
 				val now = System.currentTimeMillis()
-				if (now - idle.lastInputAt >= LauncherMotion.CarouselInterval && now - idle.lastSlideAt >= LauncherMotion.CarouselInterval) {
+				if (!idle.paused && now - idle.lastInputAt >= LauncherMotion.CarouselInterval && now - idle.lastSlideAt >= LauncherMotion.CarouselInterval) {
 					idle.lastSlideAt = now
 					currentOnIndexChange((currentIndex + 1) % items.size)
 				}

@@ -135,6 +135,7 @@ class HomeActivity : ComponentActivity() {
 			}
 		}
 
+		val fullScreenHero = app.thelauncher.config.LauncherConfig(applicationContext).fullScreenHero
 		setContent {
 			val items by model.items.collectAsState()
 			val dock by model.dock.collectAsState()
@@ -166,6 +167,7 @@ class HomeActivity : ComponentActivity() {
 					media = media,
 					homeFocusNonce = homeFocusNonce.intValue,
 					actions = actions,
+					fullScreenHero = fullScreenHero,
 				)
 			}
 		}
