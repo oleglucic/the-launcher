@@ -398,12 +398,18 @@ class LauncherDream : DreamService() {
 			}
 			elevation = dp(12).toFloat()
 		}
-		column.addView(musicArt, LinearLayout.LayoutParams(dp(300), dp(300)).apply { this.bottomMargin = dp(24) })
-		musicTitle = text(28f, Color.WHITE, sans, Typeface.BOLD).apply { gravity = Gravity.CENTER }
-		musicArtist = text(18f, 0xB3FFFFFF.toInt(), sans).apply { gravity = Gravity.CENTER }
-		column.addView(musicTitle)
-		column.addView(musicArtist)
-		music.addView(column, FrameLayout.LayoutParams(dp(700), WRAP_CONTENT, Gravity.CENTER))
+		// Same layout as the photos: the cover in the middle (a little above centre), the song and
+		// "Album, Artist" bottom left in the caption styles, the clock stays bottom right.
+		column.addView(musicArt, LinearLayout.LayoutParams(dp(320), dp(320)))
+		music.addView(column, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER).apply { this.bottomMargin = dp(40) })
+		val musicInfo = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+		musicTitle = text(20f, Color.WHITE, sans, Typeface.BOLD)
+		musicArtist = text(13f, 0xB3FFFFFF.toInt(), sans)
+		musicInfo.addView(musicTitle)
+		musicInfo.addView(musicArtist)
+		music.addView(musicInfo, FrameLayout.LayoutParams(dp(760), WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply {
+			leftMargin = sideMargin; this.bottomMargin = bottomMargin
+		})
 		root.addView(music, MATCH_PARENT, MATCH_PARENT)
 		return root
 	}
