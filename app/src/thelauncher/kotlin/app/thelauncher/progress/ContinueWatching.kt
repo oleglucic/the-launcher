@@ -91,7 +91,13 @@ class ContinueWatching(private val context: Context) {
 	}
 
 	private fun <T> query(uri: Uri, map: (Cursor) -> T?): List<T> = runCatching {
-		context.contentResolver.query(uri, null, null, null, null)?.use { c ->
+		// Explicit columns: some TV providers (Android 11 on the family TV) fail on "all columns".
+		val columns = buildList {
+			addAll(listOf("package_name", "title", "internal_provider_id", "poster_art_uri", "intent_uri",
+				"last_playback_position_millis", "duration_millis", "episode_display_number", "season_display_number"))
+			if (uri == TvContractCompat.WatchNextPrograms.CONTENT_URI) add("last_engagement_time_utc_millis")
+		}.toTypedArray()
+		context.contentResolver.query(uri, columns, null, null, null)?.use { c ->
 			buildList {
 				while (c.moveToNext()) {
 					if (c.str("package_name") != NUVIO) continue

@@ -68,7 +68,10 @@ object AppCatalog {
 		val pm = context.packageManager
 		return listOf(Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_LAUNCHER)
 			.flatMap { category ->
-				pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(category), PackageManager.ResolveInfoFlags.of(0L))
+				Intent(Intent.ACTION_MAIN).addCategory(category).let { intent ->
+					if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0L))
+					else @Suppress("DEPRECATION") pm.queryIntentActivities(intent, 0)
+				}
 			}
 			.distinctBy { it.activityInfo.packageName }
 			.filter { it.activityInfo.packageName != context.packageName }
