@@ -81,8 +81,14 @@ object CaptionTranslation {
 		return out.toString() to names
 	}
 
+	/** Serbian puts the generic word first: "[[1]] Nacionalni park" → "Nacionalni park [[1]]". */
+	private val genericAfterName = Regex(
+		"""\[\[(\d+)]] (nacionalni park|državni park|prirodni park|rezervat prirode|jezero|reka|planine|planina|ostrvo|ostrva|zaliv|dolina|kanjon|vodopadi|vodopad|plaža|šuma|pustinja|glečer|pećina|zamak|katedrala|dvorac|most|obala|poluostrvo|fjord|vulkan|svetionik|hram|selo|grad)""",
+		RegexOption.IGNORE_CASE,
+	)
+
 	fun restore(translated: String, names: List<String>, english: String): String {
-		var s = translated
+		var s = genericAfterName.replace(translated) { m -> m.groupValues[2] + " [[" + m.groupValues[1] + "]]" }
 		names.forEachIndexed { k, n -> s = s.replace("[[${k + 1}]]", n).replace("[[ ${k + 1} ]]", n) }
 		// "November in …" is a heading: base form of the month, not "novembra u …".
 		val firstWord = english.trimStart().substringBefore(' ')
@@ -90,6 +96,8 @@ object CaptionTranslation {
 			val lead = s.trimStart().substringBefore(' ')
 			monthBase[lead.lowercase()]?.let { s = it + s.trimStart().removePrefix(lead) }
 		}
+		// After a comma a moved generic word starts a new part: "…, Nacionalni park Katmai".
 		return s.replaceFirstChar { it.uppercase() }
+			.replace(Regex(""", (nacionalni|državni|prirodni) park""")) { m -> ", " + m.value.removePrefix(", ").replaceFirstChar { it.uppercase() } }
 	}
 }

@@ -31,6 +31,7 @@ import app.thelauncher.designsystem.LauncherMotion
 import app.thelauncher.designsystem.LauncherRadius
 import app.thelauncher.designsystem.LauncherSpacing
 import app.thelauncher.designsystem.LauncherType
+import app.thelauncher.designsystem.frostedSurface
 
 /**
  * Primary action button, TV-streaming style (Netflix / Apple TV / Disney+): a bold solid icon and
@@ -53,6 +54,7 @@ fun PillButton(
 		modifier = modifier
 			.launcherFocus(interactionSource, cornerRadius = LauncherRadius.Button, scale = LauncherMotion.DockFocusScale, ring = false)
 			.height(LauncherSpacing.ButtonHeight)
+			.then(if (onImagery) Modifier.frostedSurface(LauncherRadius.Button) else Modifier)
 			.drawBehind {
 				drawRoundRect(color = lerp(restFill, LauncherColors.White, progress), cornerRadius = CornerRadius(LauncherRadius.Button.toPx()))
 			}
@@ -94,6 +96,7 @@ fun IconSquareButton(
 		modifier = modifier
 			.launcherFocus(interactionSource, cornerRadius = LauncherRadius.Button, scale = LauncherMotion.DockFocusScale, ring = false)
 			.size(LauncherSpacing.ButtonHeight)
+			.then(if (onImagery) Modifier.frostedSurface(LauncherRadius.Button) else Modifier)
 			.drawBehind {
 				drawRoundRect(color = lerp(restFill, LauncherColors.White, progress), cornerRadius = CornerRadius(LauncherRadius.Button.toPx()))
 			}

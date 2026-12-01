@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import app.thelauncher.apps.Banners
 import app.thelauncher.apps.LauncherItem
 import app.thelauncher.designsystem.Glass
+import app.thelauncher.designsystem.frostedSurface
 import app.thelauncher.designsystem.LauncherColors
 import app.thelauncher.designsystem.LauncherRadius
 import app.thelauncher.designsystem.LauncherShapes
@@ -131,6 +132,7 @@ private fun BigDockTile(
 		modifier
 			.size(BigTileWidth, BigTileHeight)
 			.launcherFocus(interaction, cornerRadius = LauncherRadius.Card, ring = false)
+			.frostedSurface(LauncherRadius.Card)
 			.drawBehind {
 				// Rest: frosted glass over the hero (translucent white + hairline). Focused: white.
 				val radius = androidx.compose.ui.geometry.CornerRadius(LauncherRadius.Card.toPx())

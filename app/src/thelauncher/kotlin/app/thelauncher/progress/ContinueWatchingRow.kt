@@ -126,7 +126,7 @@ private fun ConnectSimklCard(state: SimklState, onConnect: () -> Unit) {
 			.size(CardWidth * 1.4f, CardHeight)
 			.tvClickable(interaction, onClick = onConnect),
 	) {
-		app.thelauncher.designsystem.component.GlassPanel(Modifier.fillMaxSize(), shape = app.thelauncher.designsystem.LauncherShapes.Card, strong = true) {}
+		app.thelauncher.designsystem.component.GlassPanel(Modifier.fillMaxSize(), shape = app.thelauncher.designsystem.LauncherShapes.Card, strong = true, corner = app.thelauncher.designsystem.LauncherRadius.Card) {}
 		Column(Modifier.align(Alignment.CenterStart).padding(horizontal = 12.dp)) {
 			if (state is SimklState.Pin) {
 				BasicText("Enter at " + state.url.removePrefix("https://"), style = LauncherType.CardSubtitle, color = { LauncherColors.TextSecondary })

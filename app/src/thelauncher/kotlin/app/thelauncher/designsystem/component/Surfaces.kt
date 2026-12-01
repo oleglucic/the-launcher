@@ -25,12 +25,14 @@ fun GlassPanel(
 	modifier: Modifier = Modifier,
 	shape: Shape = LauncherShapes.Panel,
 	strong: Boolean = false,
+	corner: androidx.compose.ui.unit.Dp = app.thelauncher.designsystem.LauncherRadius.Panel,
 	content: @Composable BoxScope.() -> Unit,
 ) {
 	val adaptive = app.thelauncher.designsystem.Glass.fill
 	val fill = if (strong) adaptive else adaptive.copy(alpha = adaptive.alpha * 0.7f)
 	Box(
 		modifier = modifier
+			.then(app.thelauncher.designsystem.frostedModifier(corner))
 			.background(
 				brush = Brush.verticalGradient(listOf(fill.copy(alpha = fill.alpha * 1.4f), fill)),
 				shape = shape,

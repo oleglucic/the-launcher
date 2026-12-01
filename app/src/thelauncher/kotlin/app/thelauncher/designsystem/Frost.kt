@@ -105,3 +105,30 @@ fun Modifier.frostedPanel(image: ImageBitmap?, tint: Color, fallback: Color, cor
 }
 
 private val Int.dp get() = androidx.compose.ui.unit.Dp(this.toFloat())
+
+/** The blurred image behind Home's controls right now (null: nothing to frost, e.g. music). */
+val LocalFrost = androidx.compose.runtime.compositionLocalOf<ImageBitmap?> { null }
+
+/**
+ * Frosted glass under a control (buttons, app tiles, cards): the blurred picture behind it,
+ * aligned to the screen and clipped to its shape. The control draws its own adaptive tint on top.
+ */
+@Composable
+fun Modifier.frostedSurface(corner: Dp): Modifier {
+	val image = LocalFrost.current ?: return this
+	var origin by remember { mutableStateOf(Offset.Zero) }
+	val config = LocalConfiguration.current
+	val density = LocalDensity.current
+	val screen = with(density) { IntSize(config.screenWidthDp.dp.roundToPx(), config.screenHeightDp.dp.roundToPx()) }
+	return this
+		.onGloballyPositioned { origin = it.positionInRoot() }
+		.drawBehind {
+			val path = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(corner.toPx()))) }
+			clipPath(path) {
+				drawImage(image, dstOffset = IntOffset(-origin.x.toInt(), -origin.y.toInt()), dstSize = screen, filterQuality = FilterQuality.High)
+			}
+		}
+}
+
+@Composable
+fun frostedModifier(corner: Dp): Modifier = Modifier.frostedSurface(corner)

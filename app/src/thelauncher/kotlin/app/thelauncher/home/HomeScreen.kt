@@ -356,6 +356,10 @@ private fun HomeContent(
 		else runCatching { app.thelauncher.hero.BackdropTone.lowerBrightness(toneContext, url) }.getOrDefault(0f)
 	}
 	val glassTone by animateFloatAsState(glassTarget, tween(LauncherMotion.Crossfade), label = "glassTone")
+	var frost by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+	LaunchedEffect(heroUrl) {
+		frost = heroUrl?.let { runCatching { app.thelauncher.designsystem.Frost.blurred(toneContext, it) }.getOrNull() }
+	}
 	val playing = media.nowPlaying
 	// When the hero kind changes (music starts/stops, video paused), put focus on its main control.
 	val heroKind = playing::class
@@ -393,7 +397,10 @@ private fun HomeContent(
 		animationSpec = tween(LauncherMotion.ScreenSlide, easing = LauncherMotion.EaseInOut),
 		label = "rowUp",
 	)
-	androidx.compose.runtime.CompositionLocalProvider(app.thelauncher.designsystem.LocalGlassTone provides glassTone) {
+	androidx.compose.runtime.CompositionLocalProvider(
+		app.thelauncher.designsystem.LocalGlassTone provides glassTone,
+		app.thelauncher.designsystem.LocalFrost provides frost,
+	) {
 	Box(Modifier.fillMaxSize()) {
 		when (playing) {
 			is NowPlaying.Music -> AmbientGlow(playing.art, Modifier.fillMaxSize())
