@@ -90,18 +90,26 @@ class SettingsActivity : ComponentActivity() {
 	private var signIn: Job? = null
 	@Volatile private var manifestCache: Pair<String, String>? = null
 
-	/** Real frosted glass: the system blurs Home behind this translucent window (Android 12+). */
-	private var windowBlur = false
+	/** System blur behind this window is on right now (Android 12+, TV-dependent). */
+	private val windowBlur = mutableStateOf(false)
+	/** Our frosted glass fallback: the picture Home is showing, blurred. */
+	private val frost = mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
+		// System blur behind this window where the TV supports it (Android 12+; many TVs don't).
+		// Google's guidance: listen for changes (battery saver, video modes can turn it off) and keep
+		// two looks: lighter panel + softer dim with blur, denser panel + stronger dim without.
 		if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-			val wm = getSystemService(android.view.WindowManager::class.java)
-			if (wm?.isCrossWindowBlurEnabled == true) {
-				window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-				window.attributes = window.attributes.apply { blurBehindRadius = 48 }
-				windowBlur = true
+			window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+			window.attributes = window.attributes.apply { blurBehindRadius = 48 }
+			getSystemService(android.view.WindowManager::class.java)?.addCrossWindowBlurEnabledListener(mainExecutor) { enabled ->
+				windowBlur.value = enabled
 			}
+		}
+		// Otherwise (and on Android 11): our own frosted glass from the picture Home is showing.
+		app.thelauncher.designsystem.HomeBackdrop.url?.let { url ->
+			lifecycleScope.launch { frost.value = runCatching { app.thelauncher.designsystem.Frost.blurred(this@SettingsActivity, url) }.getOrNull() }
 		}
 		setContent {
 			val simklState by simkl.state.collectAsState()
@@ -134,7 +142,8 @@ class SettingsActivity : ComponentActivity() {
 							else -> if (signIn?.isActive != true) signIn = lifecycleScope.launch { runCatching { simkl.signIn() } }
 						}
 					},
-					windowBlur = windowBlur,
+					windowBlur = windowBlur.value,
+					frost = frost.value,
 				)
 			}
 		}
@@ -265,6 +274,7 @@ private fun SettingsScreen(
 	simkl: SimklState,
 	onSimkl: () -> Unit,
 	windowBlur: Boolean = false,
+	frost: androidx.compose.ui.graphics.ImageBitmap? = null,
 ) {
 	val firstFocus = remember { FocusRequester() }
 	val scroll = rememberScrollState()
@@ -286,7 +296,8 @@ private fun SettingsScreen(
 
 	// Right-side panel, set in from the screen edges (tvOS Control Center / Google TV panels):
 	// Home stays visible, dimmed, behind it. The activity window is translucent.
-	Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f))) {
+	// Dim behind the panel: softer when the system blurs Home, stronger when it doesn't.
+	Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (windowBlur) 0.3f else 0.55f))) {
 		Column(
 			Modifier
 				.align(Alignment.CenterEnd)
@@ -294,9 +305,11 @@ private fun SettingsScreen(
 				.width(560.dp)
 				.padding(24.dp)
 				.shadow(32.dp, LauncherShapes.Panel, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
-				// With the system's blur behind the window (Android 12+, when the TV supports it) the
-				// panel can be lighter; otherwise one flat, dense level.
-				.background(if (windowBlur) Color(0xA6141517) else Color(0xEB141517), LauncherShapes.Panel)
+				// Lighter over the system blur; else our frosted copy of Home's picture; else flat and dense.
+				.then(
+					if (windowBlur) Modifier.background(Color(0xA6141517), LauncherShapes.Panel)
+					else app.thelauncher.designsystem.frostedPanelModifier(frost, Color(0xA6141517), Color(0xEB141517), app.thelauncher.designsystem.LauncherRadius.Panel),
+				)
 				.padding(28.dp)
 				.verticalScroll(scroll),
 		) {

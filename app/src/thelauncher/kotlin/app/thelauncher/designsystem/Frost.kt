@@ -36,17 +36,22 @@ import kotlinx.coroutines.withContext
 /**
  * Real frosted glass without live blur (too heavy for TV GPUs, and Android 11 has none): a tiny,
  * properly blurred copy of the image behind is drawn inside the panel, aligned with the screen,
- * under a tint. Made once per image (64x36, three box-blur passes), cached.
+ * under a tint. Made once per image (96x54, three box-blur passes ≈ Gaussian), cached.
+ *
+ * Why not RenderEffect / Modifier.blur (Android 12+)? Those blur live, every frame, on the GPU;
+ * Home's backdrop is a still picture that changes every ~12 s, so blurring it once on the CPU is
+ * cheaper on every Android version and looks the same. System cross-window blur is used where the
+ * TV supports it (Launcher settings), with this as the fallback.
  */
 object Frost {
 	private val cache = LruCache<String, ImageBitmap>(2)
 
 	suspend fun blurred(context: Context, url: String): ImageBitmap? = cache.get(url) ?: withContext(Dispatchers.Default) {
-		val request = ImageRequest.Builder(context).data(url).size(64, 36).allowHardware(false).build()
+		val request = ImageRequest.Builder(context).data(url).size(96, 54).allowHardware(false).build()
 		val source = ((Images.loader(context).execute(request) as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap
 			?: return@withContext null
-		val small = Bitmap.createScaledBitmap(source, 64, 36, true).copy(Bitmap.Config.ARGB_8888, true)
-		repeat(3) { boxBlur(small, 2) }
+		val small = Bitmap.createScaledBitmap(source, 96, 54, true).copy(Bitmap.Config.ARGB_8888, true)
+		repeat(3) { boxBlur(small, 3) } // three box passes ≈ a Gaussian
 		small.asImageBitmap().also { cache.put(url, it) }
 	}
 
@@ -109,6 +114,15 @@ private val Int.dp get() = androidx.compose.ui.unit.Dp(this.toFloat())
 /** The blurred image behind Home's controls right now (null: nothing to frost, e.g. music). */
 val LocalFrost = androidx.compose.runtime.compositionLocalOf<ImageBitmap?> { null }
 
+/** While the hero crossfades: the previous slide's frost and how far the fade is (0 old … 1 new). */
+val LocalFrostPrevious = androidx.compose.runtime.compositionLocalOf<ImageBitmap?> { null }
+val LocalFrostMix = androidx.compose.runtime.compositionLocalOf<androidx.compose.runtime.State<Float>?> { null }
+
+/** The image Home is showing right now, for windows on top of Home (Launcher settings). */
+object HomeBackdrop {
+	@Volatile var url: String? = null
+}
+
 /**
  * Frosted glass under a control (buttons, app tiles, cards): the blurred picture behind it,
  * aligned to the screen and clipped to its shape. The control draws its own adaptive tint on top.
@@ -116,6 +130,8 @@ val LocalFrost = androidx.compose.runtime.compositionLocalOf<ImageBitmap?> { nul
 @Composable
 fun Modifier.frostedSurface(corner: Dp): Modifier {
 	val image = LocalFrost.current ?: return this
+	val previous = LocalFrostPrevious.current
+	val mix = LocalFrostMix.current
 	var origin by remember { mutableStateOf(Offset.Zero) }
 	val config = LocalConfiguration.current
 	val density = LocalDensity.current
@@ -125,7 +141,10 @@ fun Modifier.frostedSurface(corner: Dp): Modifier {
 		.drawBehind {
 			val path = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(corner.toPx()))) }
 			clipPath(path) {
-				drawImage(image, dstOffset = IntOffset(-origin.x.toInt(), -origin.y.toInt()), dstSize = screen, filterQuality = FilterQuality.High)
+				val offset = IntOffset(-origin.x.toInt(), -origin.y.toInt())
+				val m = mix?.value ?: 1f
+				if (previous != null && m < 1f) drawImage(previous, dstOffset = offset, dstSize = screen, filterQuality = FilterQuality.High)
+				drawImage(image, dstOffset = offset, dstSize = screen, alpha = if (previous != null) m else 1f, filterQuality = FilterQuality.High)
 			}
 		}
 }

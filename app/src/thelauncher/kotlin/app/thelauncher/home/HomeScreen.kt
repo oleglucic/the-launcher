@@ -357,8 +357,17 @@ private fun HomeContent(
 	}
 	val glassTone by animateFloatAsState(glassTarget, tween(LauncherMotion.Crossfade), label = "glassTone")
 	var frost by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+	var frostPrevious by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+	val frostMix = remember { androidx.compose.animation.core.Animatable(1f) }
 	LaunchedEffect(heroUrl) {
-		frost = heroUrl?.let { runCatching { app.thelauncher.designsystem.Frost.blurred(toneContext, it) }.getOrNull() }
+		app.thelauncher.designsystem.HomeBackdrop.url = heroUrl
+		val next = heroUrl?.let { runCatching { app.thelauncher.designsystem.Frost.blurred(toneContext, it) }.getOrNull() }
+		frostPrevious = frost
+		frost = next
+		// Fade with the hero's crossfade instead of switching.
+		frostMix.snapTo(0f)
+		frostMix.animateTo(1f, tween(LauncherMotion.Crossfade, easing = LauncherMotion.EaseInOut))
+		frostPrevious = null
 	}
 	val playing = media.nowPlaying
 	// When the hero kind changes (music starts/stops, video paused), put focus on its main control.
@@ -400,6 +409,8 @@ private fun HomeContent(
 	androidx.compose.runtime.CompositionLocalProvider(
 		app.thelauncher.designsystem.LocalGlassTone provides glassTone,
 		app.thelauncher.designsystem.LocalFrost provides frost,
+		app.thelauncher.designsystem.LocalFrostPrevious provides frostPrevious,
+		app.thelauncher.designsystem.LocalFrostMix provides frostMix.asState(),
 	) {
 	Box(Modifier.fillMaxSize()) {
 		when (playing) {
