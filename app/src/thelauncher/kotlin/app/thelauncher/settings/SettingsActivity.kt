@@ -280,7 +280,7 @@ private fun SettingsScreen(
 				.width(560.dp)
 				.padding(24.dp)
 				.background(
-					androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xC21E2024), Color(0xB3141517))),
+					androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xEB232529), Color(0xE0131417))),
 					LauncherShapes.Panel,
 				)
 				.border(1.dp, app.thelauncher.designsystem.LauncherColors.GlassBorder, LauncherShapes.Panel)
