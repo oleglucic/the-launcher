@@ -79,6 +79,25 @@ main button that fits it (Netflix / Google TV pattern). Chosen by Oleg (2026-12-
 - **Idle power saver:** if Home sits untouched with nothing playing for N hours, dim to the
   screensaver and (if the TV allows it) go to standby.
 
+## From what people praise / wish for in other launchers (research 2026-12-01)
+Praised: no ads and a clean screen (top complaint about Google TV), speed/low RAM (FLauncher
+~50 MB), hide/reorder apps, rotating wallpapers, Continue watching across apps, launch-on-boot,
+easy sideloading, Apple TV's Top Shelf (app content shown above the dock).
+Wished for: reliable animated wallpapers with fades, folders/groups, control over what appears
+in Continue watching (hide items/apps, no duplicates), profiles, All apps reachable from the top.
+Ideas for us:
+- **Top Shelf mode:** while a dock icon is focused, the hero previews that app's content
+  (Spotify → Jump back in, Nuvio → picks, YouTube → trending, PlayStation → recent games).
+  Apple TV's most-praised Home feature; reuses the mixed-hero sources.
+- **Launch on boot / wake:** stay on Home, open a chosen app, or reopen the last app.
+- **Folders / groups and hidden apps** in All apps (hidden apps still searchable).
+- **Continue watching control:** long-press a card → "Remove from row" / "Hide this show";
+  per-source toggles; no duplicates.
+- **Install an app from the phone:** upload an APK on the phone setup page → the TV shows
+  Android's install prompt (easy sideloading without Downloader).
+- **Profiles (later):** per-person Simkl/Spotify and hero mix, picked on wake.
+- **Principle: never any ads or sponsored content.**
+
 ## Make the repo ready to share (Reddit)
 - README for the fork: what it is, screenshots taken on the TV, features, install/setup,
   recovery, credits (upstream tv-launcher, TMDB attribution, Simple Icons, fonts), license.
