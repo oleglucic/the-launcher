@@ -18,7 +18,14 @@ import java.net.URL
 import kotlin.math.roundToInt
 
 @Immutable
-data class Weather(val condition: String, val temperature: String, val fetchedAt: Long)
+data class Weather(
+	val condition: String,
+	val temperature: String,
+	val fetchedAt: Long,
+	/** Today's sunrise / sunset (epoch ms), used by the screensaver's day/night matching. */
+	val sunrise: Long? = null,
+	val sunset: Long? = null,
+)
 
 /**
  * Current weather for Čačak from Open-Meteo (free, no key, no account).
@@ -46,6 +53,8 @@ class WeatherRepository(context: Context) {
 				putString(KEY_CONDITION, fresh.condition)
 				putString(KEY_TEMP, fresh.temperature)
 				putLong(KEY_AT, fresh.fetchedAt)
+				fresh.sunrise?.let { putLong(KEY_SUNRISE, it) }
+				fresh.sunset?.let { putLong(KEY_SUNSET, it) }
 			}
 			_weather.value = fresh
 		} else if (cached != null && now - cached.fetchedAt > HIDE_AFTER_MS) {
@@ -71,11 +80,14 @@ class WeatherRepository(context: Context) {
 			connection.setRequestProperty("Accept", "application/json")
 			check(connection.responseCode == 200) { "HTTP ${connection.responseCode}" }
 			val body = connection.inputStream.bufferedReader().use { it.readText() }
-			val current = json.decodeFromString<Response>(body).current
+			val response = json.decodeFromString<Response>(body)
+			val current = response.current
 			Weather(
 				condition = conditionFor(current.weatherCode),
 				temperature = "${current.temperature.roundToInt()}°",
 				fetchedAt = now,
+				sunrise = response.daily?.sunrise?.firstOrNull()?.times(1000),
+				sunset = response.daily?.sunset?.firstOrNull()?.times(1000),
 			)
 		} finally {
 			connection.disconnect()
@@ -83,7 +95,10 @@ class WeatherRepository(context: Context) {
 	}
 
 	@Serializable
-	private data class Response(val current: Current)
+	private data class Response(val current: Current, val daily: Daily? = null)
+
+	@Serializable
+	private data class Daily(val sunrise: List<Long> = emptyList(), val sunset: List<Long> = emptyList())
 
 	@Serializable
 	private data class Current(
@@ -94,9 +109,25 @@ class WeatherRepository(context: Context) {
 	companion object {
 		// Čačak, Serbia. The city name is never shown, only the condition and temperature.
 		private const val URL_CACAK = "https://api.open-meteo.com/v1/forecast" +
-			"?latitude=43.8914&longitude=20.3497&current=temperature_2m,weather_code&timezone=auto"
+			"?latitude=43.8914&longitude=20.3497&current=temperature_2m,weather_code&daily=sunrise,sunset&forecast_days=1&timeformat=unixtime&timezone=auto"
 
 		private const val REFRESH_AFTER_MS = 60 * 60 * 1000L
+		private const val KEY_SUNRISE = "sunrise"
+		private const val KEY_SUNSET = "sunset"
+
+		/**
+		 * Is it dark outside now? From the last known sunrise/sunset (their time of day carries over
+		 * to later days, it changes only minutes per day); 21:00–06:00 when never fetched.
+		 */
+		fun isDark(context: Context, now: java.time.ZonedDateTime = java.time.ZonedDateTime.now()): Boolean {
+			val prefs = context.getSharedPreferences("weather", Context.MODE_PRIVATE)
+			val rise = prefs.getLong(KEY_SUNRISE, 0L)
+			val set = prefs.getLong(KEY_SUNSET, 0L)
+			if (rise == 0L || set == 0L) return now.hour >= 21 || now.hour < 6
+			fun timeOfDay(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(now.zone).toLocalTime()
+			val t = now.toLocalTime()
+			return t.isBefore(timeOfDay(rise)) || t.isAfter(timeOfDay(set))
+		}
 		private const val HIDE_AFTER_MS = 6 * 60 * 60 * 1000L
 		private const val KEY_CONDITION = "condition"
 		private const val KEY_TEMP = "temp"

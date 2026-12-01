@@ -185,7 +185,8 @@ class LauncherDream : DreamService() {
 		(sum / (small.width * small.height)).toFloat()
 	}.getOrNull()?.also { luminance[url] = it }
 
-	private fun isNight(): Boolean = java.time.LocalTime.now().hour.let { it >= 21 || it < 6 }
+	/** After sunset / before sunrise at the TV's location (from the weather data). */
+	private fun isNight(): Boolean = app.thelauncher.weather.WeatherRepository.isDark(applicationContext)
 
 	private suspend fun fitsTimeOfDay(url: String): Boolean {
 		val b = brightness(url) ?: return true
