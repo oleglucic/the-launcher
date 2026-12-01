@@ -31,6 +31,8 @@ import app.thelauncher.images.Images
 import app.thelauncher.media.MediaSessions
 import app.thelauncher.media.NowPlaying
 import app.thelauncher.progress.ProgressItem
+import app.thelauncher.safety.CrashGuard
+import app.thelauncher.safety.SafeHome
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Job
@@ -44,6 +46,8 @@ class HomeActivity : ComponentActivity() {
 	private val homeFocusNonce = mutableIntStateOf(0)
 	private val updater by lazy { app.thelauncher.update.Updater(applicationContext) }
 	private var simklSignIn: Job? = null
+	/** Set when Home keeps crashing: shows [app.thelauncher.safety.SafeHome] and touches nothing else. */
+	private var safeMode = false
 
 	/** New/removed/updated apps show up without polling. */
 	private val packageCallback = object : LauncherApps.Callback() {
@@ -99,12 +103,23 @@ class HomeActivity : ComponentActivity() {
 	}
 
 	override fun onCreate(savedInstanceState: Bundle?) {
+		CrashGuard.install(applicationContext)
 		super.onCreate(savedInstanceState)
 
 		// Back on Home does nothing (All apps and move mode handle their own Back first).
 		onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
 			override fun handleOnBackPressed() = Unit
 		})
+
+		safeMode = CrashGuard.inSafeMode(this)
+		if (safeMode) {
+			Timber.w("Home is in safe mode after repeated crashes")
+			SafeHome.show(this) {
+				CrashGuard.reset(this)
+				recreate()
+			}
+			return
+		}
 		getSystemService<LauncherApps>()?.registerCallback(packageCallback, Handler(Looper.getMainLooper()))
 
 		// Home can stay on screen for days: once an hour, refresh whatever is stale (weather > 1 h,
@@ -158,6 +173,14 @@ class HomeActivity : ComponentActivity() {
 
 	override fun onResume() {
 		super.onResume()
+		if (safeMode) {
+			// Keep the self-updater going: a fixed release is the way out of safe mode.
+			runCatching {
+				updater.showPendingConfirmation()
+				lifecycleScope.launch { runCatching { updater.checkIfDue() } }
+			}
+			return
+		}
 		// Cheap, local: re-read apps and inputs. Weather only refetches when stale.
 		model.refresh()
 		lifecycleScope.launch { model.weather.refreshIfStale() }
@@ -172,6 +195,7 @@ class HomeActivity : ComponentActivity() {
 
 	override fun onNewIntent(intent: Intent) {
 		super.onNewIntent(intent)
+		if (safeMode) return
 		// Home pressed while already home: close All apps, back to the hero's main button.
 		homeFocusNonce.intValue++
 	}
@@ -179,12 +203,13 @@ class HomeActivity : ComponentActivity() {
 	override fun onStop() {
 		simklSignIn?.cancel() // the PIN code is only polled while Home is on screen
 		// You just opened another app: the best moment to install a downloaded update unnoticed.
-		if (!isChangingConfigurations) updater.installIfReady()
+		if (!isChangingConfigurations) runCatching { updater.installIfReady() }
 		super.onStop()
 	}
 
 	override fun onTrimMemory(level: Int) {
 		super.onTrimMemory(level)
+		if (safeMode) return
 		@Suppress("DEPRECATION")
 		if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
 			Banners.clear()
@@ -194,7 +219,7 @@ class HomeActivity : ComponentActivity() {
 	}
 
 	override fun onDestroy() {
-		getSystemService<LauncherApps>()?.unregisterCallback(packageCallback)
+		if (!safeMode) getSystemService<LauncherApps>()?.unregisterCallback(packageCallback)
 		super.onDestroy()
 	}
 
