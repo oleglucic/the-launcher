@@ -27,6 +27,11 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.TextStyle
 import app.thelauncher.designsystem.LauncherType
 import app.thelauncher.weather.Weather
+import app.thelauncher.designsystem.component.tvClickable
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.focus.focusRequester
 import nl.ndat.tvlauncher.util.composable.SystemBroadcastReceiver
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -39,6 +44,8 @@ import java.time.format.DateTimeFormatter
 fun TopBar(
 	weather: Weather?,
 	modifier: Modifier = Modifier,
+	weatherFocus: androidx.compose.ui.focus.FocusRequester? = null,
+	onWeatherClick: (() -> Unit)? = null,
 	dock: @Composable () -> Unit,
 ) {
 	// One colour everywhere (white). Legibility on bright art comes from the hero's targeted
@@ -48,10 +55,21 @@ fun TopBar(
 		Row(Modifier.align(Alignment.CenterStart)) { ClockAndDate(LauncherColors.TextPrimary) }
 		Box(Modifier.align(Alignment.Center)) { dock() }
 		if (weather != null) {
-			Row(Modifier.align(Alignment.CenterEnd)) {
-				BasicText(weather.condition, Modifier.alignByBaseline(), style = LauncherType.WeatherCondition.withShadow(), color = { right.copy(alpha = 0.78f) })
+			// Selectable: opens the weather panel. Focused = white fill, black text (like the dock).
+			val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+			val focused by interaction.collectIsFocusedAsState()
+			val fg by animateColorAsState(if (focused) LauncherColors.OnFocus else right, tween(150), label = "weatherFg")
+			Row(
+				Modifier
+					.align(Alignment.CenterEnd)
+					.then(if (weatherFocus != null) Modifier.focusRequester(weatherFocus) else Modifier)
+					.background(if (focused) LauncherColors.White else Color.Transparent, app.thelauncher.designsystem.LauncherShapes.Button)
+					.then(if (onWeatherClick != null) Modifier.tvClickable(interaction, onClick = onWeatherClick) else Modifier)
+					.padding(horizontal = 10.dp, vertical = 4.dp),
+			) {
+				BasicText(weather.condition, Modifier.alignByBaseline(), style = LauncherType.WeatherCondition.let { if (focused) it else it.withShadow() }, color = { fg.copy(alpha = if (focused) 0.8f else 0.78f) })
 				Spacer(Modifier.width(10.dp))
-				BasicText(weather.temperature, Modifier.alignByBaseline(), style = LauncherType.WeatherTemp.withShadow(), color = { right })
+				BasicText(weather.temperature, Modifier.alignByBaseline(), style = LauncherType.WeatherTemp.let { if (focused) it else it.withShadow() }, color = { fg })
 			}
 		}
 	}

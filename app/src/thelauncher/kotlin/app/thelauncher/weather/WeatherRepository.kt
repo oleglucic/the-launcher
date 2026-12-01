@@ -3,49 +3,73 @@ package app.thelauncher.weather
 import android.content.Context
 import androidx.compose.runtime.Immutable
 import androidx.core.content.edit
-import kotlinx.coroutines.Dispatchers
+import app.thelauncher.net.Http
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import timber.log.Timber
-import java.net.HttpURLConnection
-import java.net.URL
 import kotlin.math.roundToInt
 
 @Immutable
-data class Weather(val condition: String, val temperature: String, val fetchedAt: Long)
+@Serializable
+data class HourForecast(val time: Long, val temperature: String, val condition: String)
+
+@Immutable
+@Serializable
+data class DayForecast(val date: Long, val condition: String, val high: String, val low: String)
+
+@Immutable
+@Serializable
+data class Weather(
+	val condition: String,
+	val temperature: String,
+	val fetchedAt: Long,
+	/** Where it's for (town name), and how that was found: "wifi", "ip" or "manual". */
+	val place: String = "",
+	val placeSource: String = "",
+	val lat: Double = 0.0,
+	val lon: Double = 0.0,
+	val feelsLike: String? = null,
+	/** Today's sunrise / sunset (epoch ms); also drive the screensaver's day/night matching. */
+	val sunrise: Long? = null,
+	val sunset: Long? = null,
+	val hours: List<HourForecast> = emptyList(),
+	val days: List<DayForecast> = emptyList(),
+)
 
 /**
- * Current weather for Čačak from Open-Meteo (free, no key, no account).
+ * Weather for the TV's location ([LocationRepository]) from Open-Meteo (free, no key, no account):
+ * now, the next hours and five days, in one request.
  *
  * No background job: the cached value shows instantly, and [refreshIfStale] (called when Home
- * resumes) fetches only if the cache is older than an hour. Nothing polls. A value older than
- * 6 h is hidden rather than shown stale.
+ * resumes) fetches only if the cache is older than an hour or the place changed. Nothing polls.
+ * A value older than 6 h is hidden rather than shown stale.
  */
 class WeatherRepository(context: Context) {
 	private val prefs = context.getSharedPreferences("weather", Context.MODE_PRIVATE)
-	private val json = Json { ignoreUnknownKeys = true }
+	val location = LocationRepository(context)
 	private val mutex = Mutex()
 
 	private val _weather = MutableStateFlow(readCache())
 	val weather: StateFlow<Weather?> = _weather.asStateFlow()
 
-	suspend fun refreshIfStale(now: Long = System.currentTimeMillis()) = mutex.withLock {
+	suspend fun refreshIfStale(now: Long = System.currentTimeMillis(), force: Boolean = false) = mutex.withLock {
+		val place = location.refreshIfStale() ?: return@withLock
 		val cached = _weather.value
-		if (cached != null && now - cached.fetchedAt < REFRESH_AFTER_MS) return@withLock
-		val fresh = runCatching { fetch(now) }
+		val samePlace = cached != null && cached.lat == place.lat && cached.lon == place.lon
+		if (!force && samePlace && now - cached!!.fetchedAt < REFRESH_AFTER_MS) return@withLock
+		val fresh = runCatching { fetch(place, now) }
 			.onFailure { Timber.w(it, "Weather refresh failed") }
 			.getOrNull()
 		if (fresh != null) {
 			prefs.edit {
-				putString(KEY_CONDITION, fresh.condition)
-				putString(KEY_TEMP, fresh.temperature)
-				putLong(KEY_AT, fresh.fetchedAt)
+				putString(KEY_JSON, Http.json.encodeToString(Weather.serializer(), fresh))
+				fresh.sunrise?.let { putLong(KEY_SUNRISE, it) }
+				fresh.sunset?.let { putLong(KEY_SUNSET, it) }
 			}
 			_weather.value = fresh
 		} else if (cached != null && now - cached.fetchedAt > HIDE_AFTER_MS) {
@@ -54,53 +78,92 @@ class WeatherRepository(context: Context) {
 	}
 
 	private fun readCache(): Weather? {
-		val at = prefs.getLong(KEY_AT, 0L)
-		if (at == 0L || System.currentTimeMillis() - at > HIDE_AFTER_MS) return null
+		val w = prefs.getString(KEY_JSON, null)?.let { runCatching { Http.json.decodeFromString(Weather.serializer(), it) }.getOrNull() } ?: return null
+		return w.takeIf { System.currentTimeMillis() - it.fetchedAt <= HIDE_AFTER_MS }
+	}
+
+	private suspend fun fetch(place: Place, now: Long): Weather {
+		val url = "https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}" +
+			"&current=temperature_2m,apparent_temperature,weather_code" +
+			"&hourly=temperature_2m,weather_code&forecast_hours=12" +
+			"&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset&forecast_days=6" +
+			"&timeformat=unixtime&timezone=auto"
+		val r = Http.json.decodeFromString(Response.serializer(), Http.get(url, timeoutMs = 8_000))
+		val hours = r.hourly?.let { h ->
+			h.time.indices.map { i -> HourForecast(h.time[i] * 1000, deg(h.temperature.getOrNull(i)), conditionFor(h.code.getOrNull(i) ?: 3)) }
+				.filter { it.time > now - 30 * 60_000L }
+				.take(8)
+		}.orEmpty()
+		val days = r.daily?.let { d ->
+			d.time.indices.map { i ->
+				DayForecast(d.time[i] * 1000, conditionFor(d.code.getOrNull(i) ?: 3), deg(d.max.getOrNull(i)), deg(d.min.getOrNull(i)))
+			}
+		}.orEmpty()
 		return Weather(
-			condition = prefs.getString(KEY_CONDITION, null) ?: return null,
-			temperature = prefs.getString(KEY_TEMP, null) ?: return null,
-			fetchedAt = at,
+			condition = conditionFor(r.current.weatherCode),
+			temperature = deg(r.current.temperature),
+			fetchedAt = now,
+			place = place.name.substringBefore(","),
+			placeSource = place.source,
+			lat = place.lat,
+			lon = place.lon,
+			feelsLike = r.current.apparent?.let(::deg),
+			sunrise = r.daily?.sunrise?.firstOrNull()?.times(1000),
+			sunset = r.daily?.sunset?.firstOrNull()?.times(1000),
+			hours = hours,
+			days = days,
 		)
 	}
 
-	private suspend fun fetch(now: Long): Weather = withContext(Dispatchers.IO) {
-		val connection = URL(URL_CACAK).openConnection() as HttpURLConnection
-		try {
-			connection.connectTimeout = 8_000
-			connection.readTimeout = 8_000
-			connection.setRequestProperty("Accept", "application/json")
-			check(connection.responseCode == 200) { "HTTP ${connection.responseCode}" }
-			val body = connection.inputStream.bufferedReader().use { it.readText() }
-			val current = json.decodeFromString<Response>(body).current
-			Weather(
-				condition = conditionFor(current.weatherCode),
-				temperature = "${current.temperature.roundToInt()}°",
-				fetchedAt = now,
-			)
-		} finally {
-			connection.disconnect()
-		}
-	}
+	private fun deg(value: Double?) = value?.let { "${it.roundToInt()}°" } ?: "–"
 
 	@Serializable
-	private data class Response(val current: Current)
+	private data class Response(val current: Current, val hourly: Hourly? = null, val daily: Daily? = null)
 
 	@Serializable
 	private data class Current(
-		@kotlinx.serialization.SerialName("temperature_2m") val temperature: Double,
-		@kotlinx.serialization.SerialName("weather_code") val weatherCode: Int,
+		@SerialName("temperature_2m") val temperature: Double,
+		@SerialName("apparent_temperature") val apparent: Double? = null,
+		@SerialName("weather_code") val weatherCode: Int,
+	)
+
+	@Serializable
+	private data class Hourly(
+		val time: List<Long> = emptyList(),
+		@SerialName("temperature_2m") val temperature: List<Double?> = emptyList(),
+		@SerialName("weather_code") val code: List<Int?> = emptyList(),
+	)
+
+	@Serializable
+	private data class Daily(
+		val time: List<Long> = emptyList(),
+		@SerialName("weather_code") val code: List<Int?> = emptyList(),
+		@SerialName("temperature_2m_max") val max: List<Double?> = emptyList(),
+		@SerialName("temperature_2m_min") val min: List<Double?> = emptyList(),
+		val sunrise: List<Long> = emptyList(),
+		val sunset: List<Long> = emptyList(),
 	)
 
 	companion object {
-		// Čačak, Serbia. The city name is never shown, only the condition and temperature.
-		private const val URL_CACAK = "https://api.open-meteo.com/v1/forecast" +
-			"?latitude=43.8914&longitude=20.3497&current=temperature_2m,weather_code&timezone=auto"
-
 		private const val REFRESH_AFTER_MS = 60 * 60 * 1000L
 		private const val HIDE_AFTER_MS = 6 * 60 * 60 * 1000L
-		private const val KEY_CONDITION = "condition"
-		private const val KEY_TEMP = "temp"
-		private const val KEY_AT = "at"
+		private const val KEY_JSON = "weather_json"
+		private const val KEY_SUNRISE = "sunrise"
+		private const val KEY_SUNSET = "sunset"
+
+		/**
+		 * Is it dark outside now? From the last known sunrise/sunset (their time of day carries over
+		 * to later days, it changes only minutes per day); 21:00–06:00 when never fetched.
+		 */
+		fun isDark(context: Context, now: java.time.ZonedDateTime = java.time.ZonedDateTime.now()): Boolean {
+			val prefs = context.getSharedPreferences("weather", Context.MODE_PRIVATE)
+			val rise = prefs.getLong(KEY_SUNRISE, 0L)
+			val set = prefs.getLong(KEY_SUNSET, 0L)
+			if (rise == 0L || set == 0L) return now.hour >= 21 || now.hour < 6
+			fun timeOfDay(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(now.zone).toLocalTime()
+			val t = now.toLocalTime()
+			return t.isBefore(timeOfDay(rise)) || t.isAfter(timeOfDay(set))
+		}
 
 		/** WMO weather interpretation codes → one calm word. */
 		fun conditionFor(code: Int): String = when (code) {

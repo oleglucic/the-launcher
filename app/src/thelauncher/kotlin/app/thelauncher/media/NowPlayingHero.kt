@@ -298,6 +298,5 @@ private fun time(ms: Long): String {
 }
 
 private fun minutesLeft(ms: Long): String {
-	val m = (ms / 60_000).toInt().coerceAtLeast(1)
-	return if (m >= 60) "${m / 60} h ${m % 60} min" else "$m min"
+	return app.thelauncher.designsystem.Durations.minutes((ms / 60_000).toInt())
 }

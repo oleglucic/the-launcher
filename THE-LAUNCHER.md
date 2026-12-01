@@ -33,6 +33,24 @@ adb shell am broadcast -a app.thelauncher.tv.CONFIG -n app.thelauncher.tv/app.th
 Without `youtube_key` it only logs key names (`adb logcat | grep "Key seen"`) so one press shows the code.
 Turn off: `adb shell settings delete secure enabled_accessibility_services`.
 
+## Weather location
+Found automatically: Wi-Fi location first (grant once, no prompt on the TV), then the internet
+address. Pick another place on the phone setup page. Grant / undo:
+```
+adb shell pm grant app.thelauncher.tv android.permission.ACCESS_COARSE_LOCATION
+adb shell pm revoke app.thelauncher.tv android.permission.ACCESS_COARSE_LOCATION
+```
+
+## Screensaver
+The Launcher's screensaver (Apple TV layout: photos from Bing, Reddit, Wikimedia and optionally Unsplash,
+and/or catalog art, chosen on the phone page; album art while
+Spotify plays). Turn on / back to Google's:
+```
+adb shell settings put secure screensaver_components app.thelauncher.tv/app.thelauncher.screensaver.LauncherDream
+adb shell settings put secure screensaver_components com.google.android.backdrop/.Backdrop
+```
+Preview now: `adb shell cmd dreams start-dreaming` (any key ends it).
+
 ## Recovery (if Home breaks or the TV shows a blank screen)
 Built in: if Home crashes twice within 5 minutes it opens in **safe mode**, a plain list of apps
 with "Try normal Home again". The self-updater keeps running there, and installing a new version

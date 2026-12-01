@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -156,9 +157,50 @@ fun HomeRoot(
 	}
 	BackHandler(enabled = allAppsOpen) { allAppsOpen = false }
 
+	// Weather panel: select the weather in the top bar; Back or OK closes and focus returns there.
+	var weatherOpen by remember { mutableStateOf(false) }
+	val weatherFocus = remember { FocusRequester() }
+	fun closeWeather() {
+		weatherOpen = false
+		runCatching { weatherFocus.requestFocus() }
+	}
+	BackHandler(enabled = weatherOpen) { closeWeather() }
+
+	// Seamless screensaver entry (Apple TV feel): in the last seconds before the TV's screensaver is
+	// due, Home slowly dims toward black, so the screensaver fades in from where Home left off.
+	// Any key, or coming back from the screensaver (window refocused), brightens it again.
+	val context = androidx.compose.ui.platform.LocalContext.current
+	val windowFocused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+	var preDream by remember { mutableStateOf(false) }
+	LaunchedEffect(windowFocused) {
+		preDream = false
+		if (!windowFocused) return@LaunchedEffect
+		idle.lastInputAt = System.currentTimeMillis()
+		val timeout = runCatching {
+			android.provider.Settings.System.getInt(context.contentResolver, android.provider.Settings.System.SCREEN_OFF_TIMEOUT)
+		}.getOrDefault(0).toLong()
+		if (timeout < 30_000L) return@LaunchedEffect
+		while (true) {
+			delay(1_000)
+			val idleFor = System.currentTimeMillis() - idle.lastInputAt
+			// Something kept the screensaver from starting (e.g. an app holds the screen on): undim.
+			if (idleFor > timeout + 10_000L) idle.lastInputAt = System.currentTimeMillis()
+			preDream = idleFor in (timeout - PreDreamMs)..(timeout + 10_000L)
+		}
+	}
+	val preDreamDim by animateFloatAsState(
+		targetValue = if (preDream) 0.85f else 0f,
+		animationSpec = tween(if (preDream) PreDreamMs.toInt() else 300, easing = LauncherMotion.EaseInOut),
+		label = "preDream",
+	)
+
 	Box(
 		Modifier
 			.fillMaxSize()
+			.drawWithContent {
+				drawContent()
+				if (preDreamDim > 0f) drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = preDreamDim))
+			}
 			.background(LauncherColors.Black)
 			// Any key = user is active: pauses the hero's auto-advance. No state write, no recomposition.
 			.onPreviewKeyEvent { idle.lastInputAt = System.currentTimeMillis(); false },
@@ -194,6 +236,8 @@ fun HomeRoot(
 				onOpenAllApps = { dockFocus = null; allAppsOpen = true },
 				onOpenNuvio = actions::openNuvio,
 				fullScreenHero = fullScreenHero,
+				weatherFocus = weatherFocus,
+				onOpenWeather = { weatherOpen = true },
 			)
 		}
 		if (allAppsReady || allAppsOpen || sliding) {
@@ -220,8 +264,20 @@ fun HomeRoot(
 				},
 			)
 		}
+		androidx.compose.animation.AnimatedVisibility(
+			visible = weatherOpen && weather != null,
+			modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd),
+			enter = androidx.compose.animation.slideInHorizontally(tween(LauncherMotion.ScreenSlide, easing = LauncherMotion.EaseInOut)) { it / 3 } +
+				androidx.compose.animation.fadeIn(tween(LauncherMotion.ScreenSlide)),
+			exit = androidx.compose.animation.slideOutHorizontally(tween(250)) { it / 3 } + androidx.compose.animation.fadeOut(tween(250)),
+		) {
+			weather?.let { app.thelauncher.weather.WeatherPanel(it, onClose = ::closeWeather) }
+		}
 	}
 }
+
+/** How long before the screensaver Home starts dimming. */
+private const val PreDreamMs = 8_000L
 
 /** Focus targets may not be composed in the very first frame (e.g. lazy grid items). */
 private suspend fun requestWithRetry(requester: FocusRequester) {
@@ -258,6 +314,8 @@ private fun HomeContent(
 	onOpenAllApps: () -> Unit,
 	onOpenNuvio: () -> Unit,
 	fullScreenHero: Boolean,
+	weatherFocus: FocusRequester,
+	onOpenWeather: () -> Unit,
 ) {
 	val heroIndex = rememberHeroIndex(media.hero)
 	val current = media.hero.getOrNull(heroIndex.intValue)
@@ -295,7 +353,7 @@ private fun HomeContent(
 			Box(Modifier.fillMaxSize().graphicsLayer { alpha = rowUp.value * 0.45f }.background(LauncherColors.Black))
 		}
 		Column(Modifier.fillMaxSize().padding(horizontal = LauncherSpacing.SafeHorizontal, vertical = LauncherSpacing.SafeVertical)) {
-			TopBar(weather = weather) {
+			TopBar(weather = weather, weatherFocus = weatherFocus, onWeatherClick = onOpenWeather) {
 				Dock(
 					modifier = Modifier.focusRequester(dockEntry),
 					apps = dock,

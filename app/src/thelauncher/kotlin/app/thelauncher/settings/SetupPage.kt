@@ -46,6 +46,45 @@ internal object SetupPage {
     <p class="hint">Adds textless backdrops and title logos. Free at themoviedb.org → Settings → API.</p>
   </section>
 
+  <section>
+    <h2>Weather location</h2>
+    <p class="hint" id="locnow">Detecting…</p>
+    <label for="city">Wrong place? Search your town</label>
+    <input id="city" type="text" placeholder="e.g. Čačak" autocomplete="off">
+    <button class="secondary" onclick="findPlace()">Search</button>
+    <button class="secondary" onclick="useAuto()">Use automatic</button>
+    <div id="places"></div>
+  </section>
+
+  <section>
+    <h2>Screensaver photos</h2>
+    <label class="cat"><input type="checkbox" class="src" value="bing"> <span>Bing photo of the day</span></label>
+    <label class="cat"><input type="checkbox" class="src" value="reddit"> <span>Reddit EarthPorn + CityPorn (blocked by Reddit right now)</span></label>
+    <label class="cat"><input type="checkbox" class="src" value="wikimedia"> <span>Wikimedia picture of the day</span></label>
+    <label class="cat"><input type="checkbox" class="src" value="unsplash"> <span>Unsplash (needs your key)</span></label>
+    <label for="mix">Show</label>
+    <select id="mix" style="width:100%;padding:11px 12px;border-radius:6px;border:1px solid #2a2a2a;background:#0a0a0a;color:#fff;font-size:15px">
+      <option value="photos">Photos only</option>
+      <option value="both">Photos and movie art</option>
+      <option value="movies">Movie art only</option>
+    </select>
+    <label for="secs">Each image stays</label>
+    <select id="secs" style="width:100%;padding:11px 12px;border-radius:6px;border:1px solid #2a2a2a;background:#0a0a0a;color:#fff;font-size:15px">
+      <option value="30">30 seconds</option>
+      <option value="60">1 minute</option>
+      <option value="120">2 minutes</option>
+      <option value="300">5 minutes</option>
+    </select>
+    <label for="cap">Place and credit</label>
+    <select id="cap" style="width:100%;padding:11px 12px;border-radius:6px;border:1px solid #2a2a2a;background:#0a0a0a;color:#fff;font-size:15px">
+      <option value="always">Always shown</option>
+      <option value="brief">A few seconds, then hidden</option>
+    </select>
+    <label for="unsplash">Unsplash Access Key (optional)</label>
+    <input id="unsplash" type="password" placeholder="Free at unsplash.com/developers" autocomplete="off">
+    <p class="hint">While Spotify plays, the screensaver shows the album instead.</p>
+  </section>
+
   <button onclick="save()">Save to TV</button>
   <div id="toast"></div>
 </main>
@@ -64,6 +103,34 @@ function render(cats) {
     box.appendChild(row);
   });
 }
+function showLoc(s) {
+  const e = document.getElementById("locnow");
+  if (s.location_manual) e.textContent = "Using " + s.location_manual + " (set by you)" + (s.location_auto ? ". Detected: " + s.location_auto : "");
+  else e.textContent = s.location_auto ? "Detected: " + s.location_auto : "Not detected yet. Search your town below.";
+}
+async function findPlace() {
+  const q = document.getElementById("city").value.trim();
+  const r = await api("/api/places", { q });
+  if (r.error) return toast(r.error);
+  const box = document.getElementById("places"); box.innerHTML = "";
+  if (!r.places.length) return toast("No match, try another spelling");
+  r.places.forEach(p => {
+    const b = document.createElement("button"); b.className = "secondary"; b.style.display = "block"; b.style.width = "100%"; b.style.textAlign = "left";
+    b.textContent = p.name;
+    b.onclick = async () => {
+      const s = await api("/api/location", { lat: String(p.lat), lon: String(p.lon), name: p.name });
+      if (s.error) return toast(s.error);
+      box.innerHTML = ""; toast("Weather now for " + p.name.split(",")[0]);
+      api("/api/state").then(showLoc);
+    };
+    box.appendChild(b);
+  });
+}
+async function useAuto() {
+  const s = await api("/api/location", { auto: "true" });
+  toast(s.error || ("Automatic: " + (s.name || "detecting…")));
+  api("/api/state").then(showLoc);
+}
 async function loadCatalogs() {
   const url = document.getElementById("url").value.trim();
   if (!url) return toast("Paste the manifest URL first");
@@ -77,6 +144,11 @@ async function save() {
   const names = (boxes.length && picked.length < boxes.length) ? [...new Set(picked)].join("|") : "";
   const body = { catalog_url: document.getElementById("url").value.trim(), catalog_names: names };
   const tmdb = document.getElementById("tmdb").value.trim(); if (tmdb) body.tmdb_key = tmdb;
+  body.screensaver_sources = [...document.querySelectorAll(".src")].filter(b => b.checked).map(b => b.value).join(",");
+  body.screensaver_mix = document.getElementById("mix").value;
+  body.screensaver_seconds = document.getElementById("secs").value;
+  body.screensaver_caption = document.getElementById("cap").value;
+  const us = document.getElementById("unsplash").value.trim(); if (us) body.unsplash_key = us;
   const r = await api("/api/save", body);
   toast(r.error || "Saved. The TV updates when you go back to Home.");
 }
@@ -85,6 +157,13 @@ api("/api/state").then(s => {
   chosen = s.catalog_names || [];
   if (s.tmdb_set) document.getElementById("tmdb").placeholder = "Saved (enter a new key to replace)";
   if (s.catalog_url) loadCatalogs();
+  showLoc(s);
+  const srcs = (s.screensaver_sources || "").split(",");
+  document.querySelectorAll(".src").forEach(b => b.checked = srcs.includes(b.value));
+  document.getElementById("mix").value = s.screensaver_mix || "photos";
+  document.getElementById("secs").value = s.screensaver_seconds || "60";
+  document.getElementById("cap").value = s.screensaver_caption || "always";
+  if (s.unsplash_set) document.getElementById("unsplash").placeholder = "Saved (enter a new key to replace)";
 });
 </script>
 </body></html>

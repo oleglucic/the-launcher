@@ -6,6 +6,9 @@
 	<!-- All apps → Uninstall (the system shows its own confirmation). -->
 	<uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
+	<!-- Weather: approximate location from Wi-Fi (granted once over adb, see THE-LAUNCHER.md). -->
+	<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
 	<!-- Self-updater: install new releases of itself, without a prompt once allowed. -->
 	<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 	<uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
@@ -43,6 +46,18 @@
 			</intent-filter>
 		</service>
 
+		<!-- Screensaver: catalog artwork + clock, album art while Spotify plays. Chosen over adb (THE-LAUNCHER.md). -->
+		<service
+			android:name="app.thelauncher.screensaver.LauncherDream"
+			android:exported="true"
+			android:label="@string/app_name"
+			android:permission="android.permission.BIND_DREAM_SERVICE">
+			<intent-filter>
+				<action android:name="android.service.dreams.DreamService" />
+				<category android:name="android.intent.category.DEFAULT" />
+			</intent-filter>
+		</service>
+
 		<!-- Remote's YouTube button → TizenTube (off until enabled over adb, see THE-LAUNCHER.md). -->
 		<service
 			android:name="app.thelauncher.keys.KeyRemapService"
@@ -65,7 +80,7 @@
 		<activity
 			android:name="app.thelauncher.settings.SettingsActivity"
 			android:exported="false"
-			android:theme="@style/Theme.TVLauncher" />
+			android:theme="@style/Theme.TheLauncher.Panel" />
 
 		<!-- Personal config (addon URL, TMDB key…) set over adb; DUMP = adb shell only. -->
 		<receiver
