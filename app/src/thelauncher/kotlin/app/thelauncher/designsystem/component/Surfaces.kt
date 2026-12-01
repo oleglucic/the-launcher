@@ -34,8 +34,7 @@ fun GlassPanel(
 			.background(
 				brush = Brush.verticalGradient(listOf(fill.copy(alpha = fill.alpha * 1.4f), fill)),
 				shape = shape,
-			)
-
+			),
 		content = content,
 	)
 }

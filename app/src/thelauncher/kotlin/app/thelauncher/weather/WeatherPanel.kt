@@ -90,7 +90,7 @@ fun WeatherPanel(weather: Weather, onClose: () -> Unit, modifier: Modifier = Mod
 					val today = weather.days.firstOrNull()
 					val extra = listOfNotNull(
 						today?.let { app.thelauncher.designsystem.L10n.tr("H ${it.high}  L ${it.low}", "Maks ${it.high}  Min ${it.low}") },
-						weather.feelsLike?.let { app.thelauncher.designsystem.L10n.tr("Feels like $it", "Oseća se kao $it") },
+						weather.feelsLike?.let { app.thelauncher.designsystem.L10n.tr("Feels like $it", "Subjektivni osećaj $it") },
 					).joinToString("  ·  ")
 					if (extra.isNotEmpty()) BasicText(extra, style = LauncherType.Label, color = { LauncherColors.TextSecondary })
 				}
