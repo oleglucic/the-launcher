@@ -52,7 +52,21 @@ object Frost {
 		val small = Bitmap.createScaledBitmap(composed, 96, 54, true).let { if (it === composed) it.copy(Bitmap.Config.ARGB_8888, true) else it }
 		repeat(3) { boxBlur(small, 3) }
 		tones.put(url, lowerBrightness(small))
-		cache.put(url, small.asImageBitmap())
+		composedCache.put(url, small.asImageBitmap())
+	}
+
+	private val composedCache = LruCache<String, ImageBitmap>(4)
+
+	/**
+	 * Frost for what's on screen: the finished image's (waits up to ~2 s for the composer, which
+	 * normally has it already: the next slide is prepared ahead), else the original picture's.
+	 */
+	suspend fun forScreen(context: Context, url: String): ImageBitmap? {
+		repeat(20) {
+			composedCache.get(url)?.let { return it }
+			kotlinx.coroutines.delay(100)
+		}
+		return composedCache.get(url) ?: blurred(context, url)
 	}
 
 	/** Brightness (0..1) behind the hero buttons, apps and cards, from the finished image. */

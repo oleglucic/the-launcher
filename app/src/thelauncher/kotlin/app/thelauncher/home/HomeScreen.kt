@@ -353,8 +353,11 @@ private fun HomeContent(
 	LaunchedEffect(current?.backdropUrl, media.nowPlaying::class) {
 		val url = current?.backdropUrl
 		glassTarget = if (media.nowPlaying != NowPlaying.None || url == null) 0f
-		else app.thelauncher.designsystem.Frost.tone(url)
-			?: runCatching { app.thelauncher.hero.BackdropTone.lowerBrightness(toneContext, url) }.getOrDefault(0f)
+		else {
+			runCatching { app.thelauncher.designsystem.Frost.forScreen(toneContext, url) }
+			app.thelauncher.designsystem.Frost.tone(url)
+				?: runCatching { app.thelauncher.hero.BackdropTone.lowerBrightness(toneContext, url) }.getOrDefault(0f)
+		}
 	}
 	val glassTone by animateFloatAsState(glassTarget, tween(LauncherMotion.Crossfade), label = "glassTone")
 	var frost by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
@@ -362,7 +365,7 @@ private fun HomeContent(
 	val frostMix = remember { androidx.compose.animation.core.Animatable(1f) }
 	LaunchedEffect(heroUrl) {
 		app.thelauncher.designsystem.HomeBackdrop.url = heroUrl
-		val next = heroUrl?.let { runCatching { app.thelauncher.designsystem.Frost.blurred(toneContext, it) }.getOrNull() }
+		val next = heroUrl?.let { runCatching { app.thelauncher.designsystem.Frost.forScreen(toneContext, it) }.getOrNull() }
 		frostPrevious = frost
 		frost = next
 		// Fade with the hero's crossfade instead of switching.
