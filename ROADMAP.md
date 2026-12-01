@@ -36,6 +36,15 @@ main button that fits it (Netflix / Google TV pattern). Chosen by Oleg (2026-12-
 - Selecting a headline opens an in-launcher reader (image, title, summary) with a QR code to
   read the full article on the phone (TVs have no good browser; no WebView in the launcher).
 
+## Stretch: sports hub (requested by people online)
+- Favorite teams/leagues picked on the phone page; fixtures, results and live scores from a free
+  sports API (e.g. TheSportsDB, ESPN public scoreboard feeds); shown in the hero or a "Sports" row.
+- Optional IPTV link: user adds their own M3U playlist + XMLTV guide; fixtures are matched to the
+  channel airing them, "Watch" opens it in their IPTV player (TiviMate / VLC / Just Player).
+- Hard parts: fuzzy EPG ↔ fixture matching, players without channel deep links, live scores
+  need polling during matches only (the one exception to the no-polling rule).
+- Only the user's own legitimate IPTV subscription; the launcher never ships or finds streams.
+
 ## Make the repo ready to share (Reddit)
 - README for the fork: what it is, screenshots taken on the TV, features, install/setup,
   recovery, credits (upstream tv-launcher, TMDB attribution, Simple Icons, fonts), license.
