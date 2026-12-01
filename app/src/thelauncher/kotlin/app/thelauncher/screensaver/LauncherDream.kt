@@ -62,6 +62,11 @@ class LauncherDream : DreamService() {
 	private lateinit var back: ImageView
 	private lateinit var info: LinearLayout
 	private lateinit var nightDim: View
+	private var dateView: TextView? = null
+
+	private fun dateText(): String = java.time.LocalDate.now().format(
+		java.time.format.DateTimeFormatter.ofPattern(if (app.thelauncher.designsystem.L10n.serbian) "EEE, d. MMMM" else "EEE, d MMMM", app.thelauncher.designsystem.L10n.dateLocale),
+	)
 	private lateinit var content: View
 	private val briefCaption by lazy { LauncherConfig(applicationContext).screensaverCaption == "brief" }
 	private lateinit var caption: TextView
@@ -89,6 +94,7 @@ class LauncherDream : DreamService() {
 		slideshow = scope.launch { runSlideshow() }
 		scope.launch { followMusic() }
 		scope.launch { nudgeClock() }
+		scope.launch { while (true) { dateView?.text = dateText(); delay(60_000) } }
 	}
 
 	/** A key woke the TV: fade out quickly instead of cutting, then let Home show through. */
@@ -226,7 +232,7 @@ class LauncherDream : DreamService() {
 		}.start()
 		info.animate().alpha(0f).setDuration(FADE_MS / 2).withEndAction {
 			caption.text = slide.caption
-			credit.text = localizedCredit(slide.credit.orEmpty())
+			credit.text = if (slide.photo != null) localizedCredit(slide.credit.orEmpty()) else slide.credit.orEmpty()
 			credit.visibility = if (slide.credit.isNullOrEmpty()) View.GONE else View.VISIBLE
 			// Burn-in care without visible motion: the caption only shifts while it's hidden.
 			info.translationX = (-1..1).random() * nudgePx
@@ -241,10 +247,10 @@ class LauncherDream : DreamService() {
 
 	/** Credits are stored in English ("Photo by X on Unsplash"); show them in the UI language. */
 	private fun localizedCredit(credit: String): String {
+		if (credit.isEmpty()) return credit
 		val unsplash = Regex("^Photo by (.+) on Unsplash$").find(credit)
-		if (unsplash != null) return app.thelauncher.designsystem.L10n.tr(credit, "Fotografija: ${unsplash.groupValues[1]}, Unsplash")
-		if (credit.startsWith("Photo by ")) return credit.removePrefix("Photo by ")
-		return credit
+		val who = unsplash?.let { "${it.groupValues[1]} · Unsplash" } ?: credit.removePrefix("Photo by ")
+		return app.thelauncher.designsystem.L10n.tr("Photo: $who", "Foto: $who")
 	}
 
 	// ---- Music -----------------------------------------------------------------------------
@@ -345,16 +351,14 @@ class LauncherDream : DreamService() {
 				typeface = Typeface.create(sans, Typeface.BOLD)
 				setShadowLayer(10f, 0f, 1f, 0x99000000.toInt())
 			})
-			// Day/month names in the UI language (Serbian → Latin script, see L10n).
-			val dateCtx = if (app.thelauncher.designsystem.L10n.serbian) createConfigurationContext(
-				android.content.res.Configuration(resources.configuration).apply { setLocale(app.thelauncher.designsystem.L10n.dateLocale) },
-			) else ctx
-			addView(TextClock(dateCtx).apply {
-				format12Hour = "EEE, d MMMM"; format24Hour = "EEE, d MMMM"
+			// Date drawn by us (TextClock always uses the system's script): Serbian TVs get Latin.
+			addView(TextView(ctx).apply {
 				setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
 				setTextColor(0xB3FFFFFF.toInt())
 				typeface = sans
 				setShadowLayer(10f, 0f, 1f, 0x99000000.toInt())
+				dateView = this
+				text = dateText()
 			})
 		}
 		root.addView(clockBox, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply {
