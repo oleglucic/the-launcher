@@ -367,4 +367,4 @@ private fun HomeContent(
 }
 
 /** How far the hero and Continue watching sit lower at rest: leaves the row's title and the top of its cards in view. */
-private val PeekShift = 120.dp
+private val PeekShift = 100.dp
