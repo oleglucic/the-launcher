@@ -171,6 +171,14 @@ fun HomeRoot(
 		runCatching { weatherFocus.requestFocus() }
 	}
 	BackHandler(enabled = weatherOpen) { closeWeather() }
+	// Frosted glass for the weather panel: a blurred copy of the hero image on screen.
+	var heroUrlOnScreen by remember { mutableStateOf<String?>(null) }
+	val frostContext = androidx.compose.ui.platform.LocalContext.current
+	var weatherFrost by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+	LaunchedEffect(weatherOpen, heroUrlOnScreen) {
+		val url = heroUrlOnScreen
+		weatherFrost = if (weatherOpen && url != null) runCatching { app.thelauncher.designsystem.Frost.blurred(frostContext, url) }.getOrNull() else null
+	}
 
 	// Seamless screensaver entry (Apple TV feel): in the last seconds before the TV's screensaver is
 	// due, Home slowly dims toward black, so the screensaver fades in from where Home left off.
@@ -245,6 +253,7 @@ fun HomeRoot(
 				fullScreenHero = fullScreenHero,
 				weatherFocus = weatherFocus,
 				onOpenWeather = { weatherOpen = true },
+				onHeroUrl = { heroUrlOnScreen = it },
 				dockBelowHero = dockBelowHero,
 			)
 		}
@@ -285,7 +294,7 @@ fun HomeRoot(
 				androidx.compose.animation.fadeIn(tween(LauncherMotion.ScreenSlide)),
 			exit = androidx.compose.animation.slideOutHorizontally(tween(250)) { it / 3 } + androidx.compose.animation.fadeOut(tween(250)),
 		) {
-			weather?.let { app.thelauncher.weather.WeatherPanel(it, onClose = ::closeWeather) }
+			weather?.let { app.thelauncher.weather.WeatherPanel(it, onClose = ::closeWeather, frost = weatherFrost) }
 		}
 	}
 }
@@ -332,9 +341,12 @@ private fun HomeContent(
 	weatherFocus: FocusRequester,
 	onOpenWeather: () -> Unit,
 	dockBelowHero: Boolean,
+	onHeroUrl: (String?) -> Unit = {},
 ) {
 	val heroIndex = rememberHeroIndex(media.hero)
 	val current = media.hero.getOrNull(heroIndex.intValue)
+	val heroUrl = if (media.nowPlaying == NowPlaying.None) current?.backdropUrl else null
+	LaunchedEffect(heroUrl) { onHeroUrl(heroUrl) }
 	// Adaptive glass: brightness behind the controls for this slide (music/video heroes are dark).
 	val toneContext = androidx.compose.ui.platform.LocalContext.current
 	var glassTarget by remember { mutableStateOf(0f) }

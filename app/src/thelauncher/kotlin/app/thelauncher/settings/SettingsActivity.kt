@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.border
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
@@ -89,8 +90,19 @@ class SettingsActivity : ComponentActivity() {
 	private var signIn: Job? = null
 	@Volatile private var manifestCache: Pair<String, String>? = null
 
+	/** Real frosted glass: the system blurs Home behind this translucent window (Android 12+). */
+	private var windowBlur = false
+
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
+		if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+			val wm = getSystemService(android.view.WindowManager::class.java)
+			if (wm?.isCrossWindowBlurEnabled == true) {
+				window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+				window.attributes = window.attributes.apply { blurBehindRadius = 48 }
+				windowBlur = true
+			}
+		}
 		setContent {
 			val simklState by simkl.state.collectAsState()
 			val spotifyConnected by spotify.connected.collectAsState()
@@ -122,6 +134,7 @@ class SettingsActivity : ComponentActivity() {
 							else -> if (signIn?.isActive != true) signIn = lifecycleScope.launch { runCatching { simkl.signIn() } }
 						}
 					},
+					windowBlur = windowBlur,
 				)
 			}
 		}
@@ -251,6 +264,7 @@ private fun SettingsScreen(
 	revision: Int,
 	simkl: SimklState,
 	onSimkl: () -> Unit,
+	windowBlur: Boolean = false,
 ) {
 	val firstFocus = remember { FocusRequester() }
 	val scroll = rememberScrollState()
@@ -279,11 +293,10 @@ private fun SettingsScreen(
 				.fillMaxHeight()
 				.width(560.dp)
 				.padding(24.dp)
-				.background(
-					androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xEB232529), Color(0xE0131417))),
-					LauncherShapes.Panel,
-				)
-				.border(1.dp, app.thelauncher.designsystem.LauncherColors.GlassBorder, LauncherShapes.Panel)
+				.shadow(32.dp, LauncherShapes.Panel, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
+				// With the system's blur behind the window (Android 12+, when the TV supports it) the
+				// panel can be lighter; otherwise one flat, dense level.
+				.background(if (windowBlur) Color(0xA6141517) else Color(0xEB141517), LauncherShapes.Panel)
 				.padding(28.dp)
 				.verticalScroll(scroll),
 		) {

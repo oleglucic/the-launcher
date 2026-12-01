@@ -1,6 +1,8 @@
 package app.thelauncher.weather
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.shadow
+import app.thelauncher.designsystem.frostedPanel
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -44,7 +46,7 @@ import java.time.format.DateTimeFormatter
  * the forecast is for (with how that place was found, so a wrong guess is obvious).
  */
 @Composable
-fun WeatherPanel(weather: Weather, onClose: () -> Unit, modifier: Modifier = Modifier) {
+fun WeatherPanel(weather: Weather, onClose: () -> Unit, modifier: Modifier = Modifier, frost: androidx.compose.ui.graphics.ImageBitmap? = null) {
 	val context = LocalContext.current
 	val focus = remember { FocusRequester() }
 	LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -61,11 +63,9 @@ fun WeatherPanel(weather: Weather, onClose: () -> Unit, modifier: Modifier = Mod
 			.width(420.dp)
 			.padding(vertical = 24.dp)
 			.padding(end = 24.dp)
-			.background(
-					androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xEB232529), Color(0xE0131417))),
-					LauncherShapes.Panel,
-				)
-				.border(1.dp, app.thelauncher.designsystem.LauncherColors.GlassBorder, LauncherShapes.Panel)
+			// Floats on a soft shadow (no outline); real frosted glass when there's an image behind.
+			.shadow(32.dp, LauncherShapes.Panel, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
+			.frostedPanel(frost, Color(0xA6141517), Color(0xEB141517), app.thelauncher.designsystem.LauncherRadius.Panel)
 			.focusRequester(focus)
 			.focusable()
 			.onPreviewKeyEvent { e ->

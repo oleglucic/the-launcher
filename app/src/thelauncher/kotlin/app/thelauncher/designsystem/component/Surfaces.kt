@@ -35,7 +35,7 @@ fun GlassPanel(
 				brush = Brush.verticalGradient(listOf(fill.copy(alpha = fill.alpha * 1.4f), fill)),
 				shape = shape,
 			)
-			.border(1.dp, app.thelauncher.designsystem.Glass.border, shape),
+
 		content = content,
 	)
 }

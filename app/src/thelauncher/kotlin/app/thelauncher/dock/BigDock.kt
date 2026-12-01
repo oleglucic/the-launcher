@@ -144,10 +144,13 @@ private fun BigDockTile(
 				} else {
 					drawRoundRect(lerp(glassFill, Color.White, progress), cornerRadius = radius)
 				}
+				// No outline: a faint light at the top edge reads as lit glass (fades out on focus).
 				if (progress < 1f) drawRoundRect(
-					glassBorder.copy(alpha = glassBorder.alpha * (1f - progress)),
+					Brush.verticalGradient(
+						0f to Color.White.copy(alpha = 0.10f * (1f - progress)),
+						0.35f to Color.Transparent,
+					),
 					cornerRadius = radius,
-					style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()),
 				)
 			}
 			.onPreviewKeyEvent { e ->
