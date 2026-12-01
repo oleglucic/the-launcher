@@ -165,6 +165,18 @@ class WeatherRepository(context: Context) {
 			return t.isBefore(timeOfDay(rise)) || t.isAfter(timeOfDay(set))
 		}
 
+		private val words = listOf(
+			"Clear" to "Vedro", "Mostly clear" to "Pretežno vedro", "Partly cloudy" to "Delimično oblačno",
+			"Cloudy" to "Oblačno", "Fog" to "Magla", "Drizzle" to "Rosulja", "Rain" to "Kiša", "Snow" to "Sneg",
+			"Showers" to "Pljuskovi", "Snow showers" to "Snežni pljuskovi", "Thunderstorm" to "Grmljavina",
+		)
+
+		/** A stored condition word in the current UI language (cache may hold the other one). */
+		fun display(condition: String): String {
+			val pair = words.firstOrNull { it.first == condition || it.second == condition } ?: return condition
+			return app.thelauncher.designsystem.L10n.tr(pair.first, pair.second)
+		}
+
 		/** WMO weather interpretation codes → one calm word. */
 		fun conditionFor(code: Int): String = when (code) {
 			0 -> app.thelauncher.designsystem.L10n.tr("Clear", "Vedro")

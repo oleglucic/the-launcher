@@ -81,7 +81,7 @@ fun WeatherPanel(weather: Weather, onClose: () -> Unit, modifier: Modifier = Mod
 				BasicText(weather.temperature, style = LauncherType.Clock.copy(fontSize = 48.sp), color = { LauncherColors.TextPrimary })
 				Spacer(Modifier.width(14.dp))
 				Column(Modifier.padding(bottom = 8.dp)) {
-					BasicText(weather.condition, style = LauncherType.Subtitle, color = { LauncherColors.TextPrimary })
+					BasicText(WeatherRepository.display(weather.condition), style = LauncherType.Subtitle, color = { LauncherColors.TextPrimary })
 					val today = weather.days.firstOrNull()
 					val extra = listOfNotNull(
 						today?.let { app.thelauncher.designsystem.L10n.tr("H ${it.high}  L ${it.low}", "Maks ${it.high}  Min ${it.low}") },
@@ -109,7 +109,7 @@ fun WeatherPanel(weather: Weather, onClose: () -> Unit, modifier: Modifier = Mod
 							Spacer(Modifier.height(4.dp))
 							BasicText(h.temperature, style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
 							Spacer(Modifier.height(2.dp))
-							BasicText(short(h.condition), style = LauncherType.Time, color = { LauncherColors.TextSecondary })
+							BasicText(short(WeatherRepository.display(h.condition)), style = LauncherType.Time, color = { LauncherColors.TextSecondary })
 						}
 					}
 				}
@@ -121,7 +121,7 @@ fun WeatherPanel(weather: Weather, onClose: () -> Unit, modifier: Modifier = Mod
 				weather.days.drop(1).take(5).forEach { d ->
 					Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
 						BasicText(d.date.at(dayFormat), Modifier.width(110.dp), style = LauncherType.Body, color = { LauncherColors.TextPrimary })
-						BasicText(d.condition, Modifier.weight(1f), style = LauncherType.Body, color = { LauncherColors.TextSecondary }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+						BasicText(WeatherRepository.display(d.condition), Modifier.weight(1f), style = LauncherType.Body, color = { LauncherColors.TextSecondary }, maxLines = 1, overflow = TextOverflow.Ellipsis)
 						BasicText(d.high, Modifier.width(44.dp), style = LauncherType.Body, color = { LauncherColors.TextPrimary })
 						BasicText(d.low, Modifier.width(36.dp), style = LauncherType.Body, color = { LauncherColors.TextTertiary })
 					}

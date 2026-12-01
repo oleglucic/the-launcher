@@ -67,7 +67,7 @@ fun TopBar(
 					.then(if (onWeatherClick != null) Modifier.tvClickable(interaction, onClick = onWeatherClick) else Modifier)
 					.padding(horizontal = 10.dp, vertical = 4.dp),
 			) {
-				BasicText(weather.condition, Modifier.alignByBaseline(), style = LauncherType.WeatherCondition.let { if (focused) it else it.withShadow() }, color = { fg.copy(alpha = if (focused) 0.8f else 0.78f) })
+				BasicText(app.thelauncher.weather.WeatherRepository.display(weather.condition), Modifier.alignByBaseline(), style = LauncherType.WeatherCondition.let { if (focused) it else it.withShadow() }, color = { fg.copy(alpha = if (focused) 0.8f else 0.78f) })
 				Spacer(Modifier.width(10.dp))
 				BasicText(weather.temperature, Modifier.alignByBaseline(), style = LauncherType.WeatherTemp.let { if (focused) it else it.withShadow() }, color = { fg })
 			}

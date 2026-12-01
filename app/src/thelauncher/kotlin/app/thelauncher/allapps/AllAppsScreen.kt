@@ -250,6 +250,7 @@ private fun AppTile(
 private fun FallbackArt(item: LauncherItem, monochrome: ImageBitmap?) {
 	val tint = ColorFilter.tint(LauncherColors.TextPrimary.copy(alpha = 0.85f))
 	val entry = IconDatabase[item.key]
+	if (item.key == IconDatabase.MOVE_INPUT) { app.thelauncher.dock.BrandOrGlyphTile(item.key); return }
 	Tile(Modifier.fillMaxSize()) {
 		val center = Modifier.align(Alignment.Center).size(30.dp)
 		when {

@@ -108,6 +108,8 @@ object AppCatalog {
 		val hdmi = manager.tvInputList.filter { it.isPassthroughInput && it.type == TvInputInfo.TYPE_HDMI }
 		val parentsWithDevice = hdmi.mapNotNull { it.parentId }.toSet()
 		val playStationId = playStation.find()?.id
+		// An input set as "move_input" (adb / settings) shows as the Move set-top box.
+		val moveInput = app.thelauncher.config.LauncherConfig(context).moveInput
 		fun label(info: TvInputInfo) = runCatching {
 			(info.loadCustomLabel(context) ?: info.loadLabel(context)).toString()
 		}.getOrDefault("HDMI")
@@ -117,8 +119,12 @@ object AppCatalog {
 			.map { info ->
 				val parent = info.parentId?.let { id -> hdmi.firstOrNull { it.id == id } }
 				LauncherItem(
-					key = if (info.id == playStationId) IconDatabase.PLAYSTATION_INPUT else "input:${info.id}",
-					label = parent?.let { "${label(info)} (${label(it)})" } ?: label(info),
+					key = when {
+						info.id == playStationId -> IconDatabase.PLAYSTATION_INPUT
+						moveInput != null && info.id == moveInput -> IconDatabase.MOVE_INPUT
+						else -> "input:${info.id}"
+					},
+					label = if (moveInput != null && info.id == moveInput) "MOVE" else parent?.let { "${label(info)} (${label(it)})" } ?: label(info),
 					launchIntent = playStation.switchIntent(info),
 					isInput = true,
 				)

@@ -15,6 +15,9 @@ class LauncherConfig(context: Context) {
 	private val prefs = context.getSharedPreferences("config", Context.MODE_PRIVATE)
 
 	val catalogManifestUrl: String? get() = prefs.getString(KEY_CATALOG_URL, null)?.takeIf { it.isNotBlank() }
+
+	/** The hero's addon: the user's, else Cinemeta (Stremio's official free catalog: popular movies and series, no key). */
+	val heroManifestUrl: String get() = catalogManifestUrl ?: DEFAULT_MANIFEST
 	/**
 	 * Catalog names to mix in the hero, "|"-separated over adb, e.g. "Top picks for you|Trending".
 	 * Empty (or "*") = every catalog in the addon.
@@ -45,6 +48,9 @@ class LauncherConfig(context: Context) {
 		putString(KEY_SS_MIX, mix)
 		if (!unsplash.isNullOrBlank()) putString(KEY_UNSPLASH, unsplash.trim())
 	}
+
+	/** TV input id with a Move set-top box on it (e.g. HDMI 1 on the family TV); shown as "MOVE". */
+	val moveInput: String? get() = prefs.getString("move_input", null)?.takeIf { it.isNotBlank() }
 
 	/** Dock in the top bar ("top", default) or below the hero ("below"). */
 	val dockBelowHero: Boolean get() = prefs.getString("dock_position", null) == "below"
@@ -87,6 +93,7 @@ class LauncherConfig(context: Context) {
 
 	companion object {
 		const val ACTION = "app.thelauncher.tv.CONFIG"
+		const val DEFAULT_MANIFEST = "https://v3-cinemeta.strem.io/manifest.json"
 		private const val KEY_CATALOG_URL = "catalog_url"
 		private const val KEY_CATALOG_NAME = "catalog_name"
 		private const val KEY_TMDB = "tmdb_key"
@@ -107,6 +114,7 @@ class LauncherConfig(context: Context) {
 			"hero_layout" to "hero_layout",
 			// "top" (default) or "below".
 			"dock_position" to "dock_position",
+			"move_input" to "move_input",
 			"screensaver_sources" to KEY_SS_SOURCES,
 			"screensaver_mix" to KEY_SS_MIX,
 			"unsplash_key" to KEY_UNSPLASH,

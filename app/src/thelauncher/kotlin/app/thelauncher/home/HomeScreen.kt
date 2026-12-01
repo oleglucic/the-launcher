@@ -216,6 +216,7 @@ fun HomeRoot(
 				onConnectSimkl = actions::connectSimkl,
 				actions = actions,
 				dock = moveOrder ?: dock,
+				items = items,
 				playStationOn = playStationOn,
 				weather = weather,
 				heroFocus = heroFocus,
@@ -305,6 +306,7 @@ private fun HomeContent(
 	onConnectSimkl: () -> Unit,
 	actions: HomeActions,
 	dock: List<DockApp>,
+	items: List<LauncherItem>,
 	playStationOn: Boolean,
 	weather: Weather?,
 	heroFocus: FocusRequester,
@@ -413,7 +415,17 @@ private fun HomeContent(
 				}
 				if (dockBelowHero) {
 					Spacer(Modifier.height(22.dp))
-					dockRow()
+					// Below the hero the dock is the large, banner version (shared/family TVs).
+					app.thelauncher.dock.BigDock(
+						apps = dock,
+						items = items,
+						movingKey = movingKey,
+						focusRequest = dockFocus,
+						onLongPress = onDockLongPress,
+						onMoveBy = onDockMoveBy,
+						onMoveEnd = onDockMoveEnd,
+						modifier = Modifier.focusRequester(dockEntry),
+					)
 				}
 				if (media.showsContinueRow) {
 					Spacer(Modifier.height(26.dp))

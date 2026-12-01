@@ -1,0 +1,191 @@
+package app.thelauncher.dock
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.thelauncher.apps.Banners
+import app.thelauncher.apps.LauncherItem
+import app.thelauncher.designsystem.LauncherColors
+import app.thelauncher.designsystem.LauncherRadius
+import app.thelauncher.designsystem.LauncherShapes
+import app.thelauncher.designsystem.LauncherType
+import app.thelauncher.icons.Glyph
+import app.thelauncher.designsystem.component.Tile
+import app.thelauncher.designsystem.component.animateFocus
+import app.thelauncher.designsystem.component.launcherFocus
+import app.thelauncher.designsystem.component.tvClickable
+import app.thelauncher.icons.IconDatabase
+import nl.ndat.tvlauncher.R
+
+private val BigTileWidth = 176.dp
+
+/**
+ * Large dock for shared/family TVs (dock position "below the hero"): a row of the apps' own
+ * colourful TV banners with names underneath, easy to recognise from the sofa. Same apps, order,
+ * long-press move mode (Left/Right, OK keeps, Back cancels) as the top-bar dock.
+ */
+@Composable
+fun BigDock(
+	apps: List<DockApp>,
+	items: List<LauncherItem>,
+	movingKey: String?,
+	focusRequest: DockFocusRequest?,
+	onLongPress: (String) -> Unit,
+	onMoveBy: (Int) -> Unit,
+	onMoveEnd: (Boolean) -> Unit,
+	modifier: Modifier = Modifier,
+) {
+	val byKey = remember(items) { items.associateBy { it.key } }
+	Row(modifier, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+		apps.forEachIndexed { index, app ->
+			val requester = remember(app.key) { FocusRequester() }
+			LaunchedEffect(focusRequest) { if (focusRequest?.key == app.key) runCatching { requester.requestFocus() } }
+			BigDockTile(
+				app = app,
+				item = byKey[app.key],
+				moving = movingKey == app.key,
+				modifier = (if (index == 0) Modifier else Modifier).focusRequester(requester),
+				onLongPress = { onLongPress(app.key) },
+				onMoveBy = onMoveBy,
+				onMoveEnd = onMoveEnd,
+			)
+		}
+	}
+}
+
+private sealed interface BigArt {
+	data object Loading : BigArt
+	data class Banner(val bitmap: ImageBitmap) : BigArt
+	data object Fallback : BigArt
+}
+
+@Composable
+private fun BigDockTile(
+	app: DockApp,
+	item: LauncherItem?,
+	moving: Boolean,
+	modifier: Modifier,
+	onLongPress: () -> Unit,
+	onMoveBy: (Int) -> Unit,
+	onMoveEnd: (Boolean) -> Unit,
+) {
+	val context = LocalContext.current
+	val density = LocalDensity.current
+	val interaction = remember { MutableInteractionSource() }
+	val progress by animateFocus(interaction, label = "bigDock")
+	val art by produceState<BigArt>(BigArt.Loading, app.key, item) {
+		val w = with(density) { BigTileWidth.roundToPx() }
+		val banner = if (item == null || item.isInput || item.packageName == null) null else Banners.banner(context, item, w, w * 9 / 16)
+		value = banner?.let { BigArt.Banner(it) } ?: BigArt.Fallback
+	}
+	Column(modifier.width(BigTileWidth)) {
+		Box(
+			Modifier
+				.launcherFocus(interaction, cornerRadius = LauncherRadius.Card)
+				.fillMaxWidth()
+				.aspectRatio(16f / 9f)
+				.onPreviewKeyEvent { e ->
+					if (!moving || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+					when (e.key) {
+						Key.DirectionLeft -> { onMoveBy(-1); true }
+						Key.DirectionRight -> { onMoveBy(1); true }
+						Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> { onMoveEnd(true); true }
+						Key.Back -> { onMoveEnd(false); true }
+						else -> false
+					}
+				}
+				.tvClickable(interaction, onLongClick = onLongPress) {
+					if (moving) onMoveEnd(true)
+					else runCatching { context.startActivity(app.launchIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+				},
+		) {
+			when (val a = art) {
+				is BigArt.Banner -> Image(a.bitmap, app.label, Modifier.fillMaxSize().clip(LauncherShapes.Card), contentScale = ContentScale.Crop)
+				BigArt.Fallback -> BrandOrGlyphTile(app.key)
+				BigArt.Loading -> Tile(Modifier.fillMaxSize()) {}
+			}
+		}
+		BasicText(
+			text = if (moving) "‹  ${app.label}  ›" else app.label,
+			modifier = Modifier.padding(top = 8.dp, start = 2.dp),
+			style = LauncherType.Body.copy(fontWeight = FontWeight.Medium),
+			color = { lerp(LauncherColors.TextSecondary, LauncherColors.TextPrimary, progress) },
+			maxLines = 1,
+			overflow = TextOverflow.Ellipsis,
+		)
+	}
+}
+
+/**
+ * Art for items without a TV banner (HDMI inputs, apps without one). Known brands get a brand
+ * tile (Move: its red-orange gradient with the white wordmark), others our monochrome glyph.
+ */
+@Composable
+fun BrandOrGlyphTile(key: String, modifier: Modifier = Modifier) {
+	val entry = IconDatabase[key]
+	if (key == IconDatabase.MOVE_INPUT || key == IconDatabase.MOVE) {
+		Box(
+			modifier
+				.fillMaxSize()
+				.background(Brush.linearGradient(listOf(Color(0xFFC4122F), Color(0xFFF26A21))), LauncherShapes.Card),
+			contentAlignment = Alignment.Center,
+		) {
+			Image(
+				painterResource(R.drawable.dock_wordmark_move),
+				"MOVE",
+				Modifier.height(26.dp),
+				contentScale = ContentScale.FillHeight,
+				colorFilter = ColorFilter.tint(Color.White),
+			)
+		}
+		return
+	}
+	val tint = ColorFilter.tint(LauncherColors.TextPrimary.copy(alpha = 0.85f))
+	Tile(modifier.fillMaxSize()) {
+		val center = Modifier.align(Alignment.Center).size(34.dp)
+		when (val g = entry?.glyph) {
+			is Glyph.Drawable -> Image(painterResource(g.resId), null, center, contentScale = ContentScale.Fit, colorFilter = tint)
+			is Glyph.Vector -> Image(g.image, null, center, contentScale = ContentScale.Fit, colorFilter = tint)
+			null -> Image(painterResource(R.drawable.ic_hdmi), null, center, contentScale = ContentScale.Fit, colorFilter = tint)
+		}
+	}
+}

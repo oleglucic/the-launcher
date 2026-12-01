@@ -79,7 +79,7 @@ class HeroRepository(context: Context) {
 	}
 
 	suspend fun refreshIfStale(now: Long = System.currentTimeMillis()) = mutex.withLock {
-		val manifest = config.catalogManifestUrl ?: return@withLock
+		val manifest = config.heroManifestUrl
 		val fetchedAt = prefs.getLong(KEY_FETCHED_AT, 0L)
 		val source = manifest + "#" + config.catalogNames.joinToString("|")
 		val sameSource = prefs.getString(KEY_SOURCE, null) == source

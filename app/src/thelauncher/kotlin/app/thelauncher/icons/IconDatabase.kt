@@ -49,6 +49,9 @@ object IconDatabase {
 	/** Pseudo package for the PlayStation HDMI input tile. */
 	const val PLAYSTATION_INPUT = "input:playstation"
 
+	/** Pseudo package for an HDMI input with a Move set-top box on it (family TV: HDMI 1). */
+	const val MOVE_INPUT = "input:move"
+
 	private val youtube = IconEntry(
 		Glyph.Drawable(R.drawable.dock_glyph_youtube), R.drawable.dock_wordmark_youtube,
 		glyphSize = DpSize(16.0.dp, 11.3.dp), wordmarkHeight = 9.5.dp, dockLabel = "YouTube",
@@ -66,6 +69,10 @@ object IconDatabase {
 		TIZENTUBE to youtube,
 		STOCK_YOUTUBE to youtube,
 		MOVE to IconEntry(
+			Glyph.Drawable(R.drawable.dock_glyph_move), R.drawable.dock_wordmark_move, wordmarkIsMask = true,
+			glyphSize = DpSize(16.6.dp, 16.7.dp), wordmarkHeight = 8.5.dp, dockLabel = "Move", // all-caps wordmark: cap height = its height
+		),
+		MOVE_INPUT to IconEntry(
 			Glyph.Drawable(R.drawable.dock_glyph_move), R.drawable.dock_wordmark_move, wordmarkIsMask = true,
 			glyphSize = DpSize(16.6.dp, 16.7.dp), wordmarkHeight = 8.5.dp, dockLabel = "Move", // all-caps wordmark: cap height = its height
 		),
