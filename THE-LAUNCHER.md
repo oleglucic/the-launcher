@@ -22,6 +22,17 @@ adb shell pm uninstall -k --user 0 com.google.android.tvlauncher                
 Personal settings (addon URL, catalogs, TMDB key) and Simkl/Spotify sign-in: **All apps →
 Launcher settings**, scan the QR with a phone. They are stored on the TV only.
 
+## Remote's YouTube button → TizenTube
+The button asks the system to open stock YouTube (disabled here). The Launcher's key remapper catches
+that one key and opens TizenTube. Enable once (adds to, not replaces, any other accessibility service):
+```
+adb shell settings put secure enabled_accessibility_services app.thelauncher.tv/app.thelauncher.keys.KeyRemapService
+adb shell settings put secure accessibility_enabled 1
+adb shell am broadcast -a app.thelauncher.tv.CONFIG -n app.thelauncher.tv/app.thelauncher.config.ConfigReceiver --es youtube_key <code>
+```
+Without `youtube_key` it only logs key names (`adb logcat | grep "Key seen"`) so one press shows the code.
+Turn off: `adb shell settings delete secure enabled_accessibility_services`.
+
 ## Recovery (if Home breaks or the TV shows a blank screen)
 Built in: if Home crashes twice within 5 minutes it opens in **safe mode**, a plain list of apps
 with "Try normal Home again". The self-updater keeps running there, and installing a new version

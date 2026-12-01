@@ -67,6 +67,8 @@ class LauncherConfig(context: Context) {
 			"catalog_names" to KEY_CATALOG_NAME,
 			"tmdb_key" to KEY_TMDB,
 			"simkl_client_id" to KEY_SIMKL,
+			// Remote's YouTube button key code, read by app.thelauncher.keys.KeyRemapService.
+			"youtube_key" to "youtube_key",
 		)
 	}
 }
