@@ -156,6 +156,16 @@ One row, sources mixed by last watched, each card with a small app badge; each s
   minute or so only during the match; goal = brief, subtle highlight. Nothing polls when no
   followed match is live. First step toward the sports hub above.
 
+## Translation (needs more work, noted 2026-12-01)
+Serbian UI (Latin) works; machine translation of hero descriptions and screensaver captions needs
+tuning. Known issues and ideas:
+- Quality check on real captions/descriptions (place names, grammar cases, headings like
+  "November in Sierra", odd Unsplash texts); grow the glossary and the name-protection rules.
+- Microsoft Translator (official, Serbian Latin output) as the main engine once a key is set;
+  compare against the free fallback; maybe an on-device option later.
+- Move UI strings from code (`L10n.tr`) to string resources so more languages can be added.
+- Translate the phone setup page; let the user pick the UI language independent of the TV's.
+
 ## Branding (requested 2026-12-01)
 Bring the whole project's branding together: keep what's good, improve what's weak, invent
 what's missing.
