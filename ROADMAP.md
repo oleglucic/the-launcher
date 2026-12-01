@@ -122,7 +122,21 @@ One row, sources mixed by last watched, each card with a small app badge; each s
 - Not possible: reading another app's private history where it publishes neither Watch Next
   nor a media session; Netflix has no public API.
 
-## Make the repo ready to share (Reddit)
+## Dock and discovery (requested 2026-12-01)
+- **Brand icon database for popular apps:** extend `icons/IconDatabase.kt` beyond Oleg's apps
+  (Netflix, Prime Video, Disney+, Max, Apple TV, Plex, Jellyfin, Emby, Kodi, VLC, Stremio,
+  SmartTube, TiviMate, Twitch, Crunchyroll, Paramount+, DAZN, Pluto…), built by
+  `scripts/icons/build_icons.py` from Simple Icons (CC0) where available, same metrics as now.
+  Unknown apps keep falling back to their own banner/icon.
+- **Dock position:** user picks top bar (compact) or below the hero (current), on the phone page.
+- **Fallback hero + "Watch on…":** when no addon/recommendations are set up, the hero shows TMDB
+  trending (or a list the user picks: popular, top rated, by genre, by streaming service).
+  TMDB's watch-provider data (from JustWatch, per country) tells where each title streams; the
+  main button opens it in an **installed** app that has it (Netflix, Prime…), else Nuvio/Stremio,
+  else hidden. Needs a mapping provider → package → deep link (lives next to the icon database).
+  TMDB requires JustWatch attribution for this data.
+
+## Make the repo ready to share (Reddit), later (Oleg, 2026-12-01)
 - README for the fork: what it is, screenshots taken on the TV, features, install/setup,
   recovery, credits (upstream tv-launcher, TMDB attribution, Simple Icons, fonts), license.
 - Weather location as a setting (phone setup page: city → Open-Meteo geocoding) instead of the
