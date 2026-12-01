@@ -111,6 +111,25 @@ class LauncherDream : DreamService() {
 
 	private data class Slide(val url: String, val caption: String, val credit: String?, val photo: Photo? = null)
 
+	private val seenPrefs by lazy { getSharedPreferences("screensaver_seen", MODE_PRIVATE) }
+
+	/** Never the same sequence twice: images not shown recently come first (in random order), then the rest. */
+	private fun freshFirst(slides: List<Slide>): List<Slide> {
+		val seen = seenPrefs.all.keys
+		val (old, fresh) = slides.shuffled().partition { it.url.hashCode().toString() in seen }
+		return fresh + old.sortedBy { seenPrefs.getLong(it.url.hashCode().toString(), 0L) } // longest ago first
+	}
+
+	private fun markSeen(url: String) {
+		seenPrefs.edit().putLong(url.hashCode().toString(), System.currentTimeMillis()).apply()
+		// Keep the memory small: forget the oldest beyond 300.
+		val all = seenPrefs.all
+		if (all.size > 300) {
+			val drop = all.entries.sortedBy { it.value as? Long ?: 0L }.take(all.size - 300).map { it.key }
+			seenPrefs.edit().apply { drop.forEach(::remove) }.apply()
+		}
+	}
+
 	private suspend fun playlist(): List<Slide> {
 		val mix = LauncherConfig(applicationContext).screensaverMix
 		val photoSlides = if (mix == "movies") emptyList() else {
@@ -125,12 +144,12 @@ class LauncherDream : DreamService() {
 				item.backdropUrl?.let { Slide(it.replace("/t/p/w780/", "/t/p/w1280/"), item.title, listOfNotNull(item.year, item.genres.firstOrNull()).joinToString(" · ").ifEmpty { null }) }
 			}
 		return when {
-			movieSlides.isEmpty() -> photoSlides.shuffled()
-			photoSlides.isEmpty() -> movieSlides.shuffled()
+			movieSlides.isEmpty() -> freshFirst(photoSlides)
+			photoSlides.isEmpty() -> freshFirst(movieSlides)
 			// Both: three photos, then one movie.
 			else -> {
-				val p = photoSlides.shuffled().iterator()
-				val m = movieSlides.shuffled().iterator()
+				val p = freshFirst(photoSlides).iterator()
+				val m = freshFirst(movieSlides).iterator()
 				buildList {
 					while (p.hasNext() || m.hasNext()) {
 						repeat(3) { if (p.hasNext()) add(p.next()) }
@@ -164,6 +183,7 @@ class LauncherDream : DreamService() {
 			}
 			misses = 0
 			show(image, slide)
+			markSeen(slide.url)
 			slide.photo?.let { scope.launch { photos.track(it) } }
 			delay(slideMs)
 		}
