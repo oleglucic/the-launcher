@@ -216,7 +216,7 @@ class HeroRepository(context: Context) {
 				description = art.overview ?: item.description,
 				year = art.year ?: item.year,
 				genres = art.genres.ifEmpty { item.genres },
-				runtime = art.runtime ?: item.runtime,
+				runtime = app.thelauncher.designsystem.Durations.normalize(art.runtime ?: item.runtime),
 				rating = art.rating ?: item.rating,
 				ratingSource = "imdb",
 				backdropUrl = art.backdrop ?: item.backdropUrl,

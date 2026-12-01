@@ -60,7 +60,7 @@ fun WeatherPanel(weather: Weather, onClose: () -> Unit, modifier: Modifier = Mod
 			.width(420.dp)
 			.padding(vertical = 24.dp)
 			.padding(end = 24.dp)
-			.background(Color(0xF2141517), LauncherShapes.Panel)
+			.background(Color(0xFC141517), LauncherShapes.Panel)
 			.focusRequester(focus)
 			.focusable()
 			.onPreviewKeyEvent { e ->
@@ -72,13 +72,13 @@ fun WeatherPanel(weather: Weather, onClose: () -> Unit, modifier: Modifier = Mod
 				}
 			},
 	) {
-		Column(Modifier.padding(28.dp)) {
+		Column(Modifier.padding(horizontal = 28.dp, vertical = 24.dp)) {
 			BasicText(weather.place.ifEmpty { "Weather" }, style = LauncherType.ScreenTitle, color = { LauncherColors.TextPrimary }, maxLines = 1, overflow = TextOverflow.Ellipsis)
 			BasicText(sourceLabel(weather.placeSource), style = LauncherType.Label, color = { LauncherColors.TextTertiary })
-			Spacer(Modifier.height(20.dp))
+			Spacer(Modifier.height(14.dp))
 
 			Row(verticalAlignment = Alignment.Bottom) {
-				BasicText(weather.temperature, style = LauncherType.Clock.copy(fontSize = 56.sp), color = { LauncherColors.TextPrimary })
+				BasicText(weather.temperature, style = LauncherType.Clock.copy(fontSize = 48.sp), color = { LauncherColors.TextPrimary })
 				Spacer(Modifier.width(14.dp))
 				Column(Modifier.padding(bottom = 8.dp)) {
 					BasicText(weather.condition, style = LauncherType.Subtitle, color = { LauncherColors.TextPrimary })
@@ -100,7 +100,7 @@ fun WeatherPanel(weather: Weather, onClose: () -> Unit, modifier: Modifier = Mod
 			}
 
 			if (weather.hours.isNotEmpty()) {
-				Spacer(Modifier.height(24.dp))
+				Spacer(Modifier.height(18.dp))
 				SectionLabel("Next hours")
 				Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
 					weather.hours.take(6).forEachIndexed { i, h ->
@@ -116,10 +116,10 @@ fun WeatherPanel(weather: Weather, onClose: () -> Unit, modifier: Modifier = Mod
 			}
 
 			if (weather.days.size > 1) {
-				Spacer(Modifier.height(24.dp))
+				Spacer(Modifier.height(18.dp))
 				SectionLabel("Next days")
 				weather.days.drop(1).take(5).forEach { d ->
-					Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+					Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
 						BasicText(d.date.at(dayFormat), Modifier.width(110.dp), style = LauncherType.Body, color = { LauncherColors.TextPrimary })
 						BasicText(d.condition, Modifier.weight(1f), style = LauncherType.Body, color = { LauncherColors.TextSecondary }, maxLines = 1, overflow = TextOverflow.Ellipsis)
 						BasicText(d.high, Modifier.width(44.dp), style = LauncherType.Body, color = { LauncherColors.TextPrimary })
@@ -129,6 +129,7 @@ fun WeatherPanel(weather: Weather, onClose: () -> Unit, modifier: Modifier = Mod
 			}
 
 			Spacer(Modifier.weight(1f))
+			Spacer(Modifier.height(10.dp))
 			BasicText(
 				"Wrong place? Pick yours on the phone setup page (Launcher settings → QR).",
 				style = LauncherType.Label,

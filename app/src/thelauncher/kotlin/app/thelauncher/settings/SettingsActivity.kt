@@ -255,7 +255,7 @@ private fun SettingsScreen(
 				.fillMaxHeight()
 				.width(560.dp)
 				.padding(24.dp)
-				.background(Color(0xF2141517), LauncherShapes.Panel)
+				.background(Color(0xFC141517), LauncherShapes.Panel)
 				.padding(28.dp)
 				.verticalScroll(rememberScrollState()),
 		) {

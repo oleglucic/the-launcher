@@ -38,7 +38,7 @@ data class Photo(
  * while the screensaver runs, so a disabled screensaver fetches nothing.
  */
 class PhotoRepository(private val context: Context) {
-	private val file = File(context.filesDir, "screensaver_photos.json")
+	private val file = File(context.filesDir, "screensaver_photos_v2.json")
 	private val serializer = ListSerializer(Photo.serializer())
 
 	fun cached(): List<Photo> = runCatching { Http.json.decodeFromString(serializer, file.readText()) }.getOrDefault(emptyList())
@@ -91,7 +91,7 @@ class PhotoRepository(private val context: Context) {
 						Photo(
 							url = uhd.replace("_UHD.jpg", "_1920x1080.jpg"),
 							caption = o.str("title") ?: return@mapNotNull null,
-							credit = o.str("copyright"),
+							credit = bingCredit(o.str("copyright")),
 							source = BING,
 						)
 					}
@@ -107,7 +107,7 @@ class PhotoRepository(private val context: Context) {
 			val base = o.str("urlbase") ?: return@mapNotNull null
 			val copyright = o.str("copyright").orEmpty()
 			val place = copyright.substringBefore(" (©").trim().ifEmpty { o.str("title").orEmpty() }
-			val credit = copyright.substringAfter("(©", "").substringBeforeLast(")").trim().takeIf { it.isNotEmpty() }?.let { "© $it" }
+			val credit = bingCredit(copyright.substringAfter("(", "").substringBeforeLast(")"))
 			Photo("https://www.bing.com${base}_1920x1080.jpg", place, credit, BING)
 		}
 	}.distinctBy { it.url }
@@ -190,6 +190,17 @@ class PhotoRepository(private val context: Context) {
 		val url = photo.trackUrl ?: return
 		val key = LauncherConfig(context).unsplashKey ?: return
 		runCatching { Http.get(url, headers = mapOf("Authorization" to "Client-ID $key")) }
+	}
+
+	/** "© Tom Mackie/plainpicture" → "Photo by Tom Mackie · plainpicture" (photographer, then agency). */
+	private fun bingCredit(raw: String?): String? {
+		val s = raw?.replace("©", "")?.trim()?.trim(',', ' ')?.takeIf { it.isNotEmpty() } ?: return null
+		val parts = s.split('/').map { it.trim() }.filter { it.isNotEmpty() }
+		return when (parts.size) {
+			0 -> null
+			1 -> "Photo by ${parts[0]}"
+			else -> "Photo by ${parts.dropLast(1).joinToString(" / ")} · ${parts.last()}"
+		}
 	}
 
 	private fun JsonObject.str(name: String) = this[name]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
