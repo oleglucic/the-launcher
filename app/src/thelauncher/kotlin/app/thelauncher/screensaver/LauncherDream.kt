@@ -255,7 +255,7 @@ class LauncherDream : DreamService() {
 					musicBackdrop.setImageBitmap(m.art)
 					musicTitle.text = m.title
 					musicArtist.text = when {
-						m.album != null && m.artist != null -> "${m.album} by ${m.artist}"
+						m.album != null && m.artist != null -> app.thelauncher.designsystem.L10n.tr("${m.album} by ${m.artist}", "${m.album}, ${m.artist}")
 						else -> m.album ?: m.artist.orEmpty()
 					}
 					music.animate().alpha(1f).setDuration(FADE_MS).start()
@@ -337,7 +337,11 @@ class LauncherDream : DreamService() {
 				typeface = Typeface.create(sans, Typeface.BOLD)
 				setShadowLayer(10f, 0f, 1f, 0x99000000.toInt())
 			})
-			addView(TextClock(ctx).apply {
+			// Day/month names in the UI language (Serbian → Latin script, see L10n).
+			val dateCtx = if (app.thelauncher.designsystem.L10n.serbian) createConfigurationContext(
+				android.content.res.Configuration(resources.configuration).apply { setLocale(app.thelauncher.designsystem.L10n.dateLocale) },
+			) else ctx
+			addView(TextClock(dateCtx).apply {
 				format12Hour = "EEE, d MMMM"; format24Hour = "EEE, d MMMM"
 				setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
 				setTextColor(0xB3FFFFFF.toInt())

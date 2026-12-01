@@ -109,6 +109,7 @@ fun HomeRoot(
 	homeFocusNonce: Int,
 	actions: HomeActions,
 	fullScreenHero: Boolean = true,
+	dockBelowHero: Boolean = false,
 ) {
 	var allAppsOpen by remember { mutableStateOf(false) }
 	val idle = remember { Idle() }
@@ -238,6 +239,7 @@ fun HomeRoot(
 				fullScreenHero = fullScreenHero,
 				weatherFocus = weatherFocus,
 				onOpenWeather = { weatherOpen = true },
+				dockBelowHero = dockBelowHero,
 			)
 		}
 		if (allAppsReady || allAppsOpen || sliding) {
@@ -316,6 +318,7 @@ private fun HomeContent(
 	fullScreenHero: Boolean,
 	weatherFocus: FocusRequester,
 	onOpenWeather: () -> Unit,
+	dockBelowHero: Boolean,
 ) {
 	val heroIndex = rememberHeroIndex(media.hero)
 	val current = media.hero.getOrNull(heroIndex.intValue)
@@ -323,9 +326,10 @@ private fun HomeContent(
 	// When the hero kind changes (music starts/stops, video paused), put focus on its main control.
 	val heroKind = playing::class
 	LaunchedEffect(heroKind) { if (playing != NowPlaying.None) requestWithRetry(heroFocus) }
-	val downFromHero = { if (!media.showsContinueRow) { onOpenAllApps(); true } else false }
+	val downFromHero = { if (!media.showsContinueRow && !dockBelowHero) { onOpenAllApps(); true } else false }
 	val dockEntry = remember { FocusRequester() }
-	val upToDock = { runCatching { dockEntry.requestFocus() }; Unit }
+	// Up from the music / paused-video hero: to the dock when it's on top, else to the top bar's weather.
+	val upToDock = { runCatching { if (dockBelowHero) weatherFocus.requestFocus() else dockEntry.requestFocus() }; Unit }
 	// Full-screen hero (Netflix / Apple TV pattern): at rest the hero fills the screen and only the
 	// top of Continue watching peeks in at the bottom; one Down slides the row up and dims the hero.
 	// Translation only (graphicsLayer), so the slide never recomposes.
@@ -353,7 +357,7 @@ private fun HomeContent(
 			Box(Modifier.fillMaxSize().graphicsLayer { alpha = rowUp.value * 0.45f }.background(LauncherColors.Black))
 		}
 		Column(Modifier.fillMaxSize().padding(horizontal = LauncherSpacing.SafeHorizontal, vertical = LauncherSpacing.SafeVertical)) {
-			TopBar(weather = weather, weatherFocus = weatherFocus, onWeatherClick = onOpenWeather) {
+			val dockRow: @Composable () -> Unit = {
 				Dock(
 					modifier = Modifier.focusRequester(dockEntry),
 					apps = dock,
@@ -365,6 +369,8 @@ private fun HomeContent(
 					onMoveEnd = onDockMoveEnd,
 				)
 			}
+			// Dock position (Launcher settings): in the top bar, or below the hero where it's easier to reach.
+			TopBar(weather = weather, weatherFocus = weatherFocus, onWeatherClick = onOpenWeather) { if (!dockBelowHero) dockRow() }
 			// The hero takes all the space the Continue watching row (pinned to the bottom) leaves.
 			Spacer(Modifier.weight(1f))
 			Column(Modifier.graphicsLayer { translationY = (1f - rowUp.value) * PeekShift.toPx() }) {
@@ -389,12 +395,12 @@ private fun HomeContent(
 						mainButtonFocus = heroFocus,
 						onPlay = onPlayHero,
 						onInfo = onInfoHero,
-						onDownFromButtons = { if (!media.showsContinueRow) { onOpenAllApps(); true } else false },
+						onDownFromButtons = { if (!media.showsContinueRow && !dockBelowHero) { onOpenAllApps(); true } else false },
 					)
 				} else {
 					// No catalog configured yet (or never loaded): a quiet stand-in hero.
 					PillButton(
-						text = "Open Nuvio",
+						text = app.thelauncher.designsystem.L10n.tr("Open Nuvio", "Otvori Nuvio"),
 						onClick = onOpenNuvio,
 						icon = LauncherIcons.Play,
 						onImagery = false,
@@ -404,6 +410,10 @@ private fun HomeContent(
 								if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown && !media.showsContinueRow) { onOpenAllApps(); true } else false
 							},
 					)
+				}
+				if (dockBelowHero) {
+					Spacer(Modifier.height(22.dp))
+					dockRow()
 				}
 				if (media.showsContinueRow) {
 					Spacer(Modifier.height(26.dp))

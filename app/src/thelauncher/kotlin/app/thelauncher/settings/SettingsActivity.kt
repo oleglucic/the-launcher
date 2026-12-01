@@ -262,7 +262,7 @@ private fun SettingsScreen(
 	var detecting by remember { mutableStateOf(false) }
 	// Re-read config whenever the phone saved something.
 	val addon = remember(revision) { config.catalogManifestUrl?.let { runCatching { java.net.URI(it).host }.getOrNull() ?: it } }
-	val catalogs = remember(revision) { config.catalogNames.ifEmpty { listOf("All catalogs") }.joinToString(", ") }
+	val catalogs = remember(revision) { config.catalogNames.ifEmpty { listOf(app.thelauncher.designsystem.L10n.tr("All catalogs", "Svi katalozi")) }.joinToString(", ") }
 	val tmdb = remember(revision) { config.hasOwnTmdbKey }
 
 	// Right-side panel, set in from the screen edges (tvOS Control Center / Google TV panels):
@@ -278,19 +278,19 @@ private fun SettingsScreen(
 				.padding(28.dp)
 				.verticalScroll(scroll),
 		) {
-			BasicText("Launcher settings", style = LauncherType.ScreenTitle, color = { LauncherColors.TextPrimary })
+			BasicText(app.thelauncher.designsystem.L10n.tr("Launcher settings", "Podešavanja launchera"), style = LauncherType.ScreenTitle, color = { LauncherColors.TextPrimary })
 			Spacer(Modifier.height(LauncherSpacing.Large))
 			// Phone setup: QR on the left, how-to on the right.
 			Row(verticalAlignment = Alignment.CenterVertically) {
 				Box(Modifier.size(132.dp).background(Color.White, LauncherShapes.Panel).padding(8.dp), contentAlignment = Alignment.Center) {
 					if (setupUrl != null) QrCode(setupUrl, Modifier.fillMaxSize())
-					else BasicText("No network", style = LauncherType.Body, color = { Color.Black })
+					else BasicText(app.thelauncher.designsystem.L10n.tr("No network", "Nema mreže"), style = LauncherType.Body, color = { Color.Black })
 				}
 				Spacer(Modifier.width(LauncherSpacing.Medium))
 				Column {
-					BasicText(qrCaption ?: "Set up from your phone", style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
+					BasicText(qrCaption ?: app.thelauncher.designsystem.L10n.tr("Set up from your phone", "Podesi preko telefona"), style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
 					BasicText(
-						"Scan on the same Wi-Fi: addon, weather place, screensaver and more. Works while this panel is open.",
+						app.thelauncher.designsystem.L10n.tr("Scan on the same Wi-Fi: addon, weather place, screensaver and more. Works while this panel is open.", "Skeniraj na istoj Wi-Fi mreži: dodatak, mesto za vreme, čuvar ekrana i još. Radi dok je ovaj panel otvoren."),
 						style = LauncherType.CardSubtitle,
 						color = { LauncherColors.TextSecondary },
 					)
@@ -303,14 +303,14 @@ private fun SettingsScreen(
 			Spacer(Modifier.height(LauncherSpacing.Large))
 			Column(verticalArrangement = Arrangement.spacedBy(LauncherSpacing.Small)) {
 					Section("Simkl", when (simkl) {
-						SimklState.Off -> "Not available in this build"
-						SimklState.SignedOut -> "Not connected: Continue watching needs Simkl"
+						SimklState.Off -> app.thelauncher.designsystem.L10n.tr("Not available in this build", "Nije dostupno u ovoj verziji")
+						SimklState.SignedOut -> app.thelauncher.designsystem.L10n.tr("Not connected: Continue watching needs Simkl", "Nije povezano: Nastavi gledanje traži Simkl")
 						is SimklState.Pin -> "Go to ${simkl.url.removePrefix("https://")} and enter ${simkl.code}"
-						SimklState.SignedIn -> "Connected"
+						SimklState.SignedIn -> app.thelauncher.designsystem.L10n.tr("Connected", "Povezano")
 					}) {
 						if (simkl != SimklState.Off) {
 							PillButton(
-								text = when (simkl) { SimklState.SignedIn -> "Sign out"; is SimklState.Pin -> "Waiting…"; else -> "Connect" },
+								text = when (simkl) { SimklState.SignedIn -> app.thelauncher.designsystem.L10n.tr("Sign out", "Odjavi se"); is SimklState.Pin -> app.thelauncher.designsystem.L10n.tr("Waiting…", "Čeka se…"); else -> app.thelauncher.designsystem.L10n.tr("Connect", "Poveži") },
 								onClick = onSimkl,
 								onImagery = false,
 								modifier = Modifier.focusRequester(firstFocus),
@@ -318,40 +318,43 @@ private fun SettingsScreen(
 						}
 					}
 					if (spotify != null) {
-						Section("Spotify", if (spotify) "Connected: Up next shows your queue" else if (qrCaption != null) "Scan the code with your phone and approve" else "Connect to show Up next while music plays") {
+						Section("Spotify", if (spotify) app.thelauncher.designsystem.L10n.tr("Connected: Up next shows your queue", "Povezano: Sledeće prikazuje tvoj red") else if (qrCaption != null) app.thelauncher.designsystem.L10n.tr("Scan the code with your phone and approve", "Skeniraj kod telefonom i odobri") else app.thelauncher.designsystem.L10n.tr("Connect to show Up next while music plays", "Poveži da se prikaže Sledeće dok svira muzika")) {
 							PillButton(
-								text = when { spotify -> "Sign out"; qrCaption != null -> "Cancel"; else -> "Connect" },
+								text = when { spotify -> app.thelauncher.designsystem.L10n.tr("Sign out", "Odjavi se"); qrCaption != null -> app.thelauncher.designsystem.L10n.tr("Cancel", "Otkaži"); else -> app.thelauncher.designsystem.L10n.tr("Connect", "Poveži") },
 								onClick = onSpotify,
 								onImagery = false,
 							)
 						}
 					}
-					Section("Top picks", if (addon == null) "No addon yet: add one from your phone" else "$addon · $catalogs") {}
-					Section("TMDB", if (tmdb) "Your key: textless backdrops and title logos" else "Not set: using the addon's artwork") {}
+					Section(app.thelauncher.designsystem.L10n.tr("Top picks", "Preporuke"), if (addon == null) app.thelauncher.designsystem.L10n.tr("No addon yet: add one from your phone", "Još nema dodatka: dodaj ga sa telefona") else "$addon · $catalogs") {}
+					Section("TMDB", if (tmdb) app.thelauncher.designsystem.L10n.tr("Your key: textless backdrops and title logos", "Tvoj ključ: pozadine bez teksta i logotipi naslova") else app.thelauncher.designsystem.L10n.tr("Not set: using the addon's artwork", "Nije podešeno: koriste se slike iz dodatka")) {}
 					Section(
-						"About",
+						app.thelauncher.designsystem.L10n.tr("About", "O aplikaciji"),
 						"The Launcher ${BuildConfig.VERSION_NAME}" +
-							(app.thelauncher.update.Updater(LocalContextAsApp.current).readyVersion?.let { " · update $it installs when you open an app" } ?: " · updates itself") +
+							(app.thelauncher.update.Updater(LocalContextAsApp.current).readyVersion?.let { app.thelauncher.designsystem.L10n.tr(" · update $it installs when you open an app", " · ažuriranje $it se instalira kad otvoriš aplikaciju") } ?: app.thelauncher.designsystem.L10n.tr(" · updates itself", " · ažurira se samo")) +
 							"\nBased on tv-launcher by Niels van Velzen (GPL-3.0)\n" +
 							"This product uses the TMDB API but is not endorsed or certified by TMDB.",
 					) {}
 
 				// ---- Everything else, changed right here (OK steps through the values) ----
 				key(revision, tick) {
-					Header("Home")
-					SettingRow("Hero", if (config.fullScreenHero) "Full screen" else "Classic") {
+					Header(app.thelauncher.designsystem.L10n.tr("Home", "Početni ekran"))
+					SettingRow(app.thelauncher.designsystem.L10n.tr("Hero", "Glavni prikaz"), if (config.fullScreenHero) app.thelauncher.designsystem.L10n.tr("Full screen", "Ceo ekran") else app.thelauncher.designsystem.L10n.tr("Classic", "Klasično")) {
 						config.set("hero_layout", if (config.fullScreenHero) "classic" else "full"); tick++
 					}
+					SettingRow(app.thelauncher.designsystem.L10n.tr("Dock", "Traka sa aplikacijama"), if (config.dockBelowHero) app.thelauncher.designsystem.L10n.tr("Below the hero", "Ispod glavnog prikaza") else app.thelauncher.designsystem.L10n.tr("Top bar", "Gore")) {
+						config.set("dock_position", if (config.dockBelowHero) "top" else "below"); tick++
+					}
 
-					Header("Weather")
+					Header(app.thelauncher.designsystem.L10n.tr("Weather", "Vreme"))
 					SettingRow(
-						"Location",
+						app.thelauncher.designsystem.L10n.tr("Location", "Lokacija"),
 						when {
-							detecting -> "Detecting…"
-							weather == null -> "Not found yet"
-							else -> weather!!.place + when (weather!!.placeSource) { "wifi" -> " · Wi-Fi"; "ip" -> " · approximate"; "manual" -> " · set by you"; else -> "" }
+							detecting -> app.thelauncher.designsystem.L10n.tr("Detecting…", "Traži se…")
+							weather == null -> app.thelauncher.designsystem.L10n.tr("Not found yet", "Još nije pronađeno")
+							else -> weather!!.place + when (weather!!.placeSource) { "wifi" -> " · Wi-Fi"; "ip" -> app.thelauncher.designsystem.L10n.tr(" · approximate", " · približno"); "manual" -> app.thelauncher.designsystem.L10n.tr(" · set by you", " · ručno"); else -> "" }
 						},
-						hint = "OK detects again. To pick another town, use the phone page.",
+						hint = app.thelauncher.designsystem.L10n.tr("OK detects again. To pick another town, use the phone page.", "OK ponovo traži. Drugo mesto izaberi na stranici za telefon."),
 					) {
 						if (!detecting) scope.launch {
 							detecting = true
@@ -364,39 +367,39 @@ private fun SettingsScreen(
 						}
 					}
 
-					Header("Screensaver")
+					Header(app.thelauncher.designsystem.L10n.tr("Screensaver", "Čuvar ekrana"))
 					val sources = config.screensaverSources
 					fun toggle(source: String) {
 						val next = if (source in sources) sources - source else sources + source
 						config.set("screensaver_sources", next.joinToString(",")); tick++
 					}
-					SettingRow("Show", when (config.screensaverMix) { "both" -> "Photos and movie art"; "movies" -> "Movie art"; else -> "Photos" }) {
+					SettingRow(app.thelauncher.designsystem.L10n.tr("Show", "Prikaži"), when (config.screensaverMix) { "both" -> app.thelauncher.designsystem.L10n.tr("Photos and movie art", "Fotografije i filmovi"); "movies" -> app.thelauncher.designsystem.L10n.tr("Movie art", "Filmovi"); else -> app.thelauncher.designsystem.L10n.tr("Photos", "Fotografije") }) {
 						config.set("screensaver_mix", when (config.screensaverMix) { "photos" -> "both"; "both" -> "movies"; else -> "photos" }); tick++
 					}
-					SettingRow("Bing photos", if ("bing" in sources) "On" else "Off") { toggle("bing") }
-					SettingRow("Wikimedia picture of the day", if ("wikimedia" in sources) "On" else "Off") { toggle("wikimedia") }
+					SettingRow(app.thelauncher.designsystem.L10n.tr("Bing photos", "Bing fotografije"), if ("bing" in sources) app.thelauncher.designsystem.L10n.tr("On", "Uključeno") else app.thelauncher.designsystem.L10n.tr("Off", "Isključeno")) { toggle("bing") }
+					SettingRow(app.thelauncher.designsystem.L10n.tr("Wikimedia picture of the day", "Wikimedia slika dana"), if ("wikimedia" in sources) app.thelauncher.designsystem.L10n.tr("On", "Uključeno") else app.thelauncher.designsystem.L10n.tr("Off", "Isključeno")) { toggle("wikimedia") }
 					SettingRow(
 						"Unsplash",
-						when { config.unsplashKey == null -> "Needs a key (phone page)"; "unsplash" in sources -> "On"; else -> "Off" },
+						when { config.unsplashKey == null -> app.thelauncher.designsystem.L10n.tr("Needs a key (phone page)", "Treba ključ (stranica za telefon)"); "unsplash" in sources -> app.thelauncher.designsystem.L10n.tr("On", "Uključeno"); else -> app.thelauncher.designsystem.L10n.tr("Off", "Isključeno") },
 					) { if (config.unsplashKey != null) toggle("unsplash") }
-					SettingRow("Each image", Durations.seconds(config.screensaverSeconds)) {
+					SettingRow(app.thelauncher.designsystem.L10n.tr("Each image", "Svaka slika"), Durations.seconds(config.screensaverSeconds)) {
 						val steps = listOf(30, 60, 120, 300)
 						val next = steps.firstOrNull { it > config.screensaverSeconds } ?: steps.first()
 						config.set("screensaver_seconds", next.toString()); tick++
 					}
-					SettingRow("Place and credit", if (config.screensaverCaption == "brief") "A few seconds" else "Always") {
+					SettingRow(app.thelauncher.designsystem.L10n.tr("Place and credit", "Mesto i autor"), if (config.screensaverCaption == "brief") app.thelauncher.designsystem.L10n.tr("A few seconds", "Nekoliko sekundi") else app.thelauncher.designsystem.L10n.tr("Always", "Uvek")) {
 						config.set("screensaver_caption", if (config.screensaverCaption == "brief") "always" else "brief"); tick++
 					}
 
-					Header("Remote")
+					Header(app.thelauncher.designsystem.L10n.tr("Remote", "Daljinski"))
 					val remapOn = remember(tick) {
 						android.provider.Settings.Secure.getString(context.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
 							.orEmpty().contains("app.thelauncher.keys.KeyRemapService")
 					}
 					SettingRow(
-						"YouTube button opens TizenTube",
-						if (remapOn) "On" else "Off",
-						hint = "Switched on or off once over adb (see THE-LAUNCHER.md).",
+						app.thelauncher.designsystem.L10n.tr("YouTube button opens TizenTube", "YouTube dugme otvara TizenTube"),
+						if (remapOn) app.thelauncher.designsystem.L10n.tr("On", "Uključeno") else app.thelauncher.designsystem.L10n.tr("Off", "Isključeno"),
+						hint = app.thelauncher.designsystem.L10n.tr("Switched on or off once over adb (see THE-LAUNCHER.md).", "Uključuje se ili isključuje jednom preko adb-a (vidi THE-LAUNCHER.md)."),
 					) {}
 				}
 			}

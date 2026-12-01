@@ -46,6 +46,9 @@ class LauncherConfig(context: Context) {
 		if (!unsplash.isNullOrBlank()) putString(KEY_UNSPLASH, unsplash.trim())
 	}
 
+	/** Dock in the top bar ("top", default) or below the hero ("below"). */
+	val dockBelowHero: Boolean get() = prefs.getString("dock_position", null) == "below"
+
 	/** Full-screen hero with Continue watching peeking in (default) vs. the classic split layout. */
 	val fullScreenHero: Boolean get() = prefs.getString("hero_layout", null) != "classic"
 
@@ -102,6 +105,8 @@ class LauncherConfig(context: Context) {
 			"youtube_key" to "youtube_key",
 			// "full" (default) or "classic".
 			"hero_layout" to "hero_layout",
+			// "top" (default) or "below".
+			"dock_position" to "dock_position",
 			"screensaver_sources" to KEY_SS_SOURCES,
 			"screensaver_mix" to KEY_SS_MIX,
 			"unsplash_key" to KEY_UNSPLASH,

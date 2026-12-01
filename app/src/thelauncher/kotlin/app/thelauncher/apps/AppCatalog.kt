@@ -38,7 +38,7 @@ object AppCatalog {
 	/** "Launcher settings" as a tile in All apps (can be added to the dock too). */
 	private fun settings(context: Context) = LauncherItem(
 		key = SETTINGS_KEY,
-		label = "Launcher settings",
+		label = app.thelauncher.designsystem.L10n.tr("Launcher settings", "Podešavanja launchera"),
 		launchIntent = Intent(context, app.thelauncher.settings.SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
 		isSystemApp = true,
 	)

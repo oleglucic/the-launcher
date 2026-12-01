@@ -219,7 +219,7 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 		return m.key to ProgressItem(
 			key = "simkl:p:${m.key}",
 			title = m.title,
-			subtitle = listOfNotNull(ep, "${(progress * 100).toInt()}% watched".takeIf { progress >= 0.01f }).joinToString(", "),
+			subtitle = listOfNotNull(ep, app.thelauncher.designsystem.L10n.tr("${(progress * 100).toInt()}% watched", "odgledano ${(progress * 100).toInt()}%").takeIf { progress >= 0.01f }).joinToString(", "),
 			progress = progress.takeIf { it > 0f },
 			artUri = m.poster,
 			intentUri = playIntent(m, season, number),
@@ -237,7 +237,7 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 		return m.key to ProgressItem(
 			key = "simkl:n:${m.key}",
 			title = m.title,
-			subtitle = "Next up: $label",
+			subtitle = app.thelauncher.designsystem.L10n.tr("Next up: $label", "Sledeće: $label"),
 			progress = null,
 			artUri = m.poster,
 			intentUri = playIntent(m, season, number),

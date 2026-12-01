@@ -49,6 +49,7 @@ class HomeActivity : ComponentActivity() {
 	/** Set when Home keeps crashing: shows [app.thelauncher.safety.SafeHome] and touches nothing else. */
 	private var safeMode = false
 	private val fullScreenHero = mutableStateOf(true)
+	private val dockBelowHero = mutableStateOf(false)
 
 	/** New/removed/updated apps show up without polling. */
 	private val packageCallback = object : LauncherApps.Callback() {
@@ -168,6 +169,7 @@ class HomeActivity : ComponentActivity() {
 					homeFocusNonce = homeFocusNonce.intValue,
 					actions = actions,
 					fullScreenHero = fullScreenHero.value,
+					dockBelowHero = dockBelowHero.value,
 				)
 			}
 		}
@@ -183,7 +185,10 @@ class HomeActivity : ComponentActivity() {
 			}
 			return
 		}
-		fullScreenHero.value = app.thelauncher.config.LauncherConfig(applicationContext).fullScreenHero
+		app.thelauncher.config.LauncherConfig(applicationContext).let {
+			fullScreenHero.value = it.fullScreenHero
+			dockBelowHero.value = it.dockBelowHero
+		}
 		// Cheap, local: re-read apps and inputs. Weather only refetches when stale.
 		model.refresh()
 		lifecycleScope.launch { model.weather.refreshIfStale() }

@@ -81,7 +81,7 @@ private fun androidx.compose.foundation.layout.RowScope.ClockAndDate(color: Colo
 	val timeFormat = remember(context) {
 		DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm")
 	}
-	val dateFormat = remember { DateTimeFormatter.ofPattern("EEEE, d MMMM") }
+	val dateFormat = remember { DateTimeFormatter.ofPattern(if (app.thelauncher.designsystem.L10n.serbian) "EEEE, d. MMMM" else "EEEE, d MMMM", app.thelauncher.designsystem.L10n.dateLocale) }
 
 	fun now() = LocalDateTime.now()
 	var time by remember { mutableStateOf(now()) }

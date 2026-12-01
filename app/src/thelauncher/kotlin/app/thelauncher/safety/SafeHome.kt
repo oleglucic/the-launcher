@@ -48,18 +48,17 @@ object SafeHome {
 			orientation = LinearLayout.VERTICAL
 			setPadding(dp(64), dp(40), dp(64), dp(40))
 		}
-		column.addView(text("The Launcher is in safe mode", 28f, Color.WHITE))
+		column.addView(text(app.thelauncher.designsystem.L10n.tr("The Launcher is in safe mode", "The Launcher je u bezbednom režimu"), 28f, Color.WHITE))
 		column.addView(text(
-			"Home stopped unexpectedly more than once, so it's showing this simple list instead. " +
-				"Updates still install. Pick an app, or try the normal Home again.",
+			app.thelauncher.designsystem.L10n.tr("Home stopped unexpectedly more than once, so it's showing this simple list instead. Updates still install. Pick an app, or try the normal Home again.", "Početni ekran se neočekivano zaustavio više puta, pa je prikazana ova jednostavna lista. Ažuriranja se i dalje instaliraju. Izaberi aplikaciju ili ponovo probaj običan početni ekran."),
 			16f, 0xB3FFFFFF.toInt(),
 		))
-		CrashGuard.lastError(ctx)?.lineSequence()?.firstOrNull()?.let { column.addView(text("Last error: $it", 12f, 0x80FFFFFF.toInt())) }
+		CrashGuard.lastError(ctx)?.lineSequence()?.firstOrNull()?.let { column.addView(text(app.thelauncher.designsystem.L10n.tr("Last error: $it", "Poslednja greška: $it"), 12f, 0x80FFFFFF.toInt())) }
 
-		val retry = button("Try normal Home again", onRetry)
+		val retry = button(app.thelauncher.designsystem.L10n.tr("Try normal Home again", "Probaj običan početni ekran"), onRetry)
 		column.addView(retry)
-		column.addView(button("Android settings") { start(Intent(Settings.ACTION_SETTINGS)) })
-		column.addView(text("Apps", 20f, Color.WHITE).apply { setPadding(0, dp(24), 0, dp(12)) })
+		column.addView(button(app.thelauncher.designsystem.L10n.tr("Android settings", "Android podešavanja")) { start(Intent(Settings.ACTION_SETTINGS)) })
+		column.addView(text(app.thelauncher.designsystem.L10n.tr("Apps", "Aplikacije"), 20f, Color.WHITE).apply { setPadding(0, dp(24), 0, dp(12)) })
 
 		val pm = ctx.packageManager
 		val launchable = listOf(Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_LAUNCHER).flatMap { category ->

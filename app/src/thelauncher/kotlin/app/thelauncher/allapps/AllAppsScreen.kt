@@ -119,10 +119,10 @@ fun AllAppsScreen(
 			},
 	) {
 		Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.Bottom) {
-			BasicText("All apps", style = LauncherType.ScreenTitle, color = { LauncherColors.TextPrimary })
+			BasicText(app.thelauncher.designsystem.L10n.tr("All apps", "Sve aplikacije"), style = LauncherType.ScreenTitle, color = { LauncherColors.TextPrimary })
 			Spacer(Modifier.weight(1f))
 			BasicText(
-				"Hold OK on an app for more options",
+				app.thelauncher.designsystem.L10n.tr("Hold OK on an app for more options", "Drži OK na aplikaciji za više opcija"),
 				Modifier.padding(bottom = 6.dp),
 				style = LauncherType.Label,
 				color = { LauncherColors.TextTertiary },
@@ -150,7 +150,7 @@ fun AllAppsScreen(
 						val dismiss = { menuFor = null; replaceMode = false }
 						if (replaceMode) {
 							AppMenu(
-								title = "Dock is full. Replace…",
+								title = app.thelauncher.designsystem.L10n.tr("Dock is full. Replace…", "Traka je puna. Zameni…"),
 								entries = dock.map { d -> MenuEntry(d.label) { actions.addToDock(item.key, replacing = d.key); dismiss() } },
 								onDismiss = dismiss,
 							)
@@ -173,13 +173,13 @@ private fun menuEntries(
 	askReplace: () -> Unit,
 ): List<MenuEntry> = buildList {
 	if (inDock) {
-		add(MenuEntry("Remove from dock") { actions.removeFromDock(item.key); dismiss() })
-		add(MenuEntry("Move in dock") { dismiss(); actions.moveInDock(item.key) })
+		add(MenuEntry(app.thelauncher.designsystem.L10n.tr("Remove from dock", "Ukloni sa trake")) { actions.removeFromDock(item.key); dismiss() })
+		add(MenuEntry(app.thelauncher.designsystem.L10n.tr("Move in dock", "Pomeri na traci")) { dismiss(); actions.moveInDock(item.key) })
 	} else {
-		add(MenuEntry("Add to dock") { if (dockSize >= DockStore.MAX_APPS) askReplace() else { actions.addToDock(item.key); dismiss() } })
+		add(MenuEntry(app.thelauncher.designsystem.L10n.tr("Add to dock", "Dodaj na traku")) { if (dockSize >= DockStore.MAX_APPS) askReplace() else { actions.addToDock(item.key); dismiss() } })
 	}
-	if (item.packageName != null) add(MenuEntry("App info") { dismiss(); actions.appInfo(item) })
-	if (!item.isInput && !item.isSystemApp) add(MenuEntry("Uninstall") { dismiss(); actions.uninstall(item) })
+	if (item.packageName != null) add(MenuEntry(app.thelauncher.designsystem.L10n.tr("App info", "O aplikaciji")) { dismiss(); actions.appInfo(item) })
+	if (!item.isInput && !item.isSystemApp) add(MenuEntry(app.thelauncher.designsystem.L10n.tr("Uninstall", "Deinstaliraj")) { dismiss(); actions.uninstall(item) })
 }
 
 private sealed interface Art {
@@ -265,7 +265,7 @@ private fun FallbackArt(item: LauncherItem, monochrome: ImageBitmap?) {
 @Composable
 private fun InDockBadge(modifier: Modifier) {
 	BasicText(
-		"In dock",
+		app.thelauncher.designsystem.L10n.tr("In dock", "Na traci"),
 		modifier
 			.background(LauncherColors.Scrim, RoundedCornerShape(3.dp))
 			.padding(horizontal = 7.dp, vertical = 2.dp),

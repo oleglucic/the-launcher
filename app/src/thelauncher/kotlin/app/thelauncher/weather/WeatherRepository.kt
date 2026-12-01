@@ -167,18 +167,18 @@ class WeatherRepository(context: Context) {
 
 		/** WMO weather interpretation codes → one calm word. */
 		fun conditionFor(code: Int): String = when (code) {
-			0 -> "Clear"
-			1 -> "Mostly clear"
-			2 -> "Partly cloudy"
-			3 -> "Cloudy"
-			45, 48 -> "Fog"
-			51, 53, 55, 56, 57 -> "Drizzle"
-			61, 63, 65, 66, 67 -> "Rain"
-			71, 73, 75, 77 -> "Snow"
-			80, 81, 82 -> "Showers"
-			85, 86 -> "Snow showers"
-			95, 96, 99 -> "Thunderstorm"
-			else -> "Cloudy"
+			0 -> app.thelauncher.designsystem.L10n.tr("Clear", "Vedro")
+			1 -> app.thelauncher.designsystem.L10n.tr("Mostly clear", "Pretežno vedro")
+			2 -> app.thelauncher.designsystem.L10n.tr("Partly cloudy", "Delimično oblačno")
+			3 -> app.thelauncher.designsystem.L10n.tr("Cloudy", "Oblačno")
+			45, 48 -> app.thelauncher.designsystem.L10n.tr("Fog", "Magla")
+			51, 53, 55, 56, 57 -> app.thelauncher.designsystem.L10n.tr("Drizzle", "Rosulja")
+			61, 63, 65, 66, 67 -> app.thelauncher.designsystem.L10n.tr("Rain", "Kiša")
+			71, 73, 75, 77 -> app.thelauncher.designsystem.L10n.tr("Snow", "Sneg")
+			80, 81, 82 -> app.thelauncher.designsystem.L10n.tr("Showers", "Pljuskovi")
+			85, 86 -> app.thelauncher.designsystem.L10n.tr("Snow showers", "Snežni pljuskovi")
+			95, 96, 99 -> app.thelauncher.designsystem.L10n.tr("Thunderstorm", "Grmljavina")
+			else -> app.thelauncher.designsystem.L10n.tr("Cloudy", "Oblačno")
 		}
 	}
 }

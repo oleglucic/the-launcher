@@ -215,14 +215,14 @@ fun HeroContent(
 				}
 			}
 			PillButton(
-				text = "Play in Nuvio",
+				text = app.thelauncher.designsystem.L10n.tr("Play in Nuvio", "Pusti u Nuviu"),
 				onClick = { item?.let(onPlay) },
 				icon = LauncherIcons.Play,
 				modifier = Modifier.focusRequester(mainButtonFocus).carouselKeys(isFirst = true, isLast = false),
 			)
 			IconSquareButton(
 				icon = LauncherIcons.Info,
-				contentDescription = "More info in Nuvio",
+				contentDescription = app.thelauncher.designsystem.L10n.tr("More info in Nuvio", "Više informacija u Nuviu"),
 				onClick = { item?.let(onInfo) },
 				modifier = Modifier.carouselKeys(isFirst = false, isLast = true),
 			)

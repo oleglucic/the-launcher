@@ -143,7 +143,7 @@ fun MusicHero(
 		}
 		Spacer(Modifier.width(28.dp))
 		Column(Modifier.weight(1f)) {
-			BasicText("Playing on Spotify", style = LauncherType.Label, color = { LauncherColors.TextSecondary })
+			BasicText(app.thelauncher.designsystem.L10n.tr("Playing on Spotify", "Pušta se na Spotifyju"), style = LauncherType.Label, color = { LauncherColors.TextSecondary })
 			Spacer(Modifier.height(4.dp))
 			Crossfade(targetState = music.title, animationSpec = tween(LauncherMotion.PanelInOut), label = "title") { title ->
 				MarqueeText(title, LauncherType.TrackTitle, Modifier.fillMaxWidth())
@@ -151,7 +151,7 @@ fun MusicHero(
 			BasicText(
 				// "Album by Artist" (reads better than "Artist · Album").
 				when {
-					music.album != null && music.artist != null -> "${music.album} by ${music.artist}"
+					music.album != null && music.artist != null -> app.thelauncher.designsystem.L10n.tr("${music.album} by ${music.artist}", "${music.album}, ${music.artist}")
 					else -> music.artist ?: music.album.orEmpty()
 				},
 				style = LauncherType.Subtitle,
@@ -168,15 +168,15 @@ fun MusicHero(
 			}
 			Spacer(Modifier.height(10.dp))
 			Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LauncherSpacing.Medium)) {
-				CircleIconButton(LauncherIcons.SkipPrevious, "Previous", { music.controls.previous() }, modifier = controlKeys)
+				CircleIconButton(LauncherIcons.SkipPrevious, app.thelauncher.designsystem.L10n.tr("Previous", "Prethodna"), { music.controls.previous() }, modifier = controlKeys)
 				CircleIconButton(
 					if (music.playing) LauncherIcons.Pause else LauncherIcons.Play,
-					if (music.playing) "Pause" else "Play",
+					if (music.playing) app.thelauncher.designsystem.L10n.tr("Pause", "Pauza") else app.thelauncher.designsystem.L10n.tr("Play", "Pusti"),
 					{ music.controls.playPause(music.playing) },
 					large = true,
 					modifier = Modifier.focusRequester(mainFocus).then(controlKeys),
 				)
-				CircleIconButton(LauncherIcons.SkipNext, "Next", { music.controls.next() }, modifier = controlKeys)
+				CircleIconButton(LauncherIcons.SkipNext, app.thelauncher.designsystem.L10n.tr("Next", "Sledeća"), { music.controls.next() }, modifier = controlKeys)
 			}
 		}
 		if (music.upNext.isNotEmpty()) {
@@ -194,7 +194,7 @@ private fun UpNextPanel(music: NowPlaying.Music, downKey: Modifier, onUp: () -> 
 	// Frosted glass panel (translucent tint + hairline), same size and corners as the album art.
 	app.thelauncher.designsystem.component.GlassPanel(Modifier.size(ArtSize), strong = true) {
 		Column(Modifier.padding(12.dp)) {
-			BasicText("Up next", Modifier.padding(start = 6.dp), style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
+			BasicText(app.thelauncher.designsystem.L10n.tr("Up next", "Sledeće"), Modifier.padding(start = 6.dp), style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
 			Spacer(Modifier.height(6.dp))
 			val scope = rememberCoroutineScope()
 			music.upNext.forEachIndexed { index, track ->
@@ -260,7 +260,7 @@ fun VideoPausedHero(
 		ArtBox(video.art, Modifier.width(300.dp).height(169.dp))
 		Spacer(Modifier.width(28.dp))
 		Column(Modifier.weight(1f)) {
-			BasicText("Paused in Nuvio", style = LauncherType.Label, color = { LauncherColors.TextSecondary })
+			BasicText(app.thelauncher.designsystem.L10n.tr("Paused in Nuvio", "Pauzirano u Nuviu"), style = LauncherType.Label, color = { LauncherColors.TextSecondary })
 			Spacer(Modifier.height(4.dp))
 			BasicText(video.title, style = LauncherType.HeroTitle, color = { LauncherColors.TextPrimary }, maxLines = 2, overflow = TextOverflow.Ellipsis)
 			video.subtitle?.let { BasicText(it, style = LauncherType.Subtitle, color = { LauncherColors.TextSecondary }, maxLines = 1) }
@@ -268,7 +268,7 @@ fun VideoPausedHero(
 				Spacer(Modifier.height(12.dp))
 				ProgressBar(video.positionMs.toFloat() / video.durationMs, Modifier.width(380.dp))
 				BasicText(
-					"${minutesLeft(video.durationMs - video.positionMs)} left",
+					app.thelauncher.designsystem.L10n.tr("${minutesLeft(video.durationMs - video.positionMs)} left", "još ${minutesLeft(video.durationMs - video.positionMs)}"),
 					Modifier.padding(top = 5.dp),
 					style = LauncherType.Time,
 					color = { LauncherColors.TextSecondary },
@@ -277,8 +277,8 @@ fun VideoPausedHero(
 			Spacer(Modifier.height(14.dp))
 			Row(horizontalArrangement = Arrangement.spacedBy(LauncherSpacing.Medium)) {
 				val keys = downKey.onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) { onUp(); true } else false }
-				PillButton("Resume", onResume, icon = LauncherIcons.Play, modifier = Modifier.focusRequester(mainFocus).then(keys))
-				PillButton("Start over", onStartOver, modifier = keys)
+				PillButton(app.thelauncher.designsystem.L10n.tr("Resume", "Nastavi"), onResume, icon = LauncherIcons.Play, modifier = Modifier.focusRequester(mainFocus).then(keys))
+				PillButton(app.thelauncher.designsystem.L10n.tr("Start over", "Od početka"), onStartOver, modifier = keys)
 			}
 		}
 	}

@@ -51,7 +51,7 @@ fun WeatherPanel(weather: Weather, onClose: () -> Unit, modifier: Modifier = Mod
 	val is24 = android.text.format.DateFormat.is24HourFormat(context)
 	val hourFormat = remember(is24) { DateTimeFormatter.ofPattern(if (is24) "HH:mm" else "h a") }
 	val clockFormat = remember(is24) { DateTimeFormatter.ofPattern(if (is24) "HH:mm" else "h:mm a") }
-	val dayFormat = remember { DateTimeFormatter.ofPattern("EEEE") }
+	val dayFormat = remember { DateTimeFormatter.ofPattern("EEEE", app.thelauncher.designsystem.L10n.dateLocale) }
 	fun Long.at(f: DateTimeFormatter) = Instant.ofEpochMilli(this).atZone(zone).format(f)
 
 	Box(
@@ -73,7 +73,7 @@ fun WeatherPanel(weather: Weather, onClose: () -> Unit, modifier: Modifier = Mod
 			},
 	) {
 		Column(Modifier.padding(horizontal = 28.dp, vertical = 24.dp)) {
-			BasicText(weather.place.ifEmpty { "Weather" }, style = LauncherType.ScreenTitle, color = { LauncherColors.TextPrimary }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+			BasicText(weather.place.ifEmpty { app.thelauncher.designsystem.L10n.tr("Weather", "Vreme") }, style = LauncherType.ScreenTitle, color = { LauncherColors.TextPrimary }, maxLines = 1, overflow = TextOverflow.Ellipsis)
 			BasicText(sourceLabel(weather.placeSource), style = LauncherType.Label, color = { LauncherColors.TextTertiary })
 			Spacer(Modifier.height(14.dp))
 
@@ -84,8 +84,8 @@ fun WeatherPanel(weather: Weather, onClose: () -> Unit, modifier: Modifier = Mod
 					BasicText(weather.condition, style = LauncherType.Subtitle, color = { LauncherColors.TextPrimary })
 					val today = weather.days.firstOrNull()
 					val extra = listOfNotNull(
-						today?.let { "H ${it.high}  L ${it.low}" },
-						weather.feelsLike?.let { "Feels like $it" },
+						today?.let { app.thelauncher.designsystem.L10n.tr("H ${it.high}  L ${it.low}", "Maks ${it.high}  Min ${it.low}") },
+						weather.feelsLike?.let { app.thelauncher.designsystem.L10n.tr("Feels like $it", "Oseća se kao $it") },
 					).joinToString("  ·  ")
 					if (extra.isNotEmpty()) BasicText(extra, style = LauncherType.Label, color = { LauncherColors.TextSecondary })
 				}
@@ -93,7 +93,7 @@ fun WeatherPanel(weather: Weather, onClose: () -> Unit, modifier: Modifier = Mod
 			if (weather.sunrise != null && weather.sunset != null) {
 				Spacer(Modifier.height(10.dp))
 				BasicText(
-					"Sunrise ${weather.sunrise.at(clockFormat)}   ·   Sunset ${weather.sunset.at(clockFormat)}",
+					app.thelauncher.designsystem.L10n.tr("Sunrise", "Izlazak sunca") + " ${weather.sunrise.at(clockFormat)}   ·   " + app.thelauncher.designsystem.L10n.tr("Sunset", "Zalazak") + " ${weather.sunset.at(clockFormat)}",
 					style = LauncherType.Label,
 					color = { LauncherColors.TextSecondary },
 				)
@@ -101,11 +101,11 @@ fun WeatherPanel(weather: Weather, onClose: () -> Unit, modifier: Modifier = Mod
 
 			if (weather.hours.isNotEmpty()) {
 				Spacer(Modifier.height(18.dp))
-				SectionLabel("Next hours")
+				SectionLabel(app.thelauncher.designsystem.L10n.tr("Next hours", "Narednih sati"))
 				Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
 					weather.hours.take(6).forEachIndexed { i, h ->
 						Column(horizontalAlignment = Alignment.CenterHorizontally) {
-							BasicText(if (i == 0) "Now" else h.time.at(hourFormat), style = LauncherType.Time, color = { LauncherColors.TextTertiary })
+							BasicText(if (i == 0) app.thelauncher.designsystem.L10n.tr("Now", "Sada") else h.time.at(hourFormat), style = LauncherType.Time, color = { LauncherColors.TextTertiary })
 							Spacer(Modifier.height(4.dp))
 							BasicText(h.temperature, style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
 							Spacer(Modifier.height(2.dp))
@@ -117,7 +117,7 @@ fun WeatherPanel(weather: Weather, onClose: () -> Unit, modifier: Modifier = Mod
 
 			if (weather.days.size > 1) {
 				Spacer(Modifier.height(18.dp))
-				SectionLabel("Next days")
+				SectionLabel(app.thelauncher.designsystem.L10n.tr("Next days", "Narednih dana"))
 				weather.days.drop(1).take(5).forEach { d ->
 					Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
 						BasicText(d.date.at(dayFormat), Modifier.width(110.dp), style = LauncherType.Body, color = { LauncherColors.TextPrimary })
@@ -131,7 +131,7 @@ fun WeatherPanel(weather: Weather, onClose: () -> Unit, modifier: Modifier = Mod
 			Spacer(Modifier.weight(1f))
 			Spacer(Modifier.height(10.dp))
 			BasicText(
-				"Wrong place? Pick yours on the phone setup page (Launcher settings → QR).",
+				app.thelauncher.designsystem.L10n.tr("Wrong place? Pick yours on the phone setup page (Launcher settings → QR).", "Pogrešno mesto? Izaberi svoje na stranici za podešavanje na telefonu (Podešavanja launchera → QR)."),
 				style = LauncherType.Label,
 				color = { LauncherColors.TextTertiary },
 			)
@@ -146,9 +146,9 @@ private fun SectionLabel(text: String) {
 }
 
 private fun sourceLabel(source: String) = when (source) {
-	"wifi" -> "Located by Wi-Fi"
-	"ip" -> "Located by internet address (approximate)"
-	"manual" -> "Set by you"
+	"wifi" -> app.thelauncher.designsystem.L10n.tr("Located by Wi-Fi", "Lokacija preko Wi-Fi mreže")
+	"ip" -> app.thelauncher.designsystem.L10n.tr("Located by internet address (approximate)", "Lokacija preko internet adrese (približno)")
+	"manual" -> app.thelauncher.designsystem.L10n.tr("Set by you", "Ručno izabrano")
 	else -> ""
 }
 
@@ -158,5 +158,8 @@ private fun short(condition: String) = when (condition) {
 	"Partly cloudy" -> "Clouds"
 	"Snow showers" -> "Snow"
 	"Thunderstorm" -> "Storm"
+	"Pretežno vedro" -> "Vedro"
+	"Delimično oblačno" -> "Oblaci"
+	"Snežni pljuskovi" -> "Sneg"
 	else -> condition
 }
