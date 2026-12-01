@@ -98,6 +98,30 @@ Ideas for us:
 - **Profiles (later):** per-person Simkl/Spotify and hero mix, picked on wake.
 - **Principle: never any ads or sponsored content.**
 
+## Downloader codes (requested 2026-12-01)
+- "Install from code" in Launcher settings / the phone page: enter an AFTVnews Downloader code
+  (e.g. 12345) → resolve it via the aftv.news short link → show the target URL and file size →
+  download the APK → Android's own install prompt (user confirms; launcher never installs silently).
+- If the code points to a web page instead of an APK, show a QR to open it on the phone.
+- Shares the download/install path with "Install an app from the phone". Warn once that codes
+  can point anywhere; show the package name and signature before installing.
+
+## Continue watching from more apps (requested 2026-12-01)
+One row, sources mixed by last watched, each card with a small app badge; each source toggleable.
+- **Stremio:** sign in to the Stremio account (api.strem.io library has progress per item);
+  resume opens Stremio or Nuvio, user's choice. **Nuvio:** already via Simkl.
+- **Android TV Watch Next:** apps like Netflix, Prime Video, Disney+ publish "continue watching"
+  to the system Watch Next list. Check how much of it we can read now that we are Home
+  (Nuvio's became readable); if readable, it covers most big streaming apps for free.
+- **Anything that plays (fallback):** we already see media sessions (Now Playing). Record the
+  last item per app with title, art and position when playback stops; resume opens the app
+  (deep link when the app supports one). This is the way for **YouTube/TizenTube** (YouTube
+  has no watch-history API) and **IPTV players** (TiviMate, Smarters: last channel/VOD).
+- **IPTV with Xtream/M3U login (stretch):** read the provider's VOD/series list to show proper
+  art and "next episode"; only the user's own subscription.
+- Not possible: reading another app's private history where it publishes neither Watch Next
+  nor a media session; Netflix has no public API.
+
 ## Make the repo ready to share (Reddit)
 - README for the fork: what it is, screenshots taken on the TV, features, install/setup,
   recovery, credits (upstream tv-launcher, TMDB attribution, Simple Icons, fonts), license.
