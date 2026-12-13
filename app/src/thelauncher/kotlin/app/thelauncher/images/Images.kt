@@ -24,7 +24,9 @@ object Images {
 		val lowRam = am?.isLowRamDevice == true
 		return ImageLoader.Builder(context)
 			.memoryCache {
-				MemoryCache.Builder(context).maxSizePercent(if (lowRam) 0.10 else 0.15).build()
+				// Capped: a percentage of the heap is ~38 MB on these TVs; 12 MB holds the visible images,
+				// everything else reloads instantly from the disk cache.
+				MemoryCache.Builder(context).maxSizeBytes(if (lowRam) 8 * 1024 * 1024 else 12 * 1024 * 1024).build()
 			}
 			.diskCache {
 				DiskCache.Builder()
