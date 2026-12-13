@@ -19,7 +19,11 @@ object Http {
 			connection.setRequestProperty("Accept", "application/json")
 			connection.setRequestProperty("User-Agent", "TheLauncher/1.0 (Android TV)")
 			headers.forEach { (k, v) -> connection.setRequestProperty(k, v) }
-			val code = connection.responseCode
+			val code = runCatching { connection.responseCode }.getOrElse {
+				app.thelauncher.diag.Diagnostics.count("net_fail:" + connection.url.host)
+				throw it
+			}
+			if (code != 200) app.thelauncher.diag.Diagnostics.count("net_http_$code:" + connection.url.host)
 			check(code == 200) { "HTTP $code" }
 			readCapped(connection.inputStream)
 		} finally {

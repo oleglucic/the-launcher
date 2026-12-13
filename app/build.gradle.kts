@@ -64,6 +64,8 @@ dependencies {
 
 	// The Launcher: profile recorded by :baselineprofile in CI, installed with the APK
 	implementation(libs.androidx.profileinstaller)
+	// The Launcher: frame smoothness for local diagnostics
+	implementation(libs.androidx.metrics.performance)
 	baselineProfile(project(":baselineprofile"))
 }
 

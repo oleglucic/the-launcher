@@ -108,6 +108,7 @@ class Updater(private val context: Context) {
 	fun announceIfUpdated() {
 		val previous = prefs.getString(KEY_PREVIOUS_VERSION, null) ?: return
 		if (previous != BuildConfig.VERSION_NAME) {
+			app.thelauncher.diag.Diagnostics.count("update_installed")
 			Toast.makeText(context, app.thelauncher.designsystem.L10n.tr("Updated to ${BuildConfig.VERSION_NAME}", "Ažurirano na ${BuildConfig.VERSION_NAME}"), Toast.LENGTH_LONG).show()
 			prefs.edit { remove(KEY_PREVIOUS_VERSION); remove(KEY_READY_SHA); remove(KEY_READY_VERSION) }
 			apk.delete()

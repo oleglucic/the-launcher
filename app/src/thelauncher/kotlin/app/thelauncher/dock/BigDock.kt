@@ -167,7 +167,10 @@ private fun BigDockTile(
 			}
 			.tvClickable(interaction, onLongClick = onLongPress) {
 				if (moving) onMoveEnd(true)
-				else runCatching { context.startActivity(app.launchIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+				else {
+					app.thelauncher.diag.Diagnostics.count("dock_open:" + app.label)
+					runCatching { context.startActivity(app.launchIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+				}
 			},
 		contentAlignment = Alignment.Center,
 	) {

@@ -216,6 +216,7 @@ private fun DockItem(
 			}
 			.tvClickable(interactionSource = interaction, onLongClick = onLongPress) {
 				try {
+					app.thelauncher.diag.Diagnostics.count("dock_open:" + app.label)
 					context.startActivity(app.launchIntent)
 				} catch (e: ActivityNotFoundException) {
 					Timber.w(e, "Can't open %s", app.key)

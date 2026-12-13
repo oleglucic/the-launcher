@@ -51,6 +51,15 @@ adb shell settings put secure screensaver_components com.google.android.backdrop
 ```
 Preview now: `adb shell cmd dreams start-dreaming` (any key ends it).
 
+## Diagnostics (local only)
+The launcher keeps a rolling log and daily summaries (start time, memory, smoothness, crashes,
+network failures, feature use) on the TV for 30 days. Nothing is sent anywhere. Get them via the
+phone setup page (Diagnostics → Download), or over adb:
+```
+adb shell am broadcast -a app.thelauncher.tv.CONFIG -n app.thelauncher.tv/app.thelauncher.config.ConfigReceiver --es diagnostics export
+adb pull /sdcard/Android/data/app.thelauncher.tv/files/diagnostics.json
+```
+
 ## Recovery (if Home breaks or the TV shows a blank screen)
 Built in: if Home crashes twice within 5 minutes it opens in **safe mode**, a plain list of apps
 with "Try normal Home again". The self-updater keeps running there, and installing a new version

@@ -49,6 +49,7 @@ object CrashGuard {
 	) : Thread.UncaughtExceptionHandler {
 		override fun uncaughtException(thread: Thread, error: Throwable) {
 			runCatching { record(app, error) }
+			app.thelauncher.diag.Diagnostics.crash(error.javaClass.simpleName)
 			if (previous != null) previous.uncaughtException(thread, error)
 			else {
 				Process.killProcess(Process.myPid())

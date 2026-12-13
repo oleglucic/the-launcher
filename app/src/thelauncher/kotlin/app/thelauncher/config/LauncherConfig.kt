@@ -141,6 +141,14 @@ class LauncherConfig(context: Context) {
 class ConfigReceiver : BroadcastReceiver() {
 	override fun onReceive(context: Context, intent: Intent) {
 		if (intent.action != LauncherConfig.ACTION) return
+		// adb: --es diagnostics export → /sdcard/Android/data/app.thelauncher.tv/files/diagnostics.json
+		if (intent.getStringExtra("diagnostics") == "export") {
+			app.thelauncher.diag.Diagnostics.init(context.applicationContext)
+			val out = java.io.File(context.getExternalFilesDir(null), "diagnostics.json")
+			runCatching { out.writeText(app.thelauncher.diag.Diagnostics.export(context, nl.ndat.tvlauncher.BuildConfig.VERSION_NAME)) }
+			resultData = "exported: ${out.absolutePath}"
+			return
+		}
 		val changed = LauncherConfig(context).apply(intent)
 		Timber.i("Config updated: %s", changed.joinToString())
 		resultData = "updated: ${changed.joinToString()}"

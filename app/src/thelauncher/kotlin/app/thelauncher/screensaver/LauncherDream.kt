@@ -88,8 +88,13 @@ class LauncherDream : DreamService() {
 		setContentView(content)
 	}
 
+	private var dreamStartedAt = 0L
+
 	override fun onDreamingStarted() {
 		super.onDreamingStarted()
+		app.thelauncher.diag.Diagnostics.init(applicationContext)
+		app.thelauncher.diag.Diagnostics.count("screensaver_start")
+		dreamStartedAt = android.os.SystemClock.elapsedRealtime()
 		// Home has already dimmed toward black; continue from there.
 		content.animate().alpha(1f).setDuration(ENTER_MS).start()
 		slideshow = scope.launch { runSlideshow() }
@@ -105,6 +110,7 @@ class LauncherDream : DreamService() {
 	}
 
 	override fun onDreamingStopped() {
+		if (dreamStartedAt > 0) app.thelauncher.diag.Diagnostics.timing("screensaver_minutes", (android.os.SystemClock.elapsedRealtime() - dreamStartedAt) / 60_000)
 		scope.coroutineContext[Job]?.children?.forEach { it.cancel() }
 		super.onDreamingStopped()
 	}
