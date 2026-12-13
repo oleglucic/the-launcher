@@ -90,7 +90,8 @@ class HeroRepository(context: Context) {
 	private suspend fun refreshIfStaleImpl(now: Long) = mutex.withLock {
 		val manifest = config.heroManifestUrl
 		val fetchedAt = prefs.getLong(KEY_FETCHED_AT, 0L)
-		val source = manifest + "#" + config.catalogNames.joinToString("|")
+		// "#pool2": lists saved before the whole-catalog pool (10 titles) are refetched once.
+		val source = manifest + "#" + config.catalogNames.joinToString("|") + "#pool2"
 		val sameSource = prefs.getString(KEY_SOURCE, null) == source
 		// Items saved by an older version (no source catalog recorded) are refetched once.
 		val upToDate = _items.value.all { it.catalog != null }
