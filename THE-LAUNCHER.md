@@ -62,8 +62,9 @@ adb pull /sdcard/Android/data/app.thelauncher.tv/files/diagnostics.json
 
 ### Anonymous reports (opt-in)
 Off on every TV until switched on in Launcher settings → Privacy. Then the launcher sends crash
-reports and one daily summary (no keys, titles, history, location or log text) to the Sentry
-project in the `SENTRY_DSN` secret. Without that secret the setting shows "not set up".
+reports and one daily summary (no keys, titles, history, location or log text) to our own
+Cloudflare Worker (`reports-worker/`, address and key in the `REPORTS_URL` / `REPORTS_KEY` secrets).
+Without them the setting shows "not set up".
 
 ## Recovery (if Home breaks or the TV shows a blank screen)
 Built in: if Home crashes twice within 5 minutes it opens in **safe mode**, a plain list of apps

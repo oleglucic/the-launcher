@@ -50,7 +50,8 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
           SIMKL_CLIENT_ID: ${{ secrets.SIMKL_CLIENT_ID }}
           SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
-          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+          REPORTS_URL: ${{ secrets.REPORTS_URL }}
+          REPORTS_KEY: ${{ secrets.REPORTS_KEY }}
         run: |
           export VERSION_NAME="${VERSION_NAME#v}"
           ./gradlew assembleRelease

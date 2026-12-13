@@ -23,7 +23,8 @@ android {
 		buildConfigField "String", "SIMKL_CLIENT_ID", "\"${System.getenv("SIMKL_CLIENT_ID") ?: ""}\""
 		buildConfigField "String", "SPOTIFY_CLIENT_ID", "\"${System.getenv("SPOTIFY_CLIENT_ID") ?: ""}\""
 		// Opt-in anonymous reports (off by default on every TV); empty = feature unavailable.
-		buildConfigField "String", "SENTRY_DSN", "\"${System.getenv("SENTRY_DSN") ?: ""}\""
+		buildConfigField "String", "REPORTS_URL", "\"${System.getenv("REPORTS_URL") ?: ""}\""
+		buildConfigField "String", "REPORTS_KEY", "\"${System.getenv("REPORTS_KEY") ?: ""}\""
 		versionCode = Math.max(versionCodeFromName, 1)
 		versionName = versionNameEnv
 	}
