@@ -127,7 +127,7 @@ class LauncherDream : DreamService() {
 			if (cached.isNotEmpty()) scope.launch { runCatching { photos.refreshIfStale() } }
 			list.map { Slide(it.url, it.caption, it.credit, it) }
 		}
-		val movieSlides = if (mix == "photos") emptyList() else HeroRepository(applicationContext).items.value
+		val movieSlides = if (mix == "photos") emptyList() else HeroRepository(applicationContext).pool()
 			.mapNotNull { item ->
 				item.backdropUrl?.let { Slide(it.replace("/t/p/w780/", "/t/p/w1280/"), item.title, listOfNotNull(item.year, item.genres.firstOrNull()).joinToString(" · ").ifEmpty { null }) }
 			}

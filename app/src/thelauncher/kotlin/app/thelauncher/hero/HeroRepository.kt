@@ -70,7 +70,9 @@ class HeroRepository(context: Context) {
 	// Shuffled: every Home start (and every catalog refresh) opens on a different title.
 	// The saved pool holds up to POOL_MAX titles; Home shows a random SHOWN of them, picked again
 	// at most once an hour, so the carousel isn't always the catalogs' same top 10.
-	private val _items = MutableStateFlow(readCatalog().shuffled().take(SHOWN))
+	// Starts empty: the saved pool (hundreds of titles) is read in the background by the first
+	// refresh, so building Home never waits on it.
+	private val _items = MutableStateFlow<List<HeroItem>>(emptyList())
 	@Volatile private var pickedAt = System.currentTimeMillis()
 	val items: StateFlow<List<HeroItem>> = _items.asStateFlow()
 
@@ -92,6 +94,7 @@ class HeroRepository(context: Context) {
 		val sameSource = prefs.getString(KEY_SOURCE, null) == source
 		// Items saved by an older version (no source catalog recorded) are refetched once.
 		val upToDate = _items.value.all { it.catalog != null }
+		if (_items.value.isEmpty()) _items.value = readCatalog().shuffled().take(SHOWN)
 		if (sameSource && upToDate && now - fetchedAt < CATALOG_TTL_MS && _items.value.isNotEmpty()) {
 			if (now - pickedAt > REPICK_MS) {
 				_items.value = readCatalog().shuffled().take(SHOWN)
@@ -152,8 +155,17 @@ class HeroRepository(context: Context) {
 		val id = catalog.str("id") ?: error("Catalog without id")
 		Timber.i("Hero catalog: %s (%s/%s)", catalog.str("name"), type, id)
 
-		val body = Http.json.parseToJsonElement(Http.get("$base/catalog/$type/${URLEncoder.encode(id, "UTF-8")}.json")).jsonObject
-		return body["metas"]?.jsonArray.orEmpty()
+		// The whole catalog (cheap: ids and a few fields), up to MAX_PAGES pages of ~100.
+		val metas = mutableListOf<kotlinx.serialization.json.JsonElement>()
+		for (page in 0 until MAX_PAGES) {
+			val extra = if (page == 0) "" else "/skip=${metas.size}"
+			val pageItems = runCatching {
+				Http.json.parseToJsonElement(Http.get("$base/catalog/$type/${URLEncoder.encode(id, "UTF-8")}$extra.json")).jsonObject["metas"]?.jsonArray.orEmpty()
+			}.getOrDefault(emptyList())
+			metas += pageItems
+			if (pageItems.size < 50 || page == 0 && !catalog.supportsSkip()) break // last page, or no paging
+		}
+		return metas
 			.mapNotNull { it as? JsonObject }
 			.mapNotNull { meta ->
 				val metaId = meta.str("imdb_id") ?: meta.str("id") ?: return@mapNotNull null
@@ -171,7 +183,6 @@ class HeroRepository(context: Context) {
 					logoUrl = meta.str("logo"),
 				)
 			}
-			.take(POOL_PER_CATALOG)
 	}
 
 	// --- TMDB (with the user's key): the catalog only supplies IDs; title, overview, year,
@@ -308,6 +319,14 @@ class HeroRepository(context: Context) {
 
 	private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 
+	/** Every saved catalog title (the screensaver's movie-art mode uses the whole pool). */
+	suspend fun pool(): List<HeroItem> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { readCatalog() }
+
+	/** Stremio paging: "extraSupported": ["skip"] (old) or "extra": [{"name": "skip"}] (new). */
+	private fun JsonObject.supportsSkip(): Boolean =
+		(this["extraSupported"] as? JsonArray).orEmpty().any { (it as? JsonPrimitive)?.contentOrNull == "skip" } ||
+			(this["extra"] as? JsonArray).orEmpty().any { ((it as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull == "skip" }
+
 	/** Stremio: "extraRequired": ["search"] (old) or "extra": [{"name": "search", "isRequired": true}] (new). */
 	private fun JsonObject.needsExtra(): Boolean {
 		if ((this["extraRequired"] as? JsonArray)?.isNotEmpty() == true) return true
@@ -324,8 +343,8 @@ class HeroRepository(context: Context) {
 		private const val CATALOG_TTL_MS = 6 * 60 * 60 * 1000L
 		private const val TMDB_TTL_MS = 30L * 24 * 60 * 60 * 1000
 		private const val SHOWN = 10
-		private const val POOL_PER_CATALOG = 30
-		private const val POOL_MAX = 60
+		private const val MAX_PAGES = 3
+		private const val POOL_MAX = 500
 		private const val REPICK_MS = 60 * 60 * 1000L
 		private const val KEY_FETCHED_AT = "fetched_at"
 		private const val KEY_SOURCE = "source"
