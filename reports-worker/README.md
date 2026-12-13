@@ -11,4 +11,6 @@ Setup (once):
 5. `npx wrangler deploy` → note the `https://the-launcher-reports.<you>.workers.dev` address
 6. GitHub secrets for the app build: `REPORTS_URL` (that address) and `REPORTS_KEY` (the INGEST_KEY)
 
-Dashboard: `https://the-launcher-reports.<you>.workers.dev/?token=<VIEW_TOKEN>`
+Analysis (JSON): `https://the-launcher-reports.<you>.workers.dev/export?token=<VIEW_TOKEN>&days=30`
+(optional `&kind=crash` or `&kind=summary`). Overview page: `/?token=<VIEW_TOKEN>`.
+Direct SQL: `npx wrangler d1 execute the-launcher-reports --remote --command "SELECT ..."`.

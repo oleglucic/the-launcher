@@ -7,7 +7,7 @@ compatibility_date = "2026-12-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "the-launcher-reports"
-database_id = "REPLACE_WITH_ID"   # printed by: npx wrangler d1 create the-launcher-reports
+database_id = "87d81f91-7d46-4320-817b-e012d9f74b4f"
 
 [triggers]
 crons = ["17 3 * * *"]

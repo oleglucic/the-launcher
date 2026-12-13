@@ -1,6 +1,7 @@
 // The Launcher reports endpoint.
 // POST /report  (header X-Report-Key = INGEST_KEY): store one crash or daily summary.
-// GET  /?token=VIEW_TOKEN : private dashboard (latest crashes, per-day summaries per TV).
+// GET  /export?token=VIEW_TOKEN&days=30[&kind=crash|summary] : raw JSON for analysis (what Claude reads).
+// GET  /?token=VIEW_TOKEN : a minimal overview page.
 // Data kept 180 days. Secrets: INGEST_KEY, VIEW_TOKEN (npx wrangler secret put …).
 
 const MAX_BODY = 64 * 1024;
@@ -10,6 +11,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "POST" && url.pathname === "/report") return ingest(request, env);
+    if (request.method === "GET" && url.pathname === "/export") return exportJson(url, env);
     if (request.method === "GET" && url.pathname === "/") return dashboard(url, env);
     return new Response("Not found", { status: 404 });
   },
@@ -35,6 +37,19 @@ async function ingest(request, env) {
   ).run();
   return new Response("ok");
 }
+
+async function exportJson(url, env) {
+  if (!env.VIEW_TOKEN || url.searchParams.get("token") !== env.VIEW_TOKEN) return new Response("Forbidden", { status: 403 });
+  const days = Math.min(Math.max(parseInt(url.searchParams.get("days") || "30", 10) || 30, 1), KEEP_DAYS);
+  const kind = url.searchParams.get("kind");
+  const sql = "SELECT id, received, kind, install, app, device, android, language, title, body FROM reports WHERE received >= datetime('now', ?)"
+    + (kind ? " AND kind = ?" : "") + " ORDER BY id";
+  const stmt = kind ? env.DB.prepare(sql).bind(`-${days} days`, kind) : env.DB.prepare(sql).bind(`-${days} days`);
+  const rows = (await stmt.all()).results.map((r) => ({ ...r, body: safeParse(r.body) }));
+  return Response.json({ days, count: rows.length, reports: rows }, { headers: { "cache-control": "no-store" } });
+}
+
+function safeParse(text) { try { return JSON.parse(text); } catch { return text; } }
 
 async function dashboard(url, env) {
   if (!env.VIEW_TOKEN || url.searchParams.get("token") !== env.VIEW_TOKEN) return new Response("Forbidden", { status: 403 });
