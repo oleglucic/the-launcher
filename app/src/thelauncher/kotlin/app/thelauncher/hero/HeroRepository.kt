@@ -68,7 +68,10 @@ class HeroRepository(context: Context) {
 	private val tmdbMutex = Mutex() // guards tmdb_cache.json read-modify-write
 
 	// Shuffled: every Home start (and every catalog refresh) opens on a different title.
-	private val _items = MutableStateFlow(readCatalog().shuffled())
+	// The saved pool holds up to POOL_MAX titles; Home shows a random SHOWN of them, picked again
+	// at most once an hour, so the carousel isn't always the catalogs' same top 10.
+	private val _items = MutableStateFlow(readCatalog().shuffled().take(SHOWN))
+	@Volatile private var pickedAt = System.currentTimeMillis()
 	val items: StateFlow<List<HeroItem>> = _items.asStateFlow()
 
 	val catalogLabel: String get() = prefs.getString(KEY_LABEL, null) ?: config.catalogNames.firstOrNull().orEmpty()
@@ -90,7 +93,11 @@ class HeroRepository(context: Context) {
 		// Items saved by an older version (no source catalog recorded) are refetched once.
 		val upToDate = _items.value.all { it.catalog != null }
 		if (sameSource && upToDate && now - fetchedAt < CATALOG_TTL_MS && _items.value.isNotEmpty()) {
-			enrich() // finish artwork for anything still missing
+			if (now - pickedAt > REPICK_MS) {
+				_items.value = readCatalog().shuffled().take(SHOWN)
+				pickedAt = now
+			}
+			enrich() // artwork/text for the titles on screen (cached ones apply at once)
 			return@withLock
 		}
 		runCatching {
@@ -100,7 +107,8 @@ class HeroRepository(context: Context) {
 				putLong(KEY_FETCHED_AT, now)
 				putString(KEY_SOURCE, source)
 			}
-			_items.value = items.shuffled()
+			_items.value = items.shuffled().take(SHOWN)
+			pickedAt = now
 		}.onFailure { Timber.w(it, "Catalog refresh failed; keeping the last good one") }
 		enrich()
 	}
@@ -136,7 +144,7 @@ class HeroRepository(context: Context) {
 		for (i in 0 until (lists.maxOfOrNull { it.size } ?: 0)) {
 			for (list in lists) list.getOrNull(i)?.let { mixed.putIfAbsent(it.id, it) }
 		}
-		return mixed.values.take(MAX_ITEMS)
+		return mixed.values.take(POOL_MAX)
 	}
 
 	private suspend fun fetchCatalog(base: String, catalog: JsonObject): List<HeroItem> {
@@ -163,7 +171,7 @@ class HeroRepository(context: Context) {
 					logoUrl = meta.str("logo"),
 				)
 			}
-			.take(MAX_ITEMS)
+			.take(POOL_PER_CATALOG)
 	}
 
 	// --- TMDB (with the user's key): the catalog only supplies IDs; title, overview, year,
@@ -315,7 +323,10 @@ class HeroRepository(context: Context) {
 		private const val IMG = "https://image.tmdb.org/t/p"
 		private const val CATALOG_TTL_MS = 6 * 60 * 60 * 1000L
 		private const val TMDB_TTL_MS = 30L * 24 * 60 * 60 * 1000
-		private const val MAX_ITEMS = 10
+		private const val SHOWN = 10
+		private const val POOL_PER_CATALOG = 30
+		private const val POOL_MAX = 60
+		private const val REPICK_MS = 60 * 60 * 1000L
 		private const val KEY_FETCHED_AT = "fetched_at"
 		private const val KEY_SOURCE = "source"
 		private const val KEY_LABEL = "label"
