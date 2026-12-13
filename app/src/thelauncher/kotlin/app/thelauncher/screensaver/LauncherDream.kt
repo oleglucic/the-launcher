@@ -340,12 +340,14 @@ class LauncherDream : DreamService() {
 			translationZ = 3f
 			alpha = 0f
 		}
-		caption = text(20f, Color.WHITE, sans, Typeface.BOLD)
+		caption = text(20f, Color.WHITE, sans, Typeface.BOLD).apply { maxLines = 2 }
 		credit = text(13f, 0xB3FFFFFF.toInt(), sans)
 		info.addView(caption)
 		info.addView(credit)
-		root.addView(info, FrameLayout.LayoutParams(dp(760), WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply {
-			leftMargin = sideMargin; this.bottomMargin = bottomMargin
+		// Full width minus the clock's corner: long titles wrap to a second line instead of running
+		// under the clock.
+		root.addView(info, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply {
+			leftMargin = sideMargin; rightMargin = sideMargin + ClockCorner.let(::dp); this.bottomMargin = bottomMargin
 		})
 
 		// Bottom right: a small clock and the date.
@@ -407,8 +409,8 @@ class LauncherDream : DreamService() {
 		musicArtist = text(13f, 0xB3FFFFFF.toInt(), sans)
 		musicInfo.addView(musicTitle)
 		musicInfo.addView(musicArtist)
-		music.addView(musicInfo, FrameLayout.LayoutParams(dp(760), WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply {
-			leftMargin = sideMargin; this.bottomMargin = bottomMargin
+		music.addView(musicInfo, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply {
+			leftMargin = sideMargin; rightMargin = sideMargin + ClockCorner.let(::dp); this.bottomMargin = bottomMargin
 		})
 		root.addView(music, MATCH_PARENT, MATCH_PARENT)
 		return root
@@ -416,6 +418,8 @@ class LauncherDream : DreamService() {
 
 	private companion object {
 		const val FADE_MS = 3_000L
+		/** Room kept free for the clock + date at the bottom right (dp). */
+		const val ClockCorner = 200
 		const val CAPTION_MS = 6_000L
 		const val ENTER_MS = 2_000L
 		const val EXIT_MS = 500L
