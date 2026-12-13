@@ -41,9 +41,13 @@ class PhotoRepository(private val context: Context) {
 	private val file = File(context.filesDir, "screensaver_photos_v2.json")
 	private val serializer = ListSerializer(Photo.serializer())
 
-	fun cached(): List<Photo> = runCatching { Http.json.decodeFromString(serializer, file.readText()) }.getOrDefault(emptyList())
+	suspend fun cached(): List<Photo> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+		runCatching { Http.json.decodeFromString(serializer, file.readText()) }.getOrDefault(emptyList())
+	}
 
-	suspend fun refreshIfStale(): List<Photo>? {
+	suspend fun refreshIfStale(): List<Photo>? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { refreshIfStaleImpl() }
+
+	private suspend fun refreshIfStaleImpl(): List<Photo>? {
 		val config = LauncherConfig(context)
 		val stale = !file.exists() || System.currentTimeMillis() - file.lastModified() > TTL_MS ||
 			file.readTextOrEmpty().let { text -> config.screensaverSources.filter { it != UNSPLASH || config.unsplashKey != null }.any { "\"source\":\"$it\"" !in text } }

@@ -388,7 +388,7 @@ private fun SettingsScreen(
 						when {
 							detecting -> app.thelauncher.designsystem.L10n.tr("Detecting…", "Traži se…")
 							weather == null -> app.thelauncher.designsystem.L10n.tr("Not found yet", "Još nije pronađeno")
-							else -> weather!!.place + when (weather!!.placeSource) { "wifi" -> " · Wi-Fi"; "ip" -> app.thelauncher.designsystem.L10n.tr(" · approximate", " · približno"); "manual" -> app.thelauncher.designsystem.L10n.tr(" · set by you", " · ručno"); else -> "" }
+							else -> weather?.let { w -> w.place + when (w.placeSource) { "wifi" -> " · Wi-Fi"; "ip" -> app.thelauncher.designsystem.L10n.tr(" · approximate", " · približno"); "manual" -> app.thelauncher.designsystem.L10n.tr(" · set by you", " · ručno"); else -> "" } }.orEmpty()
 						},
 						hint = app.thelauncher.designsystem.L10n.tr("OK detects again. To pick another town, use the phone page.", "OK ponovo traži. Drugo mesto izaberi na stranici za telefon."),
 					) {

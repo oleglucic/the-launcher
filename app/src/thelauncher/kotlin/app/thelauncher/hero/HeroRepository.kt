@@ -79,7 +79,10 @@ class HeroRepository(context: Context) {
 		refreshIfStale()
 	}
 
-	suspend fun refreshIfStale(now: Long = System.currentTimeMillis()) = mutex.withLock {
+	// Network, JSON parsing and file writes run on a background thread (callers are on Main).
+	suspend fun refreshIfStale(now: Long = System.currentTimeMillis()) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { refreshIfStaleImpl(now) }
+
+	private suspend fun refreshIfStaleImpl(now: Long) = mutex.withLock {
 		val manifest = config.heroManifestUrl
 		val fetchedAt = prefs.getLong(KEY_FETCHED_AT, 0L)
 		val source = manifest + "#" + config.catalogNames.joinToString("|")
@@ -186,7 +189,7 @@ class HeroRepository(context: Context) {
 	/** Textless TMDB backdrop for any title (also used by Continue watching), cached 30 days. */
 	suspend fun backdropFor(id: String, type: String): String? {
 		val key = config.tmdbKey ?: return null
-		return tmdbMutex.withLock {
+		return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { tmdbMutex.withLock {
 			val cache = readTmdbCache().toMutableMap()
 			val now = System.currentTimeMillis()
 			cache[artKey(id)]?.takeIf { it.v >= ART_VERSION && now - it.at < TMDB_TTL_MS }?.let { return@withLock it.backdrop }
@@ -195,7 +198,7 @@ class HeroRepository(context: Context) {
 			cache[artKey(id)] = art.copy(at = now, v = ART_VERSION)
 			tmdbFile.writeText(Http.json.encodeToString(MapSerializer(String.serializer(), Art.serializer()), cache))
 			art.backdrop
-		}
+		} }
 	}
 
 	private suspend fun enrich() = tmdbMutex.withLock {

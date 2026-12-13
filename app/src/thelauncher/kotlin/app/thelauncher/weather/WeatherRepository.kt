@@ -57,11 +57,14 @@ class WeatherRepository(context: Context) {
 	private val _weather = MutableStateFlow(readCache())
 	val weather: StateFlow<Weather?> = _weather.asStateFlow()
 
-	suspend fun refreshIfStale(now: Long = System.currentTimeMillis(), force: Boolean = false) = mutex.withLock {
+	suspend fun refreshIfStale(now: Long = System.currentTimeMillis(), force: Boolean = false) =
+		kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { refreshImpl(now, force) }
+
+	private suspend fun refreshImpl(now: Long, force: Boolean) = mutex.withLock {
 		val place = location.refreshIfStale() ?: return@withLock
 		val cached = _weather.value
 		val samePlace = cached != null && cached.lat == place.lat && cached.lon == place.lon
-		if (!force && samePlace && now - cached!!.fetchedAt < REFRESH_AFTER_MS) return@withLock
+		if (!force && samePlace && cached != null && now - cached.fetchedAt < REFRESH_AFTER_MS) return@withLock
 		val fresh = runCatching { fetch(place, now) }
 			.onFailure { Timber.w(it, "Weather refresh failed") }
 			.getOrNull()

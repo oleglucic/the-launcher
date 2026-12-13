@@ -30,6 +30,7 @@ class SetupServer(private val handler: suspend (Request) -> Response) {
 
 	val key: String = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
 	private var socket: ServerSocket? = null
+	private val slots = java.util.concurrent.Semaphore(MAX_CLIENTS)
 	private var job: Job? = null
 
 	/** Starts listening; returns the port, or null if no port could be opened. */
@@ -41,8 +42,13 @@ class SetupServer(private val handler: suspend (Request) -> Response) {
 		job = scope.launch(Dispatchers.IO) {
 			while (isActive) {
 				val client = runCatching { server.accept() }.getOrNull() ?: break
-				// Each request on its own coroutine: a slow addon fetch never blocks the page.
-				launch { runCatching { serve(client) }.onFailure { Timber.w(it, "Setup request failed") } }
+				// Each request on its own coroutine (a slow addon fetch never blocks the page), at most
+				// MAX_CLIENTS at once so a misbehaving device on the Wi-Fi can't overload the TV.
+				if (!slots.tryAcquire()) { runCatching { client.close() }; continue }
+				launch {
+					try { runCatching { serve(client) }.onFailure { Timber.w(it, "Setup request failed") } }
+					finally { slots.release() }
+				}
 			}
 		}
 		return server.localPort
@@ -109,6 +115,7 @@ class SetupServer(private val handler: suspend (Request) -> Response) {
 	companion object {
 		private val PORTS = listOf(8090, 8091, 8092, 0)
 		private const val MAX_BODY = 64 * 1024
+		private const val MAX_CLIENTS = 6
 
 		/** The TV's address on the local network (Wi-Fi or Ethernet). */
 		fun localAddress(): String? = runCatching {
