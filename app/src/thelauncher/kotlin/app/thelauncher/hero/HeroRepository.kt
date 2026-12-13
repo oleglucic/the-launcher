@@ -216,7 +216,7 @@ class HeroRepository(context: Context) {
 			val art = runCatching { fetchArt(key, HeroItem(id = id, type = type, title = "")) }
 				.onFailure { Timber.w(it, "TMDB failed for %s", id) }.getOrNull() ?: return@withLock null
 			cache[artKey(id)] = art.copy(at = now, v = ART_VERSION)
-			tmdbFile.writeText(Http.json.encodeToString(MapSerializer(String.serializer(), Art.serializer()), cache))
+			writeTmdbCache(cache)
 			art.backdrop
 		} }
 	}
@@ -233,7 +233,7 @@ class HeroRepository(context: Context) {
 			cache[artKey(item.id)] = art.copy(at = now, v = ART_VERSION)
 			changed = true
 		}
-		if (changed) tmdbFile.writeText(Http.json.encodeToString(MapSerializer(String.serializer(), Art.serializer()), cache))
+		if (changed) writeTmdbCache(cache)
 		_items.value = _items.value.map { item ->
 			val art = cache[artKey(item.id)] ?: return@map item
 			item.copy(
@@ -248,6 +248,14 @@ class HeroRepository(context: Context) {
 				logoUrl = art.logo ?: item.logoUrl,
 			)
 		}
+	}
+
+	/** Expired entries dropped and at most MAX_TMDB_ENTRIES (newest) kept, so the file can't grow forever. */
+	private fun writeTmdbCache(cache: Map<String, Art>) {
+		val now = System.currentTimeMillis()
+		val kept = cache.filterValues { now - it.at < TMDB_TTL_MS }.entries
+			.sortedByDescending { it.value.at }.take(MAX_TMDB_ENTRIES).associate { it.key to it.value }
+		tmdbFile.writeText(Http.json.encodeToString(MapSerializer(String.serializer(), Art.serializer()), kept))
 	}
 
 	private fun readTmdbCache(): Map<String, Art> = runCatching {
@@ -345,6 +353,7 @@ class HeroRepository(context: Context) {
 		private const val TMDB_TTL_MS = 30L * 24 * 60 * 60 * 1000
 		private const val SHOWN = 10
 		private const val MAX_PAGES = 3
+		private const val MAX_TMDB_ENTRIES = 1000
 		private const val POOL_MAX = 500
 		private const val REPICK_MS = 60 * 60 * 1000L
 		private const val KEY_FETCHED_AT = "fetched_at"

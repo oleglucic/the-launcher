@@ -162,11 +162,12 @@ class LauncherDream : DreamService() {
 			i++
 			// Time of day: darker images at night, no near-black ones by day (like Apple's day/night
 			// aerials). Skip at most a full round, so a one-sided list still plays.
-			if (skipped < slides.size && !fitsTimeOfDay(slide.url)) { skipped++; continue }
+			if (skipped < MAX_SKIPS && !fitsTimeOfDay(slide.url)) { skipped++; continue }
 			skipped = 0
 			val image = load(slide.url)
 			if (image == null) {
-				if (++misses >= slides.size) return
+				// Everything failing usually means no network yet: wait a minute and try again.
+				if (++misses >= minOf(slides.size, 10)) { misses = 0; delay(60_000) }
 				continue
 			}
 			misses = 0
@@ -231,20 +232,21 @@ class LauncherDream : DreamService() {
 			front.translationZ = Z_FRONT
 			back.translationZ = Z_BACK
 		}.start()
-		info.animate().alpha(0f).setDuration(FADE_MS / 2).withEndAction {
+		info.animate().setStartDelay(0).alpha(0f).setDuration(FADE_MS / 2).withEndAction {
 			caption.text = slide.caption
+			// Tag first: a cached translation returns at once (Main.immediate), before any later line.
+			caption.tag = slide.url
 			// Serbian TV: captions are descriptions ("Brown bear fishing in river, Katmai…"), so they're
 			// translated (cached on the TV after the first time).
 			if (slide.photo != null && app.thelauncher.designsystem.L10n.serbian) scope.launch {
 				translator.captionToSerbian(slide.caption)?.let { if (caption.tag == slide.url) caption.text = it }
 			}
-			caption.tag = slide.url
 			credit.text = if (slide.photo != null) localizedCredit(slide.credit.orEmpty()) else slide.credit.orEmpty()
 			credit.visibility = if (slide.credit.isNullOrEmpty()) View.GONE else View.VISIBLE
 			// Burn-in care without visible motion: the caption only shifts while it's hidden.
 			info.translationX = (-1..1).random() * nudgePx
 			info.translationY = (-1..0).random() * nudgePx
-			info.animate().alpha(1f).setDuration(FADE_MS / 2).withEndAction {
+			info.animate().setStartDelay(0).alpha(1f).setDuration(FADE_MS / 2).withEndAction {
 				// "Brief" captions: where it is for a few seconds, then just the picture.
 				if (briefCaption) info.animate().alpha(0f).setStartDelay(CAPTION_MS).setDuration(FADE_MS).start()
 			}.start()
@@ -421,6 +423,8 @@ class LauncherDream : DreamService() {
 		/** Room kept free for the clock + date at the bottom right (dp). */
 		const val ClockCorner = 200
 		const val CAPTION_MS = 6_000L
+		/** Night/day filter: images checked per slide before showing one anyway (each check downloads it). */
+		const val MAX_SKIPS = 6
 		const val ENTER_MS = 2_000L
 		const val EXIT_MS = 500L
 		const val Z_BACK = 0f

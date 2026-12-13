@@ -48,7 +48,7 @@ class Translator(context: Context) {
 
 	suspend fun toSerbian(english: String, keyPrefix: String = ""): String? {
 		val text = english.trim().take(1500).ifEmpty { return null }
-		val key = keyPrefix + text.hashCode().toString() + ":" + text.length
+		val key = keyPrefix + text
 		mutex.withLock {
 			val map = cache ?: load().also { cache = it }
 			map[key]?.let { return it }
