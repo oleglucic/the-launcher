@@ -5,6 +5,22 @@ sports, search, quick settings, screensaver…) can be turned on/off and tuned f
 settings / the phone setup page. Defaults stay calm: a feature nobody enabled draws nothing,
 fetches nothing and costs no memory.
 
+**Principle: stable, bug-free and lag-free first.** Features come second. Between feature
+rounds we do regular maintenance rounds (below), and a feature only ships when it doesn't make
+the launcher slower or less stable on the weakest TV (the family TV: Android 11, ~900 MB RAM).
+
+## Maintenance rounds (recurring, between features)
+Every few releases, one round with no new features:
+- **Stability:** crash/ANR review (logcat, CrashGuard records), edge cases (no network, no addon,
+  empty catalogs, apps uninstalled, TV inputs missing), long-uptime test (days on Home), memory
+  leaks, safe mode still works.
+- **Performance:** measure on both TVs (cold start, PSS memory, jank on hero changes and slides,
+  All apps scroll), remove waste, baseline profiles, keep every disabled feature at zero cost.
+- **Security & privacy:** dependency updates, network calls reviewed (HTTPS only, minimal data,
+  keys only on the TV), setup server hardening (one-time key, LAN only, closes with the panel),
+  permissions still the minimum, nothing personal in the repo.
+- **Cleanup:** remove dead code and unused strings, keep docs (THE-LAUNCHER.md, device logs) true.
+
 ## Custom screensaver (replace Google's Backdrop)
 - Android `DreamService` in The Launcher, set as the TV's screensaver over adb
   (`settings put secure screensaver_components app.thelauncher.tv/<DreamService>`).
@@ -42,7 +58,7 @@ main button that fits it (Netflix / Google TV pattern). Chosen by Oleg (2026-12-
 - New episodes of shows Oleg watches (Simkl "watching" list, next episode aired recently) show
   up in Continue watching with a "New episode" label, not in the hero.
 
-## News via RSS (requested by people online)
+## News feed via RSS (requested by people online; Oleg wants it too, 2026-12-13)
 - Feeds (RSS/Atom) added on the phone setup page; refreshed hourly only when stale; parsed with
   Android's built-in XmlPullParser (no new library); image from media:content / enclosure.
 - Placement is the user's choice (setting on the phone page): **in the hero** (mixed into the
