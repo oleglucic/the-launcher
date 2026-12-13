@@ -1,5 +1,6 @@
 package app.thelauncher.dock
 
+import app.thelauncher.diag.Diagnostics
 import android.content.ActivityNotFoundException
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.animation.core.Spring
@@ -216,7 +217,7 @@ private fun DockItem(
 			}
 			.tvClickable(interactionSource = interaction, onLongClick = onLongPress) {
 				try {
-					app.thelauncher.diag.Diagnostics.count("dock_open:" + app.label)
+					Diagnostics.count("dock_open:" + app.label)
 					context.startActivity(app.launchIntent)
 				} catch (e: ActivityNotFoundException) {
 					Timber.w(e, "Can't open %s", app.key)
