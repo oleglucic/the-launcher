@@ -433,6 +433,23 @@ private fun SettingsScreen(
 						config.set("screensaver_caption", if (config.screensaverCaption == "brief") "always" else "brief"); tick++
 					}
 
+					Header(app.thelauncher.designsystem.L10n.tr("Privacy", "Privatnost"))
+					val reportsOn = app.thelauncher.diag.Reports.enabled(context)
+					SettingRow(
+						app.thelauncher.designsystem.L10n.tr("Send anonymous reports", "Šalji anonimne izveštaje"),
+						when {
+							!app.thelauncher.diag.Reports.available -> app.thelauncher.designsystem.L10n.tr("Not set up in this build", "Nije podešeno u ovoj verziji")
+							reportsOn -> app.thelauncher.designsystem.L10n.tr("On", "Uključeno")
+							else -> app.thelauncher.designsystem.L10n.tr("Off", "Isključeno")
+						},
+						hint = app.thelauncher.designsystem.L10n.tr(
+							"Crashes and a daily summary (start time, memory, smoothness, feature counts) to help fix problems. Never keys, titles, history or location.",
+							"Padovi i dnevni pregled (pokretanje, memorija, glatkoća, korišćenje) radi ispravki. Nikad ključevi, naslovi, istorija ni lokacija.",
+						),
+					) {
+						if (app.thelauncher.diag.Reports.available) { app.thelauncher.diag.Reports.setEnabled(context, !reportsOn); tick++ }
+					}
+
 					Header(app.thelauncher.designsystem.L10n.tr("Remote", "Daljinski"))
 					val remapOn = remember(tick) {
 						android.provider.Settings.Secure.getString(context.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)

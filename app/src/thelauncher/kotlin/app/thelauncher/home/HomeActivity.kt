@@ -227,6 +227,8 @@ class HomeActivity : ComponentActivity() {
 		updater.showPendingConfirmation()
 		updater.announceIfUpdated()
 		lifecycleScope.launch { updater.checkIfDue() }
+		// Opt-in reports only (off by default): a pending crash, and yesterday's summary once a day.
+		lifecycleScope.launch { app.thelauncher.diag.Reports.sendPending(applicationContext) }
 	}
 
 	override fun onNewIntent(intent: Intent) {
