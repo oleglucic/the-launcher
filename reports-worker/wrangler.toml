@@ -1,0 +1,13 @@
+# The Launcher: opt-in anonymous reports (crashes + daily summaries), your own Cloudflare account.
+# Deploy: npx wrangler deploy   (see README.md)
+name = "the-launcher-reports"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "the-launcher-reports"
+database_id = "87d81f91-7d46-4320-817b-e012d9f74b4f"
+
+[triggers]
+crons = ["17 3 * * *"]

@@ -41,12 +41,22 @@ class PhotoRepository(private val context: Context) {
 	private val file = File(context.filesDir, "screensaver_photos_v2.json")
 	private val serializer = ListSerializer(Photo.serializer())
 
-	fun cached(): List<Photo> = runCatching { Http.json.decodeFromString(serializer, file.readText()) }.getOrDefault(emptyList())
+	suspend fun cached(): List<Photo> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+		runCatching { Http.json.decodeFromString(serializer, file.readText()) }.getOrDefault(emptyList())
+	}
 
-	suspend fun refreshIfStale(): List<Photo>? {
+	suspend fun refreshIfStale(): List<Photo>? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { refreshIfStaleImpl() }
+
+	private suspend fun refreshIfStaleImpl(): List<Photo>? {
 		val config = LauncherConfig(context)
-		val stale = !file.exists() || System.currentTimeMillis() - file.lastModified() > TTL_MS ||
-			file.readTextOrEmpty().let { text -> config.screensaverSources.filter { it != UNSPLASH || config.unsplashKey != null }.any { "\"source\":\"$it\"" !in text } }
+		// Stale after 12 h, or when the chosen sources changed since the last attempt. A source that
+		// failed (Reddit 403, an outage) waits for the next 12 h like the rest, instead of forcing a
+		// full refetch on every screensaver start.
+		val wanted = config.screensaverSources.filter { it != UNSPLASH || config.unsplashKey != null }.sorted().joinToString(",")
+		val attempts = context.getSharedPreferences("screensaver_photos", Context.MODE_PRIVATE)
+		val stale = !file.exists() || System.currentTimeMillis() - attempts.getLong("attempt_at", 0L) > TTL_MS ||
+			attempts.getString("attempt_sources", null) != wanted
+		if (stale) attempts.edit().putLong("attempt_at", System.currentTimeMillis()).putString("attempt_sources", wanted).apply()
 		if (!stale) return null
 		val photos = fetchAll(config)
 		if (photos.isNotEmpty()) file.writeText(Http.json.encodeToString(serializer, photos))

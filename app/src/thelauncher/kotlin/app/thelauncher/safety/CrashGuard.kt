@@ -1,5 +1,7 @@
 package app.thelauncher.safety
 
+import app.thelauncher.diag.Diagnostics
+import app.thelauncher.diag.Reports
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Process
@@ -49,6 +51,8 @@ object CrashGuard {
 	) : Thread.UncaughtExceptionHandler {
 		override fun uncaughtException(thread: Thread, error: Throwable) {
 			runCatching { record(app, error) }
+			Diagnostics.crash(error.javaClass.simpleName)
+			Reports.storeCrash(this.app, error)
 			if (previous != null) previous.uncaughtException(thread, error)
 			else {
 				Process.killProcess(Process.myPid())

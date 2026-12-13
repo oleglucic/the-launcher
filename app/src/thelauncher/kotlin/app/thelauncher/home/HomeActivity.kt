@@ -48,6 +48,7 @@ class HomeActivity : ComponentActivity() {
 	private var simklSignIn: Job? = null
 	/** Set when Home keeps crashing: shows [app.thelauncher.safety.SafeHome] and touches nothing else. */
 	private var safeMode = false
+	private var jankStats: androidx.metrics.performance.JankStats? = null
 	private val fullScreenHero = mutableStateOf(true)
 	private val dockBelowHero = mutableStateOf(false)
 
@@ -63,8 +64,16 @@ class HomeActivity : ComponentActivity() {
 		override fun onPackagesUnavailable(packageNames: Array<out String>, user: UserHandle, replacing: Boolean) { model.refresh() }
 	}
 
+	private companion object {
+		/** True until Home's first onCreate in this process (start time is measured once). */
+		var coldStart = true
+	}
+
 	private val actions = object : HomeActions {
-		override fun open(item: LauncherItem) = start(item.launchIntent)
+		override fun open(item: LauncherItem) {
+			app.thelauncher.diag.Diagnostics.count("open:" + item.key.substringBefore(':'))
+			start(item.launchIntent)
+		}
 		override fun openNuvio() {
 			model.items.value.firstOrNull { it.key == IconDatabase.NUVIO }?.let { start(it.launchIntent) }
 		}
@@ -80,10 +89,16 @@ class HomeActivity : ComponentActivity() {
 		override fun addToDock(key: String, replacing: String?) = model.addToDock(key, replacing)
 		override fun removeFromDock(key: String) = model.removeFromDock(key)
 		override fun setDockOrder(keys: List<String>) = model.setDockOrder(keys)
-		override fun playHero(item: HeroItem) =
+		override fun playHero(item: HeroItem) {
+			app.thelauncher.diag.Diagnostics.count("hero_play")
 			start(NuvioLinks.play(item.type, item.id, item.title, backdrop = item.backdropUrl, logo = item.logoUrl))
-		override fun infoHero(item: HeroItem) = start(NuvioLinks.details(item.type, item.id))
+		}
+		override fun infoHero(item: HeroItem) {
+			app.thelauncher.diag.Diagnostics.count("hero_info")
+			start(NuvioLinks.details(item.type, item.id))
+		}
 		override fun openProgress(item: ProgressItem) {
+			app.thelauncher.diag.Diagnostics.count("continue_watching_open")
 			model.continueWatching.launchIntent(item)?.let(::start)
 		}
 		override fun openSpotify() {
@@ -106,7 +121,17 @@ class HomeActivity : ComponentActivity() {
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		CrashGuard.install(applicationContext)
+		app.thelauncher.diag.Diagnostics.init(applicationContext)
 		super.onCreate(savedInstanceState)
+		// Start time: from the process starting to Home's first frame (cold starts only).
+		if (coldStart) {
+			coldStart = false
+			window.decorView.post {
+				app.thelauncher.diag.Diagnostics.timing("start_cold_ms", android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis())
+			}
+		}
+		// Smoothness: Google's JankStats marks each frame that missed its deadline (cheap, local).
+		jankStats = runCatching { androidx.metrics.performance.JankStats.createAndTrack(window) { app.thelauncher.diag.Diagnostics.frame(it.isJank) } }.getOrNull()
 
 		// Back on Home does nothing (All apps and move mode handle their own Back first).
 		onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -114,6 +139,7 @@ class HomeActivity : ComponentActivity() {
 		})
 
 		safeMode = CrashGuard.inSafeMode(this)
+		if (safeMode) app.thelauncher.diag.Diagnostics.count("safe_mode")
 		if (safeMode) {
 			Timber.w("Home is in safe mode after repeated crashes")
 			SafeHome.show(this) {
@@ -130,6 +156,7 @@ class HomeActivity : ComponentActivity() {
 			repeatOnLifecycle(Lifecycle.State.RESUMED) {
 				while (true) {
 					delay(60 * 60 * 1000L)
+					app.thelauncher.diag.Diagnostics.sample(applicationContext)
 					model.weather.refreshIfStale()
 					model.hero.refreshIfStale()
 					model.simkl.refresh()
@@ -177,6 +204,7 @@ class HomeActivity : ComponentActivity() {
 
 	override fun onResume() {
 		super.onResume()
+		jankStats?.isTrackingEnabled = true
 		if (safeMode) {
 			// Keep the self-updater going: a fixed release is the way out of safe mode.
 			runCatching {
@@ -199,6 +227,8 @@ class HomeActivity : ComponentActivity() {
 		updater.showPendingConfirmation()
 		updater.announceIfUpdated()
 		lifecycleScope.launch { updater.checkIfDue() }
+		// Opt-in reports only (off by default): a pending crash, and yesterday's summary once a day.
+		lifecycleScope.launch { app.thelauncher.diag.Reports.sendPending(applicationContext) }
 	}
 
 	override fun onNewIntent(intent: Intent) {
@@ -209,6 +239,8 @@ class HomeActivity : ComponentActivity() {
 	}
 
 	override fun onStop() {
+		jankStats?.isTrackingEnabled = false
+		app.thelauncher.diag.Diagnostics.flush(force = false)
 		simklSignIn?.cancel() // the PIN code is only polled while Home is on screen
 		// You just opened another app: the best moment to install a downloaded update unnoticed.
 		if (!isChangingConfigurations) runCatching { updater.installIfReady() }

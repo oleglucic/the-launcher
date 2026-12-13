@@ -1,5 +1,6 @@
 package app.thelauncher.dock
 
+import app.thelauncher.diag.Diagnostics
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -167,7 +168,10 @@ private fun BigDockTile(
 			}
 			.tvClickable(interaction, onLongClick = onLongPress) {
 				if (moving) onMoveEnd(true)
-				else runCatching { context.startActivity(app.launchIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+				else {
+					Diagnostics.count("dock_open:" + app.label)
+					runCatching { context.startActivity(app.launchIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+				}
 			},
 		contentAlignment = Alignment.Center,
 	) {

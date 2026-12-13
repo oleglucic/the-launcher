@@ -3,6 +3,8 @@ plugins {
 	alias(libs.plugins.kotlin.compose)
 	alias(libs.plugins.sqldelight)
 	alias(libs.plugins.kotlin.serialization)
+	// The Launcher: baseline profile (AOT-compiled startup/scroll code; we're not on Play, so no cloud profiles)
+	alias(libs.plugins.androidx.baselineprofile)
 }
 
 kotlin {
@@ -59,6 +61,12 @@ dependencies {
 	implementation(libs.androidx.tv.material)
 	implementation(libs.coil.compose)
 	debugImplementation(libs.androidx.compose.ui.tooling)
+
+	// The Launcher: profile recorded by :baselineprofile in CI, installed with the APK
+	implementation(libs.androidx.profileinstaller)
+	// The Launcher: frame smoothness for local diagnostics
+	implementation(libs.androidx.metrics.performance)
+	baselineProfile(project(":baselineprofile"))
 }
 
 // The Launcher customizations (kept in a separate file for easy upstream merges)

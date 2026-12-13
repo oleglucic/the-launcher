@@ -252,7 +252,7 @@ fun HomeRoot(
 				onOpenNuvio = actions::openNuvio,
 				fullScreenHero = fullScreenHero,
 				weatherFocus = weatherFocus,
-				onOpenWeather = { weatherOpen = true },
+				onOpenWeather = { weatherOpen = true; app.thelauncher.diag.Diagnostics.count("weather_panel") },
 				onHeroUrl = { heroUrlOnScreen = it },
 				dockBelowHero = dockBelowHero,
 			)

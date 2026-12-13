@@ -94,6 +94,12 @@ internal object SetupPage {
     <p class="hint">While Spotify plays, the screensaver shows the album instead.</p>
   </section>
 
+  <section>
+    <h2>Diagnostics</h2>
+    <p class="hint">Start times, memory, smoothness, crashes and a log, kept on the TV only (30 days). Opens as a file you can save or send.</p>
+    <button class="secondary" onclick="window.open('/api/diagnostics?k=' + K)">Download diagnostics</button>
+  </section>
+
   <button onclick="save()">Save to TV</button>
   <div id="toast"></div>
 </main>

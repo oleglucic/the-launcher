@@ -155,16 +155,18 @@ fun HeroContent(
 	LaunchedEffect(items.size) {
 		if (items.size < 2) return@LaunchedEffect
 		lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+			// 4 updates a second, no per-frame animation: the bar moves ~2 px/s, so it looks the same,
+			// and an idle Home redraws ~4 times a second instead of ~60.
 			while (true) {
 				val start = maxOf(idle.lastSlideAt, idle.lastInputAt)
 				val target = if (idle.paused) 0f
-				else ((System.currentTimeMillis() - start + 250).toFloat() / LauncherMotion.CarouselInterval).coerceIn(0f, 1f)
-				if (target < slideProgress.value) slideProgress.snapTo(target)
-				else slideProgress.animateTo(target, tween(250, easing = androidx.compose.animation.core.LinearEasing))
-				if (target >= 1f || idle.paused) delay(250)
+				else ((System.currentTimeMillis() - start).toFloat() / LauncherMotion.CarouselInterval).coerceIn(0f, 1f)
+				if (target != slideProgress.value) slideProgress.snapTo(target)
+				delay(250)
 			}
 		}
 	}
+
 
 	Column(modifier) {
 		// Title (logo artwork or serif title), meta and description crossfade + rise, staggered.

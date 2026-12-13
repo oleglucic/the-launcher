@@ -141,7 +141,10 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 
 	private fun oauthError(body: String): String? = runCatching { Http.json.parseToJsonElement(body).jsonObject.str("error") }.getOrNull()
 
-	suspend fun refresh(force: Boolean = false, now: Long = System.currentTimeMillis()) = mutex.withLock {
+	suspend fun refresh(force: Boolean = false, now: Long = System.currentTimeMillis()) =
+		kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { refreshImpl(force, now) }
+
+	private suspend fun refreshImpl(force: Boolean, now: Long) = mutex.withLock {
 		_state.value.let { if (it !is SimklState.Pin) _state.value = currentState() }
 		val clientId = config.simklClientId ?: return@withLock
 		if (token == null) return@withLock

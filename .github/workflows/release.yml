@@ -50,6 +50,8 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
           SIMKL_CLIENT_ID: ${{ secrets.SIMKL_CLIENT_ID }}
           SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
+          REPORTS_URL: ${{ secrets.REPORTS_URL }}
+          REPORTS_KEY: ${{ secrets.REPORTS_KEY }}
         run: |
           export VERSION_NAME="${VERSION_NAME#v}"
           ./gradlew assembleRelease
@@ -76,7 +78,7 @@ jobs:
             "versionName": "$VERSION",
             "apkUrl": "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/$APK",
             "sha256": "$SHA",
-            "minSdk": 34
+            "minSdk": 30
           }
           EOF
           cat dist/update.json

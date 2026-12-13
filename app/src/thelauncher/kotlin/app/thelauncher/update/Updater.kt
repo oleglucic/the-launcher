@@ -65,9 +65,18 @@ class Updater(private val context: Context) {
 		}
 	}
 
-	/** Install a verified update now (call when Home is in the background). */
+	/**
+	 * Install a verified update now (call when Home is in the background). Hashing and copying the
+	 * ~10 MB APK run on a background thread; an update that failed to install isn't retried until a
+	 * newer one arrives.
+	 */
 	fun installIfReady() {
 		val sha = prefs.getString(KEY_READY_SHA, null) ?: return
+		if (prefs.getString(KEY_FAILED_SHA, null) == sha) return
+		Thread({ install(sha) }, "launcher-update").start()
+	}
+
+	private fun install(sha: String) {
 		if (!apk.exists() || runCatching { sha256(apk) }.getOrNull()?.equals(sha, true) != true) return
 		runCatching {
 			val installer = context.packageManager.packageInstaller
@@ -99,6 +108,7 @@ class Updater(private val context: Context) {
 	fun announceIfUpdated() {
 		val previous = prefs.getString(KEY_PREVIOUS_VERSION, null) ?: return
 		if (previous != BuildConfig.VERSION_NAME) {
+			app.thelauncher.diag.Diagnostics.count("update_installed")
 			Toast.makeText(context, app.thelauncher.designsystem.L10n.tr("Updated to ${BuildConfig.VERSION_NAME}", "Ažurirano na ${BuildConfig.VERSION_NAME}"), Toast.LENGTH_LONG).show()
 			prefs.edit { remove(KEY_PREVIOUS_VERSION); remove(KEY_READY_SHA); remove(KEY_READY_VERSION) }
 			apk.delete()
@@ -156,6 +166,13 @@ class Updater(private val context: Context) {
 		private const val KEY_READY_SHA = "ready_sha"
 		private const val KEY_READY_VERSION = "ready_version"
 		private const val KEY_PREVIOUS_VERSION = "previous_version"
+		private const val KEY_FAILED_SHA = "failed_sha"
+
+		/** Called by [UpdateStatusReceiver]: don't retry this download until a newer update comes. */
+		fun markFailed(context: Context) {
+			val prefs = context.getSharedPreferences("updater", Context.MODE_PRIVATE)
+			prefs.getString(KEY_READY_SHA, null)?.let { prefs.edit { putString(KEY_FAILED_SHA, it) } }
+		}
 
 		/** Set by [UpdateStatusReceiver] when the system wants the user to confirm. */
 		@Volatile var pendingConfirmation: Intent? = null
@@ -172,7 +189,10 @@ class UpdateStatusReceiver : BroadcastReceiver() {
 				Timber.i("Update needs a one-time confirmation; shown next time Home opens")
 			}
 			PackageInstaller.STATUS_SUCCESS -> Timber.i("Update installed")
-			else -> Timber.w("Update failed: %d %s", status, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
+			else -> {
+				Timber.w("Update failed: %d %s", status, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
+				Updater.markFailed(context)
+			}
 		}
 	}
 }

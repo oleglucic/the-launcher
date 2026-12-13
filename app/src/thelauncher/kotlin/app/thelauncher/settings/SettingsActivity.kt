@@ -98,6 +98,8 @@ class SettingsActivity : ComponentActivity() {
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
+		app.thelauncher.diag.Diagnostics.init(applicationContext)
+		app.thelauncher.diag.Diagnostics.count("settings_open")
 		// System blur behind this window where the TV supports it (Android 12+; many TVs don't).
 		// Google's guidance: listen for changes (battery saver, video modes can turn it off) and keep
 		// two looks: lighter panel + softer dim with blur, denser panel + stronger dim without.
@@ -180,6 +182,10 @@ class SettingsActivity : ComponentActivity() {
 						(if (ok) "<div><h2>Spotify connected</h2><p>You can close this page.</p></div>" else "<div><h2>Couldn't connect Spotify</h2><p>Try again from the TV.</p></div>"),
 				)
 			}
+			req.path == "/api/diagnostics" -> SetupServer.Response(
+				200, "application/json; charset=utf-8",
+				app.thelauncher.diag.Diagnostics.export(applicationContext, nl.ndat.tvlauncher.BuildConfig.VERSION_NAME),
+			)
 			req.path == "/api/state" -> json(
 				buildJsonObject {
 					put("catalog_url", config.catalogManifestUrl.orEmpty())
@@ -388,7 +394,7 @@ private fun SettingsScreen(
 						when {
 							detecting -> app.thelauncher.designsystem.L10n.tr("Detecting…", "Traži se…")
 							weather == null -> app.thelauncher.designsystem.L10n.tr("Not found yet", "Još nije pronađeno")
-							else -> weather!!.place + when (weather!!.placeSource) { "wifi" -> " · Wi-Fi"; "ip" -> app.thelauncher.designsystem.L10n.tr(" · approximate", " · približno"); "manual" -> app.thelauncher.designsystem.L10n.tr(" · set by you", " · ručno"); else -> "" }
+							else -> weather?.let { w -> w.place + when (w.placeSource) { "wifi" -> " · Wi-Fi"; "ip" -> app.thelauncher.designsystem.L10n.tr(" · approximate", " · približno"); "manual" -> app.thelauncher.designsystem.L10n.tr(" · set by you", " · ručno"); else -> "" } }.orEmpty()
 						},
 						hint = app.thelauncher.designsystem.L10n.tr("OK detects again. To pick another town, use the phone page.", "OK ponovo traži. Drugo mesto izaberi na stranici za telefon."),
 					) {
@@ -425,6 +431,23 @@ private fun SettingsScreen(
 					}
 					SettingRow(app.thelauncher.designsystem.L10n.tr("Place and credit", "Mesto i autor"), if (config.screensaverCaption == "brief") app.thelauncher.designsystem.L10n.tr("A few seconds", "Nekoliko sekundi") else app.thelauncher.designsystem.L10n.tr("Always", "Uvek")) {
 						config.set("screensaver_caption", if (config.screensaverCaption == "brief") "always" else "brief"); tick++
+					}
+
+					Header(app.thelauncher.designsystem.L10n.tr("Privacy", "Privatnost"))
+					val reportsOn = app.thelauncher.diag.Reports.enabled(context)
+					SettingRow(
+						app.thelauncher.designsystem.L10n.tr("Send anonymous reports", "Šalji anonimne izveštaje"),
+						when {
+							!app.thelauncher.diag.Reports.available -> app.thelauncher.designsystem.L10n.tr("Not set up in this build", "Nije podešeno u ovoj verziji")
+							reportsOn -> app.thelauncher.designsystem.L10n.tr("On", "Uključeno")
+							else -> app.thelauncher.designsystem.L10n.tr("Off", "Isključeno")
+						},
+						hint = app.thelauncher.designsystem.L10n.tr(
+							"Crashes and a daily summary (start time, memory, smoothness, feature counts) to help fix problems. Never keys, titles, history or location.",
+							"Padovi i dnevni pregled (pokretanje, memorija, glatkoća, korišćenje) radi ispravki. Nikad ključevi, naslovi, istorija ni lokacija.",
+						),
+					) {
+						if (app.thelauncher.diag.Reports.available) { app.thelauncher.diag.Reports.setEnabled(context, !reportsOn); tick++ }
 					}
 
 					Header(app.thelauncher.designsystem.L10n.tr("Remote", "Daljinski"))

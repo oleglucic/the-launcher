@@ -61,7 +61,14 @@ object CaptionTranslation {
 		while (i < tokens.size) {
 			val t = tokens[i]
 			val isWord = t.first().isLetter()
-			if (isWord && !first && t.first().isUpperCase() && t.trimEnd('.') !in generic) {
+			// The first word is a name too when it starts a capitalised group ("Kilchurn Castle…"),
+			// stands alone before a comma ("Lofoten, Norway"), or is a known place.
+			val leadingName = first && isWord && t.first().isUpperCase() && t.trimEnd('.') !in generic && (
+				tokens.getOrNull(i + 1)?.startsWith(",") == true ||
+					(tokens.getOrNull(i + 1) == " " && tokens.getOrNull(i + 2)?.firstOrNull()?.isUpperCase() == true) ||
+					t in serbianNames
+				)
+			if (isWord && (!first || leadingName) && t.first().isUpperCase() && t.trimEnd('.') !in generic) {
 				// Group consecutive capitalised name words ("Sierra Nevada", "New Zealand").
 				val group = StringBuilder(t)
 				var j = i + 1

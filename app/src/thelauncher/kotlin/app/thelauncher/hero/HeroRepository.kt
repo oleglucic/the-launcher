@@ -68,7 +68,12 @@ class HeroRepository(context: Context) {
 	private val tmdbMutex = Mutex() // guards tmdb_cache.json read-modify-write
 
 	// Shuffled: every Home start (and every catalog refresh) opens on a different title.
-	private val _items = MutableStateFlow(readCatalog().shuffled())
+	// The saved pool holds up to POOL_MAX titles; Home shows a random SHOWN of them, picked again
+	// at most once an hour, so the carousel isn't always the catalogs' same top 10.
+	// Starts empty: the saved pool (hundreds of titles) is read in the background by the first
+	// refresh, so building Home never waits on it.
+	private val _items = MutableStateFlow<List<HeroItem>>(emptyList())
+	@Volatile private var pickedAt = System.currentTimeMillis()
 	val items: StateFlow<List<HeroItem>> = _items.asStateFlow()
 
 	val catalogLabel: String get() = prefs.getString(KEY_LABEL, null) ?: config.catalogNames.firstOrNull().orEmpty()
@@ -79,15 +84,24 @@ class HeroRepository(context: Context) {
 		refreshIfStale()
 	}
 
-	suspend fun refreshIfStale(now: Long = System.currentTimeMillis()) = mutex.withLock {
+	// Network, JSON parsing and file writes run on a background thread (callers are on Main).
+	suspend fun refreshIfStale(now: Long = System.currentTimeMillis()) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { refreshIfStaleImpl(now) }
+
+	private suspend fun refreshIfStaleImpl(now: Long) = mutex.withLock {
 		val manifest = config.heroManifestUrl
 		val fetchedAt = prefs.getLong(KEY_FETCHED_AT, 0L)
-		val source = manifest + "#" + config.catalogNames.joinToString("|")
+		// "#pool2": lists saved before the whole-catalog pool (10 titles) are refetched once.
+		val source = manifest + "#" + config.catalogNames.joinToString("|") + "#pool2"
 		val sameSource = prefs.getString(KEY_SOURCE, null) == source
 		// Items saved by an older version (no source catalog recorded) are refetched once.
 		val upToDate = _items.value.all { it.catalog != null }
+		if (_items.value.isEmpty()) _items.value = readCatalog().shuffled().take(SHOWN)
 		if (sameSource && upToDate && now - fetchedAt < CATALOG_TTL_MS && _items.value.isNotEmpty()) {
-			enrich() // finish artwork for anything still missing
+			if (now - pickedAt > REPICK_MS) {
+				_items.value = readCatalog().shuffled().take(SHOWN)
+				pickedAt = now
+			}
+			enrich() // artwork/text for the titles on screen (cached ones apply at once)
 			return@withLock
 		}
 		runCatching {
@@ -97,7 +111,8 @@ class HeroRepository(context: Context) {
 				putLong(KEY_FETCHED_AT, now)
 				putString(KEY_SOURCE, source)
 			}
-			_items.value = items.shuffled()
+			_items.value = items.shuffled().take(SHOWN)
+			pickedAt = now
 		}.onFailure { Timber.w(it, "Catalog refresh failed; keeping the last good one") }
 		enrich()
 	}
@@ -133,7 +148,7 @@ class HeroRepository(context: Context) {
 		for (i in 0 until (lists.maxOfOrNull { it.size } ?: 0)) {
 			for (list in lists) list.getOrNull(i)?.let { mixed.putIfAbsent(it.id, it) }
 		}
-		return mixed.values.take(MAX_ITEMS)
+		return mixed.values.take(POOL_MAX)
 	}
 
 	private suspend fun fetchCatalog(base: String, catalog: JsonObject): List<HeroItem> {
@@ -141,8 +156,17 @@ class HeroRepository(context: Context) {
 		val id = catalog.str("id") ?: error("Catalog without id")
 		Timber.i("Hero catalog: %s (%s/%s)", catalog.str("name"), type, id)
 
-		val body = Http.json.parseToJsonElement(Http.get("$base/catalog/$type/${URLEncoder.encode(id, "UTF-8")}.json")).jsonObject
-		return body["metas"]?.jsonArray.orEmpty()
+		// The whole catalog (cheap: ids and a few fields), up to MAX_PAGES pages of ~100.
+		val metas = mutableListOf<kotlinx.serialization.json.JsonElement>()
+		for (page in 0 until MAX_PAGES) {
+			val extra = if (page == 0) "" else "/skip=${metas.size}"
+			val pageItems = runCatching {
+				Http.json.parseToJsonElement(Http.get("$base/catalog/$type/${URLEncoder.encode(id, "UTF-8")}$extra.json")).jsonObject["metas"]?.jsonArray.orEmpty()
+			}.getOrDefault(emptyList())
+			metas += pageItems
+			if (pageItems.size < 50 || page == 0 && !catalog.supportsSkip()) break // last page, or no paging
+		}
+		return metas
 			.mapNotNull { it as? JsonObject }
 			.mapNotNull { meta ->
 				val metaId = meta.str("imdb_id") ?: meta.str("id") ?: return@mapNotNull null
@@ -160,7 +184,6 @@ class HeroRepository(context: Context) {
 					logoUrl = meta.str("logo"),
 				)
 			}
-			.take(MAX_ITEMS)
 	}
 
 	// --- TMDB (with the user's key): the catalog only supplies IDs; title, overview, year,
@@ -186,16 +209,16 @@ class HeroRepository(context: Context) {
 	/** Textless TMDB backdrop for any title (also used by Continue watching), cached 30 days. */
 	suspend fun backdropFor(id: String, type: String): String? {
 		val key = config.tmdbKey ?: return null
-		return tmdbMutex.withLock {
+		return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { tmdbMutex.withLock {
 			val cache = readTmdbCache().toMutableMap()
 			val now = System.currentTimeMillis()
 			cache[artKey(id)]?.takeIf { it.v >= ART_VERSION && now - it.at < TMDB_TTL_MS }?.let { return@withLock it.backdrop }
 			val art = runCatching { fetchArt(key, HeroItem(id = id, type = type, title = "")) }
 				.onFailure { Timber.w(it, "TMDB failed for %s", id) }.getOrNull() ?: return@withLock null
 			cache[artKey(id)] = art.copy(at = now, v = ART_VERSION)
-			tmdbFile.writeText(Http.json.encodeToString(MapSerializer(String.serializer(), Art.serializer()), cache))
+			writeTmdbCache(cache)
 			art.backdrop
-		}
+		} }
 	}
 
 	private suspend fun enrich() = tmdbMutex.withLock {
@@ -210,7 +233,7 @@ class HeroRepository(context: Context) {
 			cache[artKey(item.id)] = art.copy(at = now, v = ART_VERSION)
 			changed = true
 		}
-		if (changed) tmdbFile.writeText(Http.json.encodeToString(MapSerializer(String.serializer(), Art.serializer()), cache))
+		if (changed) writeTmdbCache(cache)
 		_items.value = _items.value.map { item ->
 			val art = cache[artKey(item.id)] ?: return@map item
 			item.copy(
@@ -225,6 +248,14 @@ class HeroRepository(context: Context) {
 				logoUrl = art.logo ?: item.logoUrl,
 			)
 		}
+	}
+
+	/** Expired entries dropped and at most MAX_TMDB_ENTRIES (newest) kept, so the file can't grow forever. */
+	private fun writeTmdbCache(cache: Map<String, Art>) {
+		val now = System.currentTimeMillis()
+		val kept = cache.filterValues { now - it.at < TMDB_TTL_MS }.entries
+			.sortedByDescending { it.value.at }.take(MAX_TMDB_ENTRIES).associate { it.key to it.value }
+		tmdbFile.writeText(Http.json.encodeToString(MapSerializer(String.serializer(), Art.serializer()), kept))
 	}
 
 	private fun readTmdbCache(): Map<String, Art> = runCatching {
@@ -297,6 +328,14 @@ class HeroRepository(context: Context) {
 
 	private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 
+	/** Every saved catalog title (the screensaver's movie-art mode uses the whole pool). */
+	suspend fun pool(): List<HeroItem> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { readCatalog() }
+
+	/** Stremio paging: "extraSupported": ["skip"] (old) or "extra": [{"name": "skip"}] (new). */
+	private fun JsonObject.supportsSkip(): Boolean =
+		(this["extraSupported"] as? JsonArray).orEmpty().any { (it as? JsonPrimitive)?.contentOrNull == "skip" } ||
+			(this["extra"] as? JsonArray).orEmpty().any { ((it as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull == "skip" }
+
 	/** Stremio: "extraRequired": ["search"] (old) or "extra": [{"name": "search", "isRequired": true}] (new). */
 	private fun JsonObject.needsExtra(): Boolean {
 		if ((this["extraRequired"] as? JsonArray)?.isNotEmpty() == true) return true
@@ -312,7 +351,11 @@ class HeroRepository(context: Context) {
 		private const val IMG = "https://image.tmdb.org/t/p"
 		private const val CATALOG_TTL_MS = 6 * 60 * 60 * 1000L
 		private const val TMDB_TTL_MS = 30L * 24 * 60 * 60 * 1000
-		private const val MAX_ITEMS = 10
+		private const val SHOWN = 10
+		private const val MAX_PAGES = 3
+		private const val MAX_TMDB_ENTRIES = 1000
+		private const val POOL_MAX = 500
+		private const val REPICK_MS = 60 * 60 * 1000L
 		private const val KEY_FETCHED_AT = "fetched_at"
 		private const val KEY_SOURCE = "source"
 		private const val KEY_LABEL = "label"
