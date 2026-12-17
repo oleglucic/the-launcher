@@ -222,6 +222,18 @@ feature's toggle in one place (and on the phone page), consistent row types (swi
 action), descriptions, search maybe, and the same polish everywhere (motion, focus, frosted panel).
 The 0.8.7 round only fixed scrolling (QR reachable), motion and the YouTube rows.
 
+## Google Assistant / voice (requested 2026-12-17)
+Support the TV's own assistant where it exists (Google TV / Android TV with Assistant): the remote's
+mic button and a voice/search entry in the launcher hand off to it (ACTION_ASSIST / voice search
+intents, katniss), and results deep-link into our hero and apps. Keep it working with Google's Home
+disabled. Later, maybe our own voice search (on-device speech → launcher search) if it can be
+lighter or better.
+
+## Low-res hero pictures (noted 2026-12-17, coding round)
+On the 4K guest TV some slides still look soft although original-size TMDB images are used: likely
+titles where the TMDB lookup failed and the addon's smaller background was used. Check which
+source each slide uses; retry TMDB, and prefer skipping a slide over showing a small image.
+
 ## Hide apps from the launcher (requested 2026-12-17)
 Hide any app from All apps and search without disabling it: system/vendor tiles like SystemUpdater,
 Live TV, Wi-Fi Display Sink, MultiMediaPlayer, factory menus. Per-app "Hide" in the long-press

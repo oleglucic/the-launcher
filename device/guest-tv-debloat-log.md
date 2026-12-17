@@ -28,6 +28,10 @@ adb: Wireless debugging (paired 2026-12-17); its port changes after each restart
 Installed: The Launcher 0.8.6 (not Home yet), TizenTube Cobalt 2.0.3 (cobalt-arm.apk from
 github.com/reisxd/TizenTubeCobalt), Nuvio 1.2.0-beta.8 (armeabi-v7a APK from github.com/NuvioMedia/NuvioTV).
 
+Installs 2026-12-17 (evening): The Launcher 0.8.7-test4, Nuvio and TizenTube re-installed with
+`adb install -r -i app.thelauncher.tv` so the launcher is their installer of record (silent self-
+updates; later silent updates of Nuvio/TizenTube). Data kept.
+
 Settings changed:
 - 2026-12-17 Screensaver: `screensaver_components` / `screensaver_default_component` →
   app.thelauncher.tv/app.thelauncher.screensaver.LauncherDream (was null). Starts after 10 min.
