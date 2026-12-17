@@ -30,6 +30,16 @@ class KeyRemapService : AccessibilityService() {
 	}
 
 	override fun onKeyEvent(event: KeyEvent): Boolean {
+		// The remote's Settings button opens Google TV's quick-settings sidebar, which belongs to
+		// Google's Home. With that Home switched off the button does nothing: open TV Settings.
+		if (event.keyCode == KeyEvent.KEYCODE_SETTINGS && googleHomeOff()) {
+			if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
+				runCatching {
+					startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+				}.onFailure { Timber.w(it, "Can't open Settings") }
+			}
+			return true
+		}
 		// Learning (Launcher settings → Remote): the next unusual key becomes the YouTube key.
 		if (KeyRemap.isLearning(this) && KeyRemap.learnable(event.keyCode)) {
 			if (event.action == KeyEvent.ACTION_DOWN) {
@@ -56,6 +66,13 @@ class KeyRemapService : AccessibilityService() {
 		return true // consume down and up, so the system's broken YouTube shortcut never runs
 	}
 
+	private fun googleHomeOff(): Boolean = runCatching {
+		packageManager.getApplicationEnabledSetting(GOOGLE_TV_HOME) in setOf(
+			android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+			android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER,
+		)
+	}.getOrDefault(false)
+
 	private fun openTizenTube() {
 		val pm = packageManager
 		val intent = pm.getLeanbackLaunchIntentForPackage(IconDatabase.TIZENTUBE)
@@ -70,6 +87,7 @@ class KeyRemapService : AccessibilityService() {
 
 	companion object {
 		const val KEY_YOUTUBE = "youtube_key"
+		private const val GOOGLE_TV_HOME = "com.google.android.apps.tv.launcherx"
 
 		/** Accepts a number ("172") or a name ("KEYCODE_BUTTON_3" / "BUTTON_3"). */
 		fun configuredKey(context: Context): Int {
