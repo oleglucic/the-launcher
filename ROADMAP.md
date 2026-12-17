@@ -216,6 +216,20 @@ launcher and it plays, with as few steps as possible.
 - Platform search integration (Google TV search / voice) where the APIs allow.
 - Feeds the hero's "Play" button directly; Nuvio stays supported until this is ready.
 
+## Settings overhaul (do at the end, requested 2026-12-17)
+Rework Launcher settings as a whole once the features settle: clear grouping and order, every
+feature's toggle in one place (and on the phone page), consistent row types (switch, choice,
+action), descriptions, search maybe, and the same polish everywhere (motion, focus, frosted panel).
+The 0.8.7 round only fixed scrolling (QR reachable), motion and the YouTube rows.
+
+## Full remote button remapping (requested 2026-12-17)
+Remote buttons differ per TV maker, so generalise the YouTube remap into a button map:
+- Any learnable button → an action: open an app, Live TV/inputs, our quick-settings panel, profiles
+  (Account button), screensaver, sleep timer, launcher search.
+- Learn mode per action ("press the button now"), defaults per known remote, all in settings.
+- Later: recognise remotes by their key codes and suggest the mapping automatically.
+- Same accessibility service, still only key filtering; switched on by itself where allowed.
+
 ## Responsive catalogs (requested 2026-12-17)
 The hero adapts to the apps installed on each TV:
 - Nuvio installed → Cinemeta (or the configured addon) catalogs, "Play in Nuvio".
