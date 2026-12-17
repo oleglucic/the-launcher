@@ -182,6 +182,18 @@ tuning. Known issues and ideas:
 - Move UI strings from code (`L10n.tr`) to string resources so more languages can be added.
 - Translate the phone setup page; let the user pick the UI language independent of the TV's.
 
+## Hotel / guest mode (requested 2026-12-17, for the rented-house TV)
+A locked-down, host-customised experience for guests:
+- **Lock:** Launcher settings, All apps' uninstall/move, TV Settings and app installs behind a host PIN;
+  hidden apps; guests can't change Home, the dock or network settings.
+- **Customise:** host's welcome screen (house name, Wi-Fi name + password QR, check-out time, house
+  rules, local tips, host contact), shown on first start of a stay and reachable from the dock.
+- **Privacy between stays:** "end of stay" reset signs out streaming apps guests logged into
+  (clear their data), clears search/history, keeps the host's setup.
+- **Remote management:** configure from the host's phone / over the network (no adb at the house).
+- Related: guest/kids PIN idea in "Further ideas"; TizenTube camouflage; reports to see if the TV
+  misbehaves while guests use it.
+
 ## Branding (requested 2026-12-01)
 Bring the whole project's branding together: keep what's good, improve what's weak, invent
 what's missing.
