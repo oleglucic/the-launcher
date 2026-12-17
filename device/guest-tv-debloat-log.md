@@ -12,7 +12,7 @@ adb: Wireless debugging (paired 2026-12-17); its port changes after each restart
 | 2026-12-17 | apps | com.google.android.youtube.tv | uninstall-user | Replaced by TizenTube (ad-free); Oleg's choice |
 
 Installed: The Launcher 0.8.6 (not Home yet), TizenTube Cobalt 2.0.3 (cobalt-arm.apk from
-github.com/reisxd/TizenTubeCobalt).
+github.com/reisxd/TizenTubeCobalt), Nuvio 1.2.0-beta.8 (armeabi-v7a APK from github.com/NuvioMedia/NuvioTV).
 
 Settings changed:
 - 2026-12-17 `sleep_timeout` 1200000 (20 min) → -1 (Android's ~4 h "still there?" limit stays). Undo:
