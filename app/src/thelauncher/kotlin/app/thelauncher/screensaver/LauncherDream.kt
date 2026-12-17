@@ -80,6 +80,7 @@ class LauncherDream : DreamService() {
 	private lateinit var musicArtist: TextView
 
 	override fun onAttachedToWindow() {
+		app.thelauncher.designsystem.L10n.init(this) // before anything reads the UI language
 		super.onAttachedToWindow()
 		isInteractive = false // any key wakes it
 		isFullscreen = true
@@ -135,7 +136,7 @@ class LauncherDream : DreamService() {
 		}
 		val movieSlides = if (mix == "photos") emptyList() else HeroRepository(applicationContext).pool()
 			.mapNotNull { item ->
-				item.backdropUrl?.let { Slide(it.replace("/t/p/w780/", "/t/p/w1280/"), item.title, listOfNotNull(item.year, item.genres.firstOrNull()).joinToString(" · ").ifEmpty { null }) }
+				item.backdropUrl?.let { Slide(if (app.thelauncher.images.Images.highRes(this)) app.thelauncher.images.Images.tmdbSized(this, it)!! else it.replace("/t/p/w780/", "/t/p/w1280/"), item.title, listOfNotNull(item.year, item.genres.firstOrNull()).joinToString(" · ").ifEmpty { null }) }
 			}
 		return when {
 			movieSlides.isEmpty() -> photoSlides.shuffled()

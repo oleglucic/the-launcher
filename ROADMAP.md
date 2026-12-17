@@ -172,9 +172,18 @@ One row, sources mixed by last watched, each card with a small app badge; each s
   minute or so only during the match; goal = brief, subtle highlight. Nothing polls when no
   followed match is live. First step toward the sports hub above.
 
-## Translation (needs more work, noted 2026-12-01)
-Serbian UI (Latin) works; machine translation of hero descriptions and screensaver captions needs
-tuning. Known issues and ideas:
+## Translation: thorough overhaul (PRIORITY, Oleg 2026-12-17: "this is shit")
+Not a tweak round: a dedicated pass until Serbian reads like it was written in Serbian.
+- Audit every screen in Serbian on the TV (Home, hero, weather, All apps, menus, settings, phone page,
+  screensaver, update prompts) and list every English leftover and awkward phrase.
+- Hero text: prefer TMDB's own Serbian (sr-RS / sr-Latn) overview, genres and titles; machine
+  translation only when TMDB has none; weather words from the API in Serbian.
+- Catalog names, genres and fixed words from a hand-written Serbian glossary, not the translator.
+- Native-speaker review (Oleg) of a generated sheet of all strings before release.
+- Everything follows the TV's language (decided 2026-12-17); per-app override only as an option.
+
+Earlier notes (2026-12-01): Serbian UI (Latin) works; machine translation of hero descriptions and
+screensaver captions needs tuning. Known issues and ideas:
 - Quality check on real captions/descriptions (place names, grammar cases, headings like
   "November in Sierra", odd Unsplash texts); grow the glossary and the name-protection rules.
 - Microsoft Translator (official, Serbian Latin output) as the main engine once a key is set;
@@ -193,6 +202,76 @@ A locked-down, host-customised experience for guests:
 - **Remote management:** configure from the host's phone / over the network (no adb at the house).
 - Related: guest/kids PIN idea in "Further ideas"; TizenTube camouflage; reports to see if the TV
   misbehaves while guests use it.
+
+## Integrated stream player (long-term goal, requested 2026-12-17)
+Replace Nuvio with a built-in, native, uncluttered experience: pick a title anywhere in the
+launcher and it plays, with as few steps as possible.
+- **Launcher search** over catalogs and Stremio-protocol addons (the user's own addon list, set from
+  the phone page; nothing personal in the repo/APK).
+- **Automatic stream choice:** best source by resolution, codec support of *this* TV, size and
+  seeders/cache status; one press to play, a short list only on request.
+- **Native and light:** Media3/ExoPlayer with the TV's hardware decoders (MediaCodec), tunnelled
+  playback where supported, Android's own subtitle styling (CaptioningManager), MediaSession for the
+  remote, audio passthrough; Watch Next / Continue watching via the system TV provider and Simkl.
+- Platform search integration (Google TV search / voice) where the APIs allow.
+- Feeds the hero's "Play" button directly; Nuvio stays supported until this is ready.
+
+## Settings overhaul (do at the end, requested 2026-12-17)
+Rework Launcher settings as a whole once the features settle: clear grouping and order, every
+feature's toggle in one place (and on the phone page), consistent row types (switch, choice,
+action), descriptions, search maybe, and the same polish everywhere (motion, focus, frosted panel).
+The 0.8.7 round only fixed scrolling (QR reachable), motion and the YouTube rows.
+
+## Google Assistant / voice (requested 2026-12-17)
+Support the TV's own assistant where it exists (Google TV / Android TV with Assistant): the remote's
+mic button and a voice/search entry in the launcher hand off to it (ACTION_ASSIST / voice search
+intents, katniss), and results deep-link into our hero and apps. Keep it working with Google's Home
+disabled. Later, maybe our own voice search (on-device speech → launcher search) if it can be
+lighter or better.
+
+## Low-res hero pictures (noted 2026-12-17, coding round)
+On the 4K guest TV some slides still look soft although original-size TMDB images are used: likely
+titles where the TMDB lookup failed and the addon's smaller background was used. Check which
+source each slide uses; retry TMDB, and prefer skipping a slide over showing a small image.
+
+## Hide apps from the launcher (requested 2026-12-17)
+Hide any app from All apps and search without disabling it: system/vendor tiles like SystemUpdater,
+Live TV, Wi-Fi Display Sink, MultiMediaPlayer, factory menus. Per-app "Hide" in the long-press
+menu, a "Hidden apps" list in settings to bring them back, sensible defaults per TV (system tools
+hidden), and a PIN option for hotel mode.
+
+## Full remote button remapping (requested 2026-12-17)
+Remote buttons differ per TV maker, so generalise the YouTube remap into a button map:
+- Any learnable button → an action: open an app, Live TV/inputs, our quick-settings panel, profiles
+  (Account button), screensaver, sleep timer, launcher search.
+- Learn mode per action ("press the button now"), defaults per known remote, all in settings.
+- Later: recognise remotes by their key codes and suggest the mapping automatically.
+- Same accessibility service, still only key filtering; switched on by itself where allowed.
+
+## Responsive catalogs (requested 2026-12-17)
+The hero adapts to the apps installed on each TV:
+- Nuvio installed → Cinemeta (or the configured addon) catalogs, "Play in Nuvio".
+- Netflix / Disney+ / Max / Prime Video / Apple TV installed → "Popular on <service>" from a public
+  list (e.g. TMDB watch-provider discovery per region, or FlixPatrol-style top 10), with an
+  "Open in <service>" button (deep link when the app supports it, else open the app).
+- Mixed across services, weighted by what's installed; a service's catalog disappears when its app does.
+
+## Profiles on the remote's Account button (noted 2026-12-17)
+Google TV remotes have an Account/profile button: use it to switch launcher profiles (dock, hero
+sources, guest vs. owner, kids). Pairs with hotel mode.
+
+## Quick settings panel (noted 2026-12-17)
+Google TV's Settings button opens a quick-settings sidebar (Wi-Fi, picture, sound, inputs) that
+belongs to Google's Home. With our launcher as Home, offer our own frosted sidebar on that button
+(Wi-Fi, inputs, sleep timer, picture mode shortcut, full Settings) if Google's stops working.
+
+## Updates for other apps (requested 2026-12-17)
+The launcher keeps sideloaded apps current, like it updates itself:
+- Watch GitHub releases for TizenTube (reisxd/TizenTubeCobalt) and Nuvio (NuvioMedia/NuvioTV), pick
+  the APK matching the TV's ABI, verify, install with PackageInstaller (install permission already held).
+- First update of an app installed by adb asks once on screen; after that the launcher is its
+  installer and later updates go through silently (Android 12+ rule).
+- Per-app toggle + stable/beta channel in settings; only update while the TV is idle.
 
 ## Branding (requested 2026-12-01)
 Bring the whole project's branding together: keep what's good, improve what's weak, invent

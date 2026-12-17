@@ -21,6 +21,8 @@ import timber.log.Timber
  */
 class KeyRemapService : AccessibilityService() {
 	private var youtubeKey = KeyEvent.KEYCODE_UNKNOWN
+	/** The key just learned: its release must not open TizenTube. */
+	private var swallowUp = KeyEvent.KEYCODE_UNKNOWN
 
 	override fun onServiceConnected() {
 		youtubeKey = configuredKey(this)
@@ -28,17 +30,48 @@ class KeyRemapService : AccessibilityService() {
 	}
 
 	override fun onKeyEvent(event: KeyEvent): Boolean {
-		if (youtubeKey == KeyEvent.KEYCODE_UNKNOWN) {
-			youtubeKey = configuredKey(this) // picks up a newly set key without restarting the service
-			if (youtubeKey == KeyEvent.KEYCODE_UNKNOWN) {
-				if (event.action == KeyEvent.ACTION_DOWN) Timber.i("Key seen: %s (%d)", KeyEvent.keyCodeToString(event.keyCode), event.keyCode)
-				return false
+		// The remote's Settings button opens Google TV's quick-settings sidebar, which belongs to
+		// Google's Home. With that Home switched off the button does nothing: open TV Settings.
+		if (event.keyCode == KeyEvent.KEYCODE_SETTINGS && googleHomeOff()) {
+			if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
+				runCatching {
+					startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+				}.onFailure { Timber.w(it, "Can't open Settings") }
 			}
+			return true
 		}
+		// Learning (Launcher settings → Remote): the next unusual key becomes the YouTube key.
+		if (KeyRemap.isLearning(this) && KeyRemap.learnable(event.keyCode)) {
+			if (event.action == KeyEvent.ACTION_DOWN) {
+				Timber.i("Learned YouTube key: %s", KeyEvent.keyCodeToString(event.keyCode))
+				KeyRemap.learned(this, event.keyCode)
+				youtubeKey = event.keyCode
+				swallowUp = event.keyCode
+			}
+			return true // the press that teaches it doesn't also do something else
+		}
+		if (event.keyCode == swallowUp) {
+			if (event.action == KeyEvent.ACTION_UP) swallowUp = KeyEvent.KEYCODE_UNKNOWN
+			return true
+		}
+		youtubeKey = configuredKey(this) // in-memory prefs read: picks up a new key without a restart
+		if (youtubeKey == KeyEvent.KEYCODE_UNKNOWN) {
+			if (event.action == KeyEvent.ACTION_DOWN) Timber.i("Key seen: %s (%d)", KeyEvent.keyCodeToString(event.keyCode), event.keyCode)
+			return false
+		}
+		// Camouflage switched off in settings: the button does what the TV makes it do.
+		if (getSharedPreferences("config", MODE_PRIVATE).getString("youtube_camouflage", null) == "off") return false
 		if (event.keyCode != youtubeKey) return false
 		if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) openTizenTube()
 		return true // consume down and up, so the system's broken YouTube shortcut never runs
 	}
+
+	private fun googleHomeOff(): Boolean = runCatching {
+		packageManager.getApplicationEnabledSetting(GOOGLE_TV_HOME) in setOf(
+			android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+			android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER,
+		)
+	}.getOrDefault(false)
 
 	private fun openTizenTube() {
 		val pm = packageManager
@@ -54,6 +87,7 @@ class KeyRemapService : AccessibilityService() {
 
 	companion object {
 		const val KEY_YOUTUBE = "youtube_key"
+		private const val GOOGLE_TV_HOME = "com.google.android.apps.tv.launcherx"
 
 		/** Accepts a number ("172") or a name ("KEYCODE_BUTTON_3" / "BUTTON_3"). */
 		fun configuredKey(context: Context): Int {

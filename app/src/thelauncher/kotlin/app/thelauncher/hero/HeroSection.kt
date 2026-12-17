@@ -85,9 +85,12 @@ fun HeroBackdrop(item: HeroItem?, modifier: Modifier = Modifier, next: HeroItem?
 	// One pre-composed image per slide (backdrop + all scrims baked in), at 60 % of the box's
 	// pixel size (≈ the 780 px source, so no visible loss); the crossfade only blends two
 	// finished images (cheap on this GPU).
+	// High-res TVs (Images.highRes): full screen size from the original TMDB image, so big 4K
+	// panels aren't soft.
 	var boxSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
-	val w = (boxSize.width * 0.6f).toInt()
-	val h = (boxSize.height * 0.6f).toInt()
+	val scale = if (Images.highRes(context)) 1f else 0.6f
+	val w = (boxSize.width * scale).toInt()
+	val h = (boxSize.height * scale).toInt()
 	var composed by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
 	LaunchedEffect(url, w, h) {
 		if (url == null || w <= 0 || h <= 0) { composed = null; return@LaunchedEffect }
@@ -216,18 +219,24 @@ fun HeroContent(
 					else -> false
 				}
 			}
+			// Without Nuvio (guest TVs) both buttons would do nothing: the main one plays the
+			// trailer on YouTube (TizenTube) instead, and the Nuvio info button is left out.
+			val context = LocalContext.current
+			val nuvio = remember(items) { Trailers.nuvioInstalled(context) }
 			PillButton(
-				text = app.thelauncher.designsystem.L10n.tr("Play in Nuvio", "Pusti u Nuviu"),
-				onClick = { item?.let(onPlay) },
+				text = if (nuvio) app.thelauncher.designsystem.L10n.tr("Play in Nuvio", "Pusti u Nuviu") else app.thelauncher.designsystem.L10n.tr("Trailer", "Trejler"),
+				onClick = { item?.let { if (nuvio) onPlay(it) else Trailers.open(context, it) } },
 				icon = LauncherIcons.Play,
-				modifier = Modifier.focusRequester(mainButtonFocus).carouselKeys(isFirst = true, isLast = false),
+				modifier = Modifier.focusRequester(mainButtonFocus).carouselKeys(isFirst = true, isLast = !nuvio),
 			)
-			IconSquareButton(
-				icon = LauncherIcons.Info,
-				contentDescription = app.thelauncher.designsystem.L10n.tr("More info in Nuvio", "Više informacija u Nuviu"),
-				onClick = { item?.let(onInfo) },
-				modifier = Modifier.carouselKeys(isFirst = false, isLast = true),
-			)
+			if (nuvio) {
+				IconSquareButton(
+					icon = LauncherIcons.Info,
+					contentDescription = app.thelauncher.designsystem.L10n.tr("More info in Nuvio", "Više informacija u Nuviu"),
+					onClick = { item?.let(onInfo) },
+					modifier = Modifier.carouselKeys(isFirst = false, isLast = true),
+				)
+			}
 			Spacer(Modifier.weight(1f))
 			if (items.size > 1) {
 				// The catalog the current title comes from (mixed catalogs: changes per slide).
@@ -253,7 +262,8 @@ private fun HeroTitle(item: HeroItem?) {
 	var logoFailed by remember(item.logoUrl) { mutableStateOf(false) }
 	if (item.logoUrl != null && !logoFailed) {
 		AsyncImage(
-			model = ImageRequest.Builder(context).data(item.logoUrl).size(500, 200).build(),
+			model = ImageRequest.Builder(context).data(Images.tmdbSized(context, item.logoUrl))
+				.size(if (Images.highRes(context)) 1000 else 500, if (Images.highRes(context)) 400 else 200).build(),
 			imageLoader = Images.loader(context),
 			contentDescription = item.title,
 			contentScale = ContentScale.Fit,

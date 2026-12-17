@@ -22,16 +22,20 @@ adb shell pm uninstall -k --user 0 com.google.android.tvlauncher                
 Personal settings (addon URL, catalogs, TMDB key) and Simkl/Spotify sign-in: **All apps →
 Launcher settings**, scan the QR with a phone. They are stored on the TV only.
 
-## Remote's YouTube button → TizenTube
-The button asks the system to open stock YouTube (disabled here). The Launcher's key remapper catches
-that one key and opens TizenTube. Enable once (adds to, not replaces, any other accessibility service):
+## TizenTube as YouTube (and the remote's YouTube button)
+**Launcher settings → YouTube → Show TizenTube as YouTube** (on by default): TizenTube gets
+YouTube's name, logo and banner everywhere in the launcher, and the remote's YouTube button opens it.
+
+The button needs the launcher's key remapper (an accessibility service). Allow the launcher to switch
+it on by itself, once per TV:
 ```
-adb shell settings put secure enabled_accessibility_services app.thelauncher.tv/app.thelauncher.keys.KeyRemapService
-adb shell settings put secure accessibility_enabled 1
-adb shell am broadcast -a app.thelauncher.tv.CONFIG -n app.thelauncher.tv/app.thelauncher.config.ConfigReceiver --es youtube_key <code>
+adb shell pm grant app.thelauncher.tv android.permission.WRITE_SECURE_SETTINGS
 ```
-Without `youtube_key` it only logs key names (`adb logcat | grep "Key seen"`) so one press shows the code.
-Turn off: `adb shell settings delete secure enabled_accessibility_services`.
+Then **YouTube button → OK → press the YouTube button** on the remote: it's learned and works at once.
+Without the adb grant, OK opens Android's Accessibility settings to switch "The Launcher" on by hand.
+Turning the setting off shows TizenTube as itself and switches the remapper off.
+
+By adb instead: `--es youtube_key <code>` / `--es youtube_camouflage off` on the CONFIG broadcast.
 
 ## Weather location
 Found automatically: Wi-Fi location first (grant once, no prompt on the TV), then the internet

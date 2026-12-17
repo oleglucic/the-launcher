@@ -30,8 +30,15 @@ data class LauncherItem(
  * so it simply runs again on resume and when LauncherApps reports a package change.
  */
 object AppCatalog {
-	fun load(context: Context, playStation: PlayStationInput): List<LauncherItem> =
-		foldYouTubeShortcut(apps(context)).sortedBy { it.label.lowercase() } + inputs(context, playStation) + settings(context)
+	fun load(context: Context, playStation: PlayStationInput): List<LauncherItem> {
+		val camouflage = app.thelauncher.config.LauncherConfig(context).tizenTubeAsYouTube
+		if (IconDatabase.tizenTubeAsYouTube != camouflage) {
+			IconDatabase.tizenTubeAsYouTube = camouflage
+			Banners.forget(IconDatabase.TIZENTUBE)
+		}
+		val apps = apps(context).let { if (camouflage) foldYouTubeShortcut(it) else it }
+		return apps.sortedBy { it.label.lowercase() } + inputs(context, playStation) + settings(context)
+	}
 
 	const val SETTINGS_KEY = "launcher:settings"
 
@@ -47,6 +54,7 @@ object AppCatalog {
 	private const val SHORTCUT_MAKER_PREFIX = "de.eye_interactive.atvl."
 
 	/**
+	 * TizenTube camouflaged as YouTube (setting, on by default; the banner comes from [Banners]).
 	 * Oleg's YouTube is TizenTube. A "YouTube" shortcut app exists only so the stock launcher
 	 * shows a YouTube tile that opens TizenTube; here it's folded into one "YouTube" tile that
 	 * opens TizenTube directly and borrows the shortcut's YouTube banner.

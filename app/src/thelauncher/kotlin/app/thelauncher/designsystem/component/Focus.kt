@@ -8,6 +8,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -33,12 +35,15 @@ fun animateFocus(interactionSource: InteractionSource, label: String = "focus") 
 	}
 
 /**
- * Standard focus look: scales up ~8 %, a white ring and a soft neutral glow fade in.
+ * Standard focus look: scales up ~8 %, a white ring and a soft blurred glow fade in.
  * Everything is read in the draw/layer phase, so focus changes never recompose the content.
  *
  * @param cornerRadius radius of the item's shape, so the ring follows it.
  * @param ring draw the white ring (off for items that turn white themselves, like buttons).
  */
+private val glowPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+private var lastBlur = -1f
+
 @Composable
 fun Modifier.launcherFocus(
 	interactionSource: InteractionSource,
@@ -57,17 +62,19 @@ fun Modifier.launcherFocus(
 		.drawWithContent {
 			val p = progress
 			if (p > 0f && glow) {
-				// Cheap glow: three widening, fading outlines instead of a blur.
-				val radius = cornerRadius.toPx()
-				for (i in 1..3) {
-					val grow = (2.dp.toPx() * i)
-					drawRoundRect(
-						color = LauncherColors.White.copy(alpha = p * (0.10f / i)),
-						topLeft = Offset(-grow, -grow),
-						size = Size(size.width + grow * 2, size.height + grow * 2),
-						cornerRadius = CornerRadius(radius + grow),
-						style = Stroke(width = 2.dp.toPx()),
-					)
+				// Glow: ONE soft white halo, really blurred (BlurMaskFilter, GPU on Android 9+), so it
+				// fades smoothly instead of the banded look of stacked outlines. A dark shadow would be
+				// invisible on the black Home.
+				val blur = 14.dp.toPx()
+				val spread = 2.dp.toPx()
+				drawIntoCanvas { canvas ->
+					glowPaint.color = android.graphics.Color.argb((p * 0.22f * 255).toInt(), 255, 255, 255)
+					if (glowPaint.maskFilter == null || lastBlur != blur) {
+						glowPaint.maskFilter = android.graphics.BlurMaskFilter(blur, android.graphics.BlurMaskFilter.Blur.NORMAL)
+						lastBlur = blur
+					}
+					val r = cornerRadius.toPx() + spread
+					canvas.nativeCanvas.drawRoundRect(-spread, -spread, size.width + spread, size.height + spread, r, r, glowPaint)
 				}
 			}
 			drawContent()

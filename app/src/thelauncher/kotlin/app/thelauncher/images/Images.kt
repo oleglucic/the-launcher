@@ -39,6 +39,25 @@ object Images {
 			.build()
 	}
 
+	@Volatile private var highRes: Boolean? = null
+
+	/**
+	 * Full-resolution pictures (hero backdrops, title logos, screensaver art) on TVs with the
+	 * memory for them (≥ 1.5 GB, not a low-RAM device): big 4K panels showed the 780 px images
+	 * stretched ~2.5× and soft. Small TVs (the ~900 MB ones) keep the light sizes, which stay fast.
+	 */
+	fun highRes(context: Context): Boolean = highRes ?: run {
+		val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+		val info = android.app.ActivityManager.MemoryInfo().also { am?.getMemoryInfo(it) }
+		(am?.isLowRamDevice != true && info.totalMem >= 1_500L * 1024 * 1024).also { highRes = it }
+	}
+
+	/** TMDB image URL at the size this TV should load ("original" on high-res TVs). */
+	fun tmdbSized(context: Context, url: String?): String? {
+		if (url == null || !highRes(context)) return url
+		return url.replace(Regex("""image\.tmdb\.org/t/p/w\d+/"""), "image.tmdb.org/t/p/original/")
+	}
+
 	fun trim() {
 		loader?.memoryCache?.clear()
 	}

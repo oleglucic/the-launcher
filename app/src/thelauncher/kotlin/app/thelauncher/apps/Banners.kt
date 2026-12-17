@@ -2,6 +2,11 @@ package app.thelauncher.apps
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
+import app.thelauncher.icons.IconDatabase
+import nl.ndat.tvlauncher.R
 import android.graphics.drawable.AdaptiveIconDrawable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -27,6 +32,9 @@ object Banners {
 		val bitmap = withContext(Dispatchers.IO) {
 			val pm = context.packageManager
 			runCatching {
+				if (item.key == IconDatabase.TIZENTUBE && IconDatabase.tizenTubeAsYouTube) {
+					return@runCatching youTubeBanner(context, item, widthPx, heightPx)
+				}
 				val drawable = item.bannerIntent?.let { pm.getActivityBanner(it) }
 					?: pm.getActivityBanner(item.launchIntent)
 					?: item.packageName?.let { pm.getApplicationBanner(it) }
@@ -48,6 +56,31 @@ object Banners {
 		}
 		monochrome[item.key] = Cached(bitmap)
 		return bitmap
+	}
+
+	/**
+	 * TizenTube camouflaged: never its own banner. The stock YouTube app's banner when its APK is
+	 * still on the TV (removed for the user only, so it can be read with MATCH_UNINSTALLED_PACKAGES),
+	 * else a YouTube shortcut app's, else our own: the YouTube wordmark on YouTube's dark grey.
+	 */
+	private fun youTubeBanner(context: Context, item: LauncherItem, w: Int, h: Int): ImageBitmap? {
+		val pm = context.packageManager
+		val stock = runCatching {
+			val info = pm.getApplicationInfo(IconDatabase.STOCK_YOUTUBE, PackageManager.MATCH_UNINSTALLED_PACKAGES)
+			pm.getApplicationBanner(info)
+		}.getOrNull()
+		val drawable = item.bannerIntent?.let { runCatching { pm.getActivityBanner(it) }.getOrNull() } ?: stock
+		if (drawable != null) return drawable.toBitmap(w, h, Bitmap.Config.ARGB_8888).toHardware().asImageBitmap()
+		val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+		val canvas = Canvas(out)
+		canvas.drawColor(0xFF212121.toInt())
+		ContextCompat.getDrawable(context, R.drawable.dock_wordmark_youtube_white)?.let { logo ->
+			val lw = (w * 0.56f).toInt()
+			val lh = (lw * logo.intrinsicHeight / logo.intrinsicWidth.coerceAtLeast(1).toFloat()).toInt()
+			logo.setBounds((w - lw) / 2, (h - lh) / 2, (w + lw) / 2, (h + lh) / 2)
+			logo.draw(canvas)
+		}
+		return out.toHardware().asImageBitmap()
 	}
 
 	fun forget(key: String) {
