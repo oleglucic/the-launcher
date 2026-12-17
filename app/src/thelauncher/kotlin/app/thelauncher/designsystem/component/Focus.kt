@@ -33,7 +33,7 @@ fun animateFocus(interactionSource: InteractionSource, label: String = "focus") 
 	}
 
 /**
- * Standard focus look: scales up ~8 %, a white ring and a soft neutral glow fade in.
+ * Standard focus look: scales up ~8 %, a white ring and a soft shadow (lift) fade in.
  * Everything is read in the draw/layer phase, so focus changes never recompose the content.
  *
  * @param cornerRadius radius of the item's shape, so the ring follows it.
@@ -53,23 +53,18 @@ fun Modifier.launcherFocus(
 			val s = 1f + (scale - 1f) * progress
 			scaleX = s
 			scaleY = s
+			// Lift: one soft, real shadow under the focused item (Apple TV style), drawn by the
+			// GPU from the shape's outline. Replaces the three stacked outlines, which banded.
+			if (glow) {
+				shape = androidx.compose.foundation.shape.RoundedCornerShape(cornerRadius)
+				clip = false
+				shadowElevation = 14.dp.toPx() * progress
+				ambientShadowColor = androidx.compose.ui.graphics.Color.Black
+				spotShadowColor = androidx.compose.ui.graphics.Color.Black
+			}
 		}
 		.drawWithContent {
 			val p = progress
-			if (p > 0f && glow) {
-				// Cheap glow: three widening, fading outlines instead of a blur.
-				val radius = cornerRadius.toPx()
-				for (i in 1..3) {
-					val grow = (2.dp.toPx() * i)
-					drawRoundRect(
-						color = LauncherColors.White.copy(alpha = p * (0.10f / i)),
-						topLeft = Offset(-grow, -grow),
-						size = Size(size.width + grow * 2, size.height + grow * 2),
-						cornerRadius = CornerRadius(radius + grow),
-						style = Stroke(width = 2.dp.toPx()),
-					)
-				}
-			}
 			drawContent()
 			if (p > 0f && ring) {
 				val stroke = 2.dp.toPx()

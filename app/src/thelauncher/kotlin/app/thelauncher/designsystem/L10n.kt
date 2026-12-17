@@ -10,7 +10,24 @@ import java.util.Locale
  * To add a language later: move these pairs to string resources (values-xx/strings.xml).
  */
 object L10n {
-	val serbian: Boolean get() = Locale.getDefault().language == "sr"
+	/**
+	 * The launcher's own language (per-app setting, Android 13+), read straight from LocaleManager:
+	 * Locale.getDefault() only switches a moment after the process starts (it can start for the key
+	 * remap service or the screensaver), and Home drawn in that moment stayed English.
+	 */
+	@Volatile private var appLocale: Locale? = null
+
+	/** Call from Activity/Dream onCreate (cheap: one system call). */
+	fun init(context: android.content.Context) {
+		if (android.os.Build.VERSION.SDK_INT >= 33) {
+			appLocale = runCatching {
+				context.getSystemService(android.app.LocaleManager::class.java)?.applicationLocales
+					?.takeIf { !it.isEmpty }?.get(0)
+			}.getOrNull()
+		}
+	}
+
+	val serbian: Boolean get() = (appLocale ?: Locale.getDefault()).language == "sr"
 
 	fun tr(en: String, sr: String): String = if (serbian) sr else en
 

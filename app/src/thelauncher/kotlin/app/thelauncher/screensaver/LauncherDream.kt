@@ -80,6 +80,7 @@ class LauncherDream : DreamService() {
 	private lateinit var musicArtist: TextView
 
 	override fun onAttachedToWindow() {
+		app.thelauncher.designsystem.L10n.init(this) // before anything reads the UI language
 		super.onAttachedToWindow()
 		isInteractive = false // any key wakes it
 		isFullscreen = true

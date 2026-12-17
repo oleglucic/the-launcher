@@ -120,6 +120,7 @@ class HomeActivity : ComponentActivity() {
 	}
 
 	override fun onCreate(savedInstanceState: Bundle?) {
+		app.thelauncher.designsystem.L10n.init(this) // before anything reads the UI language
 		CrashGuard.install(applicationContext)
 		app.thelauncher.diag.Diagnostics.init(applicationContext)
 		super.onCreate(savedInstanceState)
@@ -204,6 +205,7 @@ class HomeActivity : ComponentActivity() {
 
 	override fun onResume() {
 		super.onResume()
+		app.thelauncher.designsystem.L10n.init(this)
 		jankStats?.isTrackingEnabled = true
 		if (safeMode) {
 			// Keep the self-updater going: a fixed release is the way out of safe mode.

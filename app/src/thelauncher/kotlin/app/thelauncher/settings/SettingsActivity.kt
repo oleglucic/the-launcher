@@ -100,6 +100,7 @@ class SettingsActivity : ComponentActivity() {
 	private val frost = mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
 
 	override fun onCreate(savedInstanceState: Bundle?) {
+		app.thelauncher.designsystem.L10n.init(this) // before anything reads the UI language
 		super.onCreate(savedInstanceState)
 		noWindowAnimation(open = true) // the panel slides in by itself
 		app.thelauncher.diag.Diagnostics.init(applicationContext)
