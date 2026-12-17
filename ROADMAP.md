@@ -203,6 +203,19 @@ A locked-down, host-customised experience for guests:
 - Related: guest/kids PIN idea in "Further ideas"; TizenTube camouflage; reports to see if the TV
   misbehaves while guests use it.
 
+## Integrated stream player (long-term goal, requested 2026-12-17)
+Replace Nuvio with a built-in, native, uncluttered experience: pick a title anywhere in the
+launcher and it plays, with as few steps as possible.
+- **Launcher search** over catalogs and Stremio-protocol addons (the user's own addon list, set from
+  the phone page; nothing personal in the repo/APK).
+- **Automatic stream choice:** best source by resolution, codec support of *this* TV, size and
+  seeders/cache status; one press to play, a short list only on request.
+- **Native and light:** Media3/ExoPlayer with the TV's hardware decoders (MediaCodec), tunnelled
+  playback where supported, Android's own subtitle styling (CaptioningManager), MediaSession for the
+  remote, audio passthrough; Watch Next / Continue watching via the system TV provider and Simkl.
+- Platform search integration (Google TV search / voice) where the APIs allow.
+- Feeds the hero's "Play" button directly; Nuvio stays supported until this is ready.
+
 ## Responsive catalogs (requested 2026-12-17)
 The hero adapts to the apps installed on each TV:
 - Nuvio installed → Cinemeta (or the configured addon) catalogs, "Play in Nuvio".
