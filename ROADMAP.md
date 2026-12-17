@@ -222,6 +222,12 @@ feature's toggle in one place (and on the phone page), consistent row types (swi
 action), descriptions, search maybe, and the same polish everywhere (motion, focus, frosted panel).
 The 0.8.7 round only fixed scrolling (QR reachable), motion and the YouTube rows.
 
+## Hide apps from the launcher (requested 2026-12-17)
+Hide any app from All apps and search without disabling it: system/vendor tiles like SystemUpdater,
+Live TV, Wi-Fi Display Sink, MultiMediaPlayer, factory menus. Per-app "Hide" in the long-press
+menu, a "Hidden apps" list in settings to bring them back, sensible defaults per TV (system tools
+hidden), and a PIN option for hotel mode.
+
 ## Full remote button remapping (requested 2026-12-17)
 Remote buttons differ per TV maker, so generalise the YouTube remap into a button map:
 - Any learnable button → an action: open an app, Live TV/inputs, our quick-settings panel, profiles
