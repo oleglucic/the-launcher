@@ -194,6 +194,22 @@ A locked-down, host-customised experience for guests:
 - Related: guest/kids PIN idea in "Further ideas"; TizenTube camouflage; reports to see if the TV
   misbehaves while guests use it.
 
+## Responsive catalogs (requested 2026-12-17)
+The hero adapts to the apps installed on each TV:
+- Nuvio installed → Cinemeta (or the configured addon) catalogs, "Play in Nuvio".
+- Netflix / Disney+ / Max / Prime Video / Apple TV installed → "Popular on <service>" from a public
+  list (e.g. TMDB watch-provider discovery per region, or FlixPatrol-style top 10), with an
+  "Open in <service>" button (deep link when the app supports it, else open the app).
+- Mixed across services, weighted by what's installed; a service's catalog disappears when its app does.
+
+## Updates for other apps (requested 2026-12-17)
+The launcher keeps sideloaded apps current, like it updates itself:
+- Watch GitHub releases for TizenTube (reisxd/TizenTubeCobalt) and Nuvio (NuvioMedia/NuvioTV), pick
+  the APK matching the TV's ABI, verify, install with PackageInstaller (install permission already held).
+- First update of an app installed by adb asks once on screen; after that the launcher is its
+  installer and later updates go through silently (Android 12+ rule).
+- Per-app toggle + stable/beta channel in settings; only update while the TV is idle.
+
 ## Branding (requested 2026-12-01)
 Bring the whole project's branding together: keep what's good, improve what's weak, invent
 what's missing.
