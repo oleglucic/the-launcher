@@ -202,6 +202,15 @@ The hero adapts to the apps installed on each TV:
   "Open in <service>" button (deep link when the app supports it, else open the app).
 - Mixed across services, weighted by what's installed; a service's catalog disappears when its app does.
 
+## Profiles on the remote's Account button (noted 2026-12-17)
+Google TV remotes have an Account/profile button: use it to switch launcher profiles (dock, hero
+sources, guest vs. owner, kids). Pairs with hotel mode.
+
+## Quick settings panel (noted 2026-12-17)
+Google TV's Settings button opens a quick-settings sidebar (Wi-Fi, picture, sound, inputs) that
+belongs to Google's Home. With our launcher as Home, offer our own frosted sidebar on that button
+(Wi-Fi, inputs, sleep timer, picture mode shortcut, full Settings) if Google's stops working.
+
 ## Updates for other apps (requested 2026-12-17)
 The launcher keeps sideloaded apps current, like it updates itself:
 - Watch GitHub releases for TizenTube (reisxd/TizenTubeCobalt) and Nuvio (NuvioMedia/NuvioTV), pick
