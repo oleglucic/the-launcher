@@ -8,6 +8,7 @@ import app.thelauncher.net.Http
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -66,6 +67,26 @@ class HeroRepository(context: Context) {
 	private val tmdbFile = File(context.filesDir, "tmdb_cache.json")
 	private val mutex = Mutex()
 	private val tmdbMutex = Mutex() // guards tmdb_cache.json read-modify-write
+
+	// Addon, catalogs, TMDB or translator key changed (TV settings, phone page or adb): fetch
+	// again right away, so new artwork and text show without restarting the launcher. Several
+	// keys saved together trigger one refresh (debounced).
+	private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
+	private var pendingRefresh: kotlinx.coroutines.Job? = null
+	private val configListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+		if (key != null && key in LauncherConfig.HERO_KEYS) {
+			pendingRefresh?.cancel()
+			pendingRefresh = scope.launch {
+				kotlinx.coroutines.delay(400)
+				runCatching { refreshNow() }.onFailure { Timber.w(it, "Hero refresh after a settings change failed") }
+			}
+		}
+	}
+
+	init {
+		// Held in a field: SharedPreferences keeps listeners only weakly.
+		context.getSharedPreferences("config", Context.MODE_PRIVATE).registerOnSharedPreferenceChangeListener(configListener)
+	}
 
 	// Shuffled: every Home start (and every catalog refresh) opens on a different title.
 	// The saved pool holds up to POOL_MAX titles; Home shows a random SHOWN of them, picked again

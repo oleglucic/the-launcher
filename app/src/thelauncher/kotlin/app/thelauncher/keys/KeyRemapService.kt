@@ -21,6 +21,8 @@ import timber.log.Timber
  */
 class KeyRemapService : AccessibilityService() {
 	private var youtubeKey = KeyEvent.KEYCODE_UNKNOWN
+	/** The key just learned: its release must not open TizenTube. */
+	private var swallowUp = KeyEvent.KEYCODE_UNKNOWN
 
 	override fun onServiceConnected() {
 		youtubeKey = configuredKey(this)
@@ -28,13 +30,27 @@ class KeyRemapService : AccessibilityService() {
 	}
 
 	override fun onKeyEvent(event: KeyEvent): Boolean {
-		if (youtubeKey == KeyEvent.KEYCODE_UNKNOWN) {
-			youtubeKey = configuredKey(this) // picks up a newly set key without restarting the service
-			if (youtubeKey == KeyEvent.KEYCODE_UNKNOWN) {
-				if (event.action == KeyEvent.ACTION_DOWN) Timber.i("Key seen: %s (%d)", KeyEvent.keyCodeToString(event.keyCode), event.keyCode)
-				return false
+		// Learning (Launcher settings → Remote): the next unusual key becomes the YouTube key.
+		if (KeyRemap.isLearning(this) && KeyRemap.learnable(event.keyCode)) {
+			if (event.action == KeyEvent.ACTION_DOWN) {
+				Timber.i("Learned YouTube key: %s", KeyEvent.keyCodeToString(event.keyCode))
+				KeyRemap.learned(this, event.keyCode)
+				youtubeKey = event.keyCode
+				swallowUp = event.keyCode
 			}
+			return true // the press that teaches it doesn't also do something else
 		}
+		if (event.keyCode == swallowUp) {
+			if (event.action == KeyEvent.ACTION_UP) swallowUp = KeyEvent.KEYCODE_UNKNOWN
+			return true
+		}
+		youtubeKey = configuredKey(this) // in-memory prefs read: picks up a new key without a restart
+		if (youtubeKey == KeyEvent.KEYCODE_UNKNOWN) {
+			if (event.action == KeyEvent.ACTION_DOWN) Timber.i("Key seen: %s (%d)", KeyEvent.keyCodeToString(event.keyCode), event.keyCode)
+			return false
+		}
+		// Camouflage switched off in settings: the button does what the TV makes it do.
+		if (getSharedPreferences("config", MODE_PRIVATE).getString("youtube_camouflage", null) == "off") return false
 		if (event.keyCode != youtubeKey) return false
 		if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) openTizenTube()
 		return true // consume down and up, so the system's broken YouTube shortcut never runs

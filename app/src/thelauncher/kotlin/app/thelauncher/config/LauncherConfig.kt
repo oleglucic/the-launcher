@@ -55,6 +55,12 @@ class LauncherConfig(context: Context) {
 	/** TV input id with a Move set-top box on it (e.g. HDMI 1 on the family TV); shown as "MOVE". */
 	val moveInput: String? get() = prefs.getString("move_input", null)?.takeIf { it.isNotBlank() }
 
+	/**
+	 * TizenTube shown as YouTube everywhere (name, logo, banner) and the remote's YouTube button
+	 * opens it. On by default; "off" shows TizenTube as itself.
+	 */
+	val tizenTubeAsYouTube: Boolean get() = prefs.getString(KEY_YT_CAMOUFLAGE, null) != "off"
+
 	/** Dock in the top bar ("top", default) or below the hero ("below"). */
 	val dockBelowHero: Boolean get() = prefs.getString("dock_position", null) == "below"
 
@@ -106,6 +112,9 @@ class LauncherConfig(context: Context) {
 		private const val KEY_UNSPLASH = "unsplash_key"
 		private const val KEY_SS_SECONDS = "screensaver_seconds"
 		private const val KEY_SS_CAPTION = "screensaver_caption"
+		const val KEY_YT_CAMOUFLAGE = "youtube_camouflage"
+		/** Keys whose change means the hero must be fetched / enriched again. */
+		val HERO_KEYS = setOf(KEY_CATALOG_URL, KEY_CATALOG_NAME, KEY_TMDB, "translator_key", "translator_region")
 		private val EXTRAS = listOf(
 			"catalog_url" to KEY_CATALOG_URL,
 			"catalog_names" to KEY_CATALOG_NAME,
@@ -113,6 +122,8 @@ class LauncherConfig(context: Context) {
 			"simkl_client_id" to KEY_SIMKL,
 			// Remote's YouTube button key code, read by app.thelauncher.keys.KeyRemapService.
 			"youtube_key" to "youtube_key",
+			// "on" (default) or "off": TizenTube shown as YouTube + YouTube button remap.
+			"youtube_camouflage" to KEY_YT_CAMOUFLAGE,
 			// "full" (default) or "classic".
 			"hero_layout" to "hero_layout",
 			// "top" (default) or "below".

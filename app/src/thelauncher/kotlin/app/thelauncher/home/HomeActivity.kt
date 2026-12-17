@@ -216,6 +216,9 @@ class HomeActivity : ComponentActivity() {
 		app.thelauncher.config.LauncherConfig(applicationContext).let {
 			fullScreenHero.value = it.fullScreenHero
 			dockBelowHero.value = it.dockBelowHero
+			// TizenTube as YouTube: the YouTube button remap follows the setting (when allowed).
+			val tizenTube = runCatching { packageManager.getPackageInfo(app.thelauncher.icons.IconDatabase.TIZENTUBE, 0) }.isSuccess
+			if (tizenTube) app.thelauncher.keys.KeyRemap.ensure(applicationContext, it.tizenTubeAsYouTube)
 		}
 		// Cheap, local: re-read apps and inputs. Weather only refetches when stale.
 		model.refresh()

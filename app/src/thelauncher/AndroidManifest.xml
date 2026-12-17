@@ -11,6 +11,8 @@
 
 	<!-- Self-updater: install new releases of itself, without a prompt once allowed. -->
 	<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+	<!-- Granted once over adb (pm grant): lets "TizenTube as YouTube" switch the key remap on by itself. -->
+	<uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
 	<uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
 	<application>

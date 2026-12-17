@@ -32,7 +32,9 @@ object BackdropComposer {
 	suspend fun compose(context: Context, url: String, w: Int, h: Int): ImageBitmap? {
 		cache.get(key(url, w, h))?.let { return it }
 		val source = withContext(Dispatchers.IO) {
-			val request = ImageRequest.Builder(context).data(url).size(780, 439)
+			// Source at the composite's size: original TMDB image on high-res TVs, else the 780 px one.
+			val request = ImageRequest.Builder(context).data(Images.tmdbSized(context, url))
+				.size(if (Images.highRes(context)) w else 780, if (Images.highRes(context)) h else 439)
 				.allowHardware(false) // we draw it into our own canvas
 				.memoryCachePolicy(CachePolicy.DISABLED) // the composite is what we keep
 				.build()

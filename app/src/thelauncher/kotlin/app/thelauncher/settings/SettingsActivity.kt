@@ -9,7 +9,6 @@ import app.thelauncher.designsystem.frostedPanel
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.border
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.delay
 import app.thelauncher.designsystem.Durations
 import app.thelauncher.designsystem.component.tvClickable
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -39,6 +38,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -98,8 +101,10 @@ class SettingsActivity : ComponentActivity() {
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
+		noWindowAnimation(open = true) // the panel slides in by itself
 		app.thelauncher.diag.Diagnostics.init(applicationContext)
 		app.thelauncher.diag.Diagnostics.count("settings_open")
+		hero.items // creates the shared hero repository, which refetches when settings change here
 		// System blur behind this window where the TV supports it (Android 12+; many TVs don't).
 		// Google's guidance: listen for changes (battery saver, video modes can turn it off) and keep
 		// two looks: lighter panel + softer dim with blur, denser panel + stronger dim without.
@@ -147,8 +152,20 @@ class SettingsActivity : ComponentActivity() {
 					},
 					windowBlur = windowBlur.value,
 					frost = frost.value,
+					onClose = {
+						finish()
+						noWindowAnimation(open = false)
+					},
 				)
 			}
+		}
+	}
+
+	private fun noWindowAnimation(open: Boolean) {
+		if (android.os.Build.VERSION.SDK_INT >= 34) {
+			overrideActivityTransition(if (open) OVERRIDE_TRANSITION_OPEN else OVERRIDE_TRANSITION_CLOSE, 0, 0)
+		} else {
+			@Suppress("DEPRECATION") overridePendingTransition(0, 0)
 		}
 	}
 
@@ -162,6 +179,7 @@ class SettingsActivity : ComponentActivity() {
 	}
 
 	override fun onStop() {
+		app.thelauncher.keys.KeyRemap.stopLearning(this) // leaving settings ends "press the YouTube button"
 		server?.stop() // the setup page only works while this screen is open
 		server = null
 		signIn?.cancel()
@@ -258,9 +276,8 @@ class SettingsActivity : ComponentActivity() {
 					val picked = sources.split(',').map { it.trim() }.filter { it in app.thelauncher.screensaver.PhotoRepository.ALL }
 					config.saveScreensaver(picked, body["screensaver_mix"].str() ?: "photos", body["unsplash_key"].str(), body["screensaver_seconds"].str(), body["screensaver_caption"].str())
 				}
-				// Show it right away: update this screen, and refetch the hero for Home now.
+				// Show it right away: update this screen. The hero refetches by itself (it watches the config).
 				kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { revision.value++ }
-				lifecycleScope.launch { runCatching { hero.refreshNow() } }
 				json(buildJsonObject { put("ok", true) })
 			}
 			else -> SetupServer.Response(404, "text/plain", "Not found")
@@ -270,6 +287,7 @@ class SettingsActivity : ComponentActivity() {
 	private fun kotlinx.serialization.json.JsonElement?.str(): String? = (this as? JsonPrimitive)?.contentOrNull?.trim()
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun SettingsScreen(
 	setupUrl: String?,
@@ -282,16 +300,27 @@ private fun SettingsScreen(
 	onSimkl: () -> Unit,
 	windowBlur: Boolean = false,
 	frost: androidx.compose.ui.graphics.ImageBitmap? = null,
+	onClose: () -> Unit = {},
 ) {
 	val firstFocus = remember { FocusRequester() }
 	val scroll = rememberScrollState()
-	LaunchedEffect(Unit) {
-		runCatching { firstFocus.requestFocus() }
-		delay(80)
-		scroll.scrollTo(0) // focusing the first button must not scroll the QR code away
-	}
 	val context = androidx.compose.ui.platform.LocalContext.current
 	val scope = rememberCoroutineScope()
+	val glide = remember(scroll) { Glide(scroll, scope) }
+	// Slides in from the right edge (Google TV / tvOS side panels); Back slides it out first.
+	val shown = remember { androidx.compose.animation.core.Animatable(0f) }
+	var closing by remember { mutableStateOf(false) }
+	LaunchedEffect(Unit) {
+		runCatching { firstFocus.requestFocus() }
+		shown.animateTo(1f, androidx.compose.animation.core.tween(PANEL_IN_MS, easing = app.thelauncher.designsystem.LauncherMotion.EaseOut))
+	}
+	androidx.activity.compose.BackHandler(enabled = !closing) {
+		closing = true
+		scope.launch {
+			shown.animateTo(0f, androidx.compose.animation.core.tween(PANEL_OUT_MS, easing = app.thelauncher.designsystem.LauncherMotion.EaseInOut))
+			onClose()
+		}
+	}
 	var tick by remember { mutableIntStateOf(0) } // bumps when a row changed a setting
 	val weatherRepo = remember { app.thelauncher.home.Repos.weather(context) }
 	val weather by weatherRepo.weather.collectAsState()
@@ -304,12 +333,26 @@ private fun SettingsScreen(
 	// Right-side panel, set in from the screen edges (tvOS Control Center / Google TV panels):
 	// Home stays visible, dimmed, behind it. The activity window is translucent.
 	// Dim behind the panel: softer when the system blurs Home, stronger when it doesn't.
-	Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (windowBlur) 0.3f else 0.55f))) {
+	androidx.compose.runtime.CompositionLocalProvider(
+		androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides NoAutoScroll,
+		LocalGlide provides glide,
+	) {
+	Box(Modifier.fillMaxSize()) {
+		Box(
+			Modifier
+				.fillMaxSize()
+				.graphicsLayer { alpha = shown.value }
+				.background(Color.Black.copy(alpha = if (windowBlur) 0.3f else 0.55f)),
+		)
 		Column(
 			Modifier
 				.align(Alignment.CenterEnd)
 				.fillMaxHeight()
 				.width(560.dp)
+				.graphicsLayer {
+					translationX = (1f - shown.value) * (size.width + 24.dp.toPx())
+					alpha = 0.4f + 0.6f * shown.value
+				}
 				.padding(24.dp)
 				.shadow(32.dp, LauncherShapes.Panel, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
 				// Lighter over the system blur; else our frosted copy of Home's picture; else flat and dense.
@@ -318,8 +361,11 @@ private fun SettingsScreen(
 					else Modifier.frostedPanel(frost, Color(0x99141517), Color(0xEB141517), app.thelauncher.designsystem.LauncherRadius.Panel),
 				)
 				.padding(28.dp)
-				.verticalScroll(scroll),
+				.onSizeChanged { glide.viewportPx = it.height }
+				.verticalScroll(scroll)
+				.onGloballyPositioned { glide.content = it },
 		) {
+			Column(Modifier.onSizeChanged { glide.headerPx = it.height }) {
 			BasicText(app.thelauncher.designsystem.L10n.tr("Launcher settings", "Podešavanja launchera"), style = LauncherType.ScreenTitle, color = { LauncherColors.TextPrimary })
 			Spacer(Modifier.height(LauncherSpacing.Large))
 			// Phone setup: QR on the left, how-to on the right.
@@ -341,6 +387,7 @@ private fun SettingsScreen(
 						BasicText(it.substringBefore("/?"), style = LauncherType.Label, color = { LauncherColors.TextTertiary })
 					}
 				}
+			}
 			}
 			Spacer(Modifier.height(LauncherSpacing.Large))
 			Column(verticalArrangement = Arrangement.spacedBy(LauncherSpacing.Small)) {
@@ -450,19 +497,65 @@ private fun SettingsScreen(
 						if (app.thelauncher.diag.Reports.available) { app.thelauncher.diag.Reports.setEnabled(context, !reportsOn); tick++ }
 					}
 
-					Header(app.thelauncher.designsystem.L10n.tr("Remote", "Daljinski"))
-					val remapOn = remember(tick) {
-						android.provider.Settings.Secure.getString(context.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-							.orEmpty().contains("app.thelauncher.keys.KeyRemapService")
+					// TizenTube as YouTube: name, logo, banner, and the remote's YouTube button.
+					val tizenTube = remember { runCatching { context.packageManager.getPackageInfo(app.thelauncher.icons.IconDatabase.TIZENTUBE, 0) }.isSuccess }
+					if (tizenTube) {
+						Header("YouTube")
+						val camouflage = config.tizenTubeAsYouTube
+						SettingRow(
+							app.thelauncher.designsystem.L10n.tr("Show TizenTube as YouTube", "Prikaži TizenTube kao YouTube"),
+							if (camouflage) app.thelauncher.designsystem.L10n.tr("On", "Uključeno") else app.thelauncher.designsystem.L10n.tr("Off", "Isključeno"),
+							hint = app.thelauncher.designsystem.L10n.tr(
+								"YouTube's name, logo and banner everywhere, and the remote's YouTube button opens TizenTube.",
+								"YouTube ime, logo i baner svuda, a YouTube dugme na daljinskom otvara TizenTube.",
+							),
+						) {
+							val on = !camouflage
+							config.set(app.thelauncher.config.LauncherConfig.KEY_YT_CAMOUFLAGE, if (on) "on" else "off")
+							app.thelauncher.icons.IconDatabase.tizenTubeAsYouTube = on
+							app.thelauncher.apps.Banners.forget(app.thelauncher.icons.IconDatabase.TIZENTUBE)
+							app.thelauncher.keys.KeyRemap.setOn(context, on)
+							tick++
+						}
+						if (camouflage) {
+							val remap = app.thelauncher.keys.KeyRemap
+							val remapOn = remember(tick) { remap.isOn(context) }
+							val learning = remember(tick) { remap.isLearning(context) }
+							// The service writes the learned key; show it as soon as it does.
+							androidx.compose.runtime.DisposableEffect(Unit) {
+								val prefs = context.getSharedPreferences("config", android.content.Context.MODE_PRIVATE)
+								val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> tick++ }
+								prefs.registerOnSharedPreferenceChangeListener(listener)
+								onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+							}
+							SettingRow(
+								app.thelauncher.designsystem.L10n.tr("YouTube button", "YouTube dugme"),
+								when {
+									!remapOn -> app.thelauncher.designsystem.L10n.tr("Needs permission", "Treba dozvola")
+									learning -> app.thelauncher.designsystem.L10n.tr("Press it now…", "Pritisni ga sada…")
+									else -> remap.keyName(context) ?: app.thelauncher.designsystem.L10n.tr("Not learned yet", "Još nije naučeno")
+								},
+								hint = if (!remapOn) app.thelauncher.designsystem.L10n.tr(
+									"OK opens Accessibility: switch on The Launcher. (Or grant it once over adb, see THE-LAUNCHER.md, and it switches itself on.)",
+									"OK otvara Pristupačnost: uključi The Launcher. (Ili dozvola jednom preko adb-a, vidi THE-LAUNCHER.md, pa se uključuje samo.)",
+								) else app.thelauncher.designsystem.L10n.tr(
+									"OK, then press the YouTube button on the remote to teach it.",
+									"OK, pa pritisni YouTube dugme na daljinskom da ga nauči.",
+								),
+							) {
+								when {
+									!remapOn && !remap.setOn(context, true) -> remap.openSystemSettings(context)
+									learning -> remap.stopLearning(context)
+									else -> remap.startLearning(context)
+								}
+								tick++
+							}
+						}
 					}
-					SettingRow(
-						app.thelauncher.designsystem.L10n.tr("YouTube button opens TizenTube", "YouTube dugme otvara TizenTube"),
-						if (remapOn) app.thelauncher.designsystem.L10n.tr("On", "Uključeno") else app.thelauncher.designsystem.L10n.tr("Off", "Isključeno"),
-						hint = app.thelauncher.designsystem.L10n.tr("Switched on or off once over adb (see THE-LAUNCHER.md).", "Uključuje se ili isključuje jednom preko adb-a (vidi THE-LAUNCHER.md)."),
-					) {}
 				}
 			}
 		}
+	}
 	}
 }
 
@@ -472,32 +565,63 @@ private fun Header(text: String) {
 	BasicText(text, style = LauncherType.Label, color = { LauncherColors.TextTertiary })
 }
 
-/** tvOS-style row: name left, value right; OK changes it. Focused = white, black text. */
+/**
+ * tvOS-style row: name left, value right; OK changes it. Focused = white, black text, a touch
+ * larger; the change eases over ~200 ms instead of flipping, and the hint unfolds below.
+ */
 @Composable
 private fun SettingRow(title: String, value: String, hint: String? = null, onClick: () -> Unit) {
 	val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
 	val focused by interaction.collectIsFocusedAsState()
-	val fg = if (focused) LauncherColors.OnFocus else LauncherColors.TextPrimary
+	val glide = LocalGlide.current
+	var coords by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+	LaunchedEffect(focused) { if (focused) glide?.reveal(coords) }
+	val spec = androidx.compose.animation.core.tween<Color>(ROW_FOCUS_MS, easing = app.thelauncher.designsystem.LauncherMotion.EaseOut)
+	val bg by androidx.compose.animation.animateColorAsState(if (focused) LauncherColors.White else LauncherColors.Tile, spec, label = "rowBg")
+	val fg by androidx.compose.animation.animateColorAsState(if (focused) LauncherColors.OnFocus else LauncherColors.TextPrimary, spec, label = "rowFg")
+	val valueColor by androidx.compose.animation.animateColorAsState(if (focused) LauncherColors.OnFocus else LauncherColors.TextSecondary, spec, label = "rowValue")
+	val scale by androidx.compose.animation.core.animateFloatAsState(
+		if (focused) 1.02f else 1f,
+		androidx.compose.animation.core.tween(ROW_FOCUS_MS, easing = app.thelauncher.designsystem.LauncherMotion.EaseOut),
+		label = "rowScale",
+	)
 	Column(
 		Modifier
+			.onGloballyPositioned { coords = it }
 			.fillMaxWidth()
-			.background(if (focused) LauncherColors.White else LauncherColors.Tile, LauncherShapes.Button)
+			.graphicsLayer { scaleX = scale; scaleY = scale }
+			.background(bg, LauncherShapes.Button)
 			.tvClickable(interaction, onClick = onClick)
 			.padding(horizontal = 14.dp, vertical = 10.dp),
 	) {
 		Row(verticalAlignment = Alignment.CenterVertically) {
 			BasicText(title, Modifier.weight(1f), style = LauncherType.Body, color = { fg })
-			BasicText(value, style = LauncherType.Body, color = { if (focused) fg else LauncherColors.TextSecondary })
+			BasicText(value, style = LauncherType.Body, color = { valueColor })
 		}
-		if (hint != null && focused) {
-			BasicText(hint, style = LauncherType.Label, color = { fg.copy(alpha = 0.7f) })
+		if (hint != null) {
+			androidx.compose.animation.AnimatedVisibility(
+				visible = focused,
+				enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(ROW_FOCUS_MS + 60)) +
+					androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(ROW_FOCUS_MS + 60)),
+				exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(ROW_FOCUS_MS)) +
+					androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(ROW_FOCUS_MS / 2)),
+			) {
+				BasicText(hint, Modifier.padding(top = 2.dp), style = LauncherType.Label, color = { fg.copy(alpha = 0.7f) })
+			}
 		}
 	}
 }
 
 @Composable
 private fun Section(title: String, text: String, action: @Composable () -> Unit) {
-	Tile(Modifier.fillMaxWidth()) {
+	val glide = LocalGlide.current
+	var coords by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+	Tile(
+		Modifier
+			.fillMaxWidth()
+			.onGloballyPositioned { coords = it }
+			.onFocusChanged { if (it.hasFocus) glide?.reveal(coords) },
+	) {
 		Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
 			Column(Modifier.weight(1f)) {
 				BasicText(title, style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
@@ -505,6 +629,46 @@ private fun Section(title: String, text: String, action: @Composable () -> Unit)
 				BasicText(text, style = LauncherType.CardSubtitle.copy(fontSize = LauncherType.Body.fontSize * 0.85f), color = { LauncherColors.TextSecondary })
 			}
 			action()
+		}
+	}
+}
+
+private const val PANEL_IN_MS = 380
+private const val PANEL_OUT_MS = 260
+private const val ROW_FOCUS_MS = 200
+private const val GLIDE_MS = 450
+
+/** Turns off Compose's own jump-scroll to the focused item; [Glide] scrolls instead. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private val NoAutoScroll = object : androidx.compose.foundation.gestures.BringIntoViewSpec {
+	override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = 0f
+}
+
+private val LocalGlide = androidx.compose.runtime.staticCompositionLocalOf<Glide?> { null }
+
+/**
+ * Smooth, predictable scrolling for the settings panel (Apple TV style): the focused row glides
+ * (~450 ms, eased) to just above the middle of the panel. Rows near the top glide all the way to
+ * the top, so going back up always shows the title and the QR code in full.
+ */
+private class Glide(private val scroll: androidx.compose.foundation.ScrollState, private val scope: kotlinx.coroutines.CoroutineScope) {
+	var content: androidx.compose.ui.layout.LayoutCoordinates? = null
+	var viewportPx = 0
+	var headerPx = 0
+	private var job: Job? = null
+
+	fun reveal(row: androidx.compose.ui.layout.LayoutCoordinates?) {
+		val c = content ?: return
+		if (row == null || !row.isAttached || !c.isAttached || viewportPx == 0) return
+		val top = c.localPositionOf(row, Offset.Zero).y
+		val height = row.size.height
+		val target = if (top < headerPx + viewportPx * 0.35f) 0
+		else (top + height / 2f - viewportPx * 0.45f).toInt()
+		val clamped = target.coerceIn(0, scroll.maxValue)
+		if (clamped == scroll.value) return
+		job?.cancel()
+		job = scope.launch {
+			scroll.animateScrollTo(clamped, androidx.compose.animation.core.tween(GLIDE_MS, easing = app.thelauncher.designsystem.LauncherMotion.EaseInOut))
 		}
 	}
 }

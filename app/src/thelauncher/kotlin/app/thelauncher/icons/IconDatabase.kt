@@ -99,5 +99,9 @@ object IconDatabase {
 		SETTINGS to IconEntry(Glyph.Vector(LauncherIcons.Settings), glyphSize = DpSize(17.3.dp, 17.3.dp), dockLabel = "Settings"),
 	)
 
-	operator fun get(packageName: String): IconEntry? = entries[packageName]
+	/** Set from settings (LauncherConfig.tizenTubeAsYouTube): off → TizenTube keeps its own logo. */
+	@Volatile var tizenTubeAsYouTube: Boolean = true
+
+	operator fun get(packageName: String): IconEntry? =
+		if (packageName == TIZENTUBE && !tizenTubeAsYouTube) null else entries[packageName]
 }

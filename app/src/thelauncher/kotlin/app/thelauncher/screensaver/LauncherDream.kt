@@ -135,7 +135,7 @@ class LauncherDream : DreamService() {
 		}
 		val movieSlides = if (mix == "photos") emptyList() else HeroRepository(applicationContext).pool()
 			.mapNotNull { item ->
-				item.backdropUrl?.let { Slide(it.replace("/t/p/w780/", "/t/p/w1280/"), item.title, listOfNotNull(item.year, item.genres.firstOrNull()).joinToString(" · ").ifEmpty { null }) }
+				item.backdropUrl?.let { Slide(if (app.thelauncher.images.Images.highRes(this)) app.thelauncher.images.Images.tmdbSized(this, it)!! else it.replace("/t/p/w780/", "/t/p/w1280/"), item.title, listOfNotNull(item.year, item.genres.firstOrNull()).joinToString(" · ").ifEmpty { null }) }
 			}
 		return when {
 			movieSlides.isEmpty() -> photoSlides.shuffled()
