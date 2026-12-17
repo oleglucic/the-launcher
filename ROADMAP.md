@@ -172,9 +172,18 @@ One row, sources mixed by last watched, each card with a small app badge; each s
   minute or so only during the match; goal = brief, subtle highlight. Nothing polls when no
   followed match is live. First step toward the sports hub above.
 
-## Translation (needs more work, noted 2026-12-01)
-Serbian UI (Latin) works; machine translation of hero descriptions and screensaver captions needs
-tuning. Known issues and ideas:
+## Translation: thorough overhaul (PRIORITY, Oleg 2026-12-17: "this is shit")
+Not a tweak round: a dedicated pass until Serbian reads like it was written in Serbian.
+- Audit every screen in Serbian on the TV (Home, hero, weather, All apps, menus, settings, phone page,
+  screensaver, update prompts) and list every English leftover and awkward phrase.
+- Hero text: prefer TMDB's own Serbian (sr-RS / sr-Latn) overview, genres and titles; machine
+  translation only when TMDB has none; weather words from the API in Serbian.
+- Catalog names, genres and fixed words from a hand-written Serbian glossary, not the translator.
+- Native-speaker review (Oleg) of a generated sheet of all strings before release.
+- Everything follows the TV's language (decided 2026-12-17); per-app override only as an option.
+
+Earlier notes (2026-12-01): Serbian UI (Latin) works; machine translation of hero descriptions and
+screensaver captions needs tuning. Known issues and ideas:
 - Quality check on real captions/descriptions (place names, grammar cases, headings like
   "November in Sierra", odd Unsplash texts); grow the glossary and the name-protection rules.
 - Microsoft Translator (official, Serbian Latin output) as the main engine once a key is set;
