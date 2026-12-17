@@ -222,6 +222,12 @@ feature's toggle in one place (and on the phone page), consistent row types (swi
 action), descriptions, search maybe, and the same polish everywhere (motion, focus, frosted panel).
 The 0.8.7 round only fixed scrolling (QR reachable), motion and the YouTube rows.
 
+## Hero carousel pill: smooth fill (noted 2026-12-17)
+The active pill's progress fill steps (it updates 4×/s since 0.8.6, to cut idle redraws) and looks
+snappy. Make it smooth without the cost: animate it as a layer transform (scaleX of a pre-drawn fill,
+one linear animation per slide on the RenderThread) instead of redrawing the dots each frame; measure
+idle redraws on the TV before/after.
+
 ## Google Assistant / voice (requested 2026-12-17)
 Support the TV's own assistant where it exists (Google TV / Android TV with Assistant): the remote's
 mic button and a voice/search entry in the launcher hand off to it (ACTION_ASSIST / voice search
