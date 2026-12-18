@@ -268,7 +268,7 @@ class LauncherDream : DreamService() {
 		val who = unsplash?.let { "${it.groupValues[1]} · Unsplash" } ?: credit.removePrefix("Photo by ")
 		// English reads as a sentence; Serbian uses the press-credit form ("Foto: …"), since a
 		// sentence would need the photographer's gender (snimio / snimila).
-		return app.thelauncher.designsystem.L10n.tr("Photo by $who", "Foto: $who")
+		return app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.screensaver_photo_by, who)
 	}
 
 	// ---- Music -----------------------------------------------------------------------------
@@ -287,7 +287,7 @@ class LauncherDream : DreamService() {
 					musicBackdrop.setImageBitmap(m.art)
 					musicTitle.text = m.title
 					musicArtist.text = when {
-						m.album != null && m.artist != null -> app.thelauncher.designsystem.L10n.tr("${m.album} by ${m.artist}", "${m.album}, ${m.artist}")
+						m.album != null && m.artist != null -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.media_by, m.album, m.artist)
 						else -> m.album ?: m.artist.orEmpty()
 					}
 					music.animate().alpha(1f).setDuration(FADE_MS).start()

@@ -475,7 +475,7 @@ private fun HomeContent(
 				} else {
 					// No catalog configured yet (or never loaded): a quiet stand-in hero.
 					PillButton(
-						text = app.thelauncher.designsystem.L10n.tr("Open Nuvio", "Otvori Nuvio"),
+						text = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.home_open_nuvio),
 						onClick = onOpenNuvio,
 						icon = LauncherIcons.Play,
 						onImagery = false,

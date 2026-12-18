@@ -7,7 +7,7 @@ import java.util.Locale
  * in Latin script because the launcher's typeface (Instrument Sans/Serif) has no Cyrillic: Cyrillic
  * would fall back to another font and break the look. Dates follow (sr-Latn).
  *
- * To add a language later: move these pairs to string resources (values-xx/strings.xml).
+ * UI text lives in res/values/l10n.xml (English) and values-b+sr+Latn/l10n.xml (Serbian).
  */
 object L10n {
 	/**
@@ -19,6 +19,7 @@ object L10n {
 
 	/** Call from Activity/Dream onCreate (cheap: one system call). */
 	fun init(context: android.content.Context) {
+		if (appContext == null) appContext = context.applicationContext
 		if (android.os.Build.VERSION.SDK_INT >= 33) {
 			appLocale = runCatching {
 				context.getSystemService(android.app.LocaleManager::class.java)?.applicationLocales
@@ -29,7 +30,35 @@ object L10n {
 
 	val serbian: Boolean get() = (appLocale ?: Locale.getDefault()).language == "sr"
 
+	/** Only for text that isn't fixed in code (e.g. tables); UI text lives in the l10n.xml resources. */
 	fun tr(en: String, sr: String): String = if (serbian) sr else en
+
+	/**
+	 * UI text from string resources, in the language [serbian] picked (same rule as before the move,
+	 * so nothing changes on screen). Serbian lives in values-b+sr+Latn: Latin script, see above.
+	 */
+	fun tr(@androidx.annotation.StringRes id: Int, vararg args: Any?): String {
+		val res = resources(serbian) ?: return ""
+		return if (args.isEmpty()) res.getString(id) else res.getString(id, *args)
+	}
+
+	@Volatile private var appContext: android.content.Context? = null
+	@Volatile private var english: android.content.res.Resources? = null
+	@Volatile private var latinSerbian: android.content.res.Resources? = null
+
+	private fun context(): android.content.Context? = appContext
+		?: runCatching { org.koin.core.context.GlobalContext.get().get<android.content.Context>() }.getOrNull()
+			?.applicationContext?.also { appContext = it }
+
+	private fun resources(sr: Boolean): android.content.res.Resources? {
+		(if (sr) latinSerbian else english)?.let { return it }
+		val base = context() ?: return null
+		val config = android.content.res.Configuration(base.resources.configuration)
+		config.setLocale(if (sr) Locale.forLanguageTag("sr-Latn-RS") else Locale.ENGLISH)
+		val res = base.createConfigurationContext(config).resources
+		if (sr) latinSerbian = res else english = res
+		return res
+	}
 
 	/** Locale for day and month names shown in the UI. */
 	val dateLocale: Locale get() = if (serbian) Locale.forLanguageTag("sr-Latn-RS") else Locale.getDefault()

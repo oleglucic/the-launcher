@@ -224,7 +224,7 @@ fun HeroContent(
 			val context = LocalContext.current
 			val nuvio = remember(items) { Trailers.nuvioInstalled(context) }
 			PillButton(
-				text = if (nuvio) app.thelauncher.designsystem.L10n.tr("Play in Nuvio", "Pusti u Nuviu") else app.thelauncher.designsystem.L10n.tr("Trailer", "Trejler"),
+				text = if (nuvio) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.hero_play_in_nuvio) else app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.hero_trailer),
 				onClick = { item?.let { if (nuvio) onPlay(it) else Trailers.open(context, it) } },
 				icon = LauncherIcons.Play,
 				modifier = Modifier.focusRequester(mainButtonFocus).carouselKeys(isFirst = true, isLast = !nuvio),
@@ -232,7 +232,7 @@ fun HeroContent(
 			if (nuvio) {
 				IconSquareButton(
 					icon = LauncherIcons.Info,
-					contentDescription = app.thelauncher.designsystem.L10n.tr("More info in Nuvio", "Više informacija u Nuviu"),
+					contentDescription = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.hero_more_info_in_nuvio),
 					onClick = { item?.let(onInfo) },
 					modifier = Modifier.carouselKeys(isFirst = false, isLast = true),
 				)

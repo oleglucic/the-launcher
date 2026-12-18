@@ -328,7 +328,7 @@ private fun SettingsScreen(
 	var detecting by remember { mutableStateOf(false) }
 	// Re-read config whenever the phone saved something.
 	val addon = remember(revision) { config.catalogManifestUrl?.let { runCatching { java.net.URI(it).host }.getOrNull() ?: it } }
-	val catalogs = remember(revision) { config.catalogNames.ifEmpty { listOf(app.thelauncher.designsystem.L10n.tr("All catalogs", "Svi katalozi")) }.joinToString(", ") }
+	val catalogs = remember(revision) { config.catalogNames.ifEmpty { listOf(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_all_catalogs)) }.joinToString(", ") }
 	val tmdb = remember(revision) { config.hasOwnTmdbKey }
 
 	// Right-side panel, set in from the screen edges (tvOS Control Center / Google TV panels):
@@ -367,19 +367,19 @@ private fun SettingsScreen(
 				.onGloballyPositioned { glide.content = it },
 		) {
 			Column(Modifier.onSizeChanged { glide.headerPx = it.height }) {
-			BasicText(app.thelauncher.designsystem.L10n.tr("Launcher settings", "Podešavanja launchera"), style = LauncherType.ScreenTitle, color = { LauncherColors.TextPrimary })
+			BasicText(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.apps_launcher_settings), style = LauncherType.ScreenTitle, color = { LauncherColors.TextPrimary })
 			Spacer(Modifier.height(LauncherSpacing.Large))
 			// Phone setup: QR on the left, how-to on the right.
 			Row(verticalAlignment = Alignment.CenterVertically) {
 				Box(Modifier.size(132.dp).background(Color.White, LauncherShapes.Panel).padding(8.dp), contentAlignment = Alignment.Center) {
 					if (setupUrl != null) QrCode(setupUrl, Modifier.fillMaxSize())
-					else BasicText(app.thelauncher.designsystem.L10n.tr("No network", "Nema mreže"), style = LauncherType.Body, color = { Color.Black })
+					else BasicText(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_no_network), style = LauncherType.Body, color = { Color.Black })
 				}
 				Spacer(Modifier.width(LauncherSpacing.Medium))
 				Column {
-					BasicText(qrCaption ?: app.thelauncher.designsystem.L10n.tr("Set up from your phone", "Podesi preko telefona"), style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
+					BasicText(qrCaption ?: app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_set_up_from_your_phone), style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
 					BasicText(
-						app.thelauncher.designsystem.L10n.tr("Scan on the same Wi-Fi: addon, weather place, screensaver and more. Works while this panel is open.", "Skeniraj na istoj Wi-Fi mreži: dodatak, mesto za vreme, čuvar ekrana i još. Radi dok je ovaj panel otvoren."),
+						app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_scan_on_the_same_wi),
 						style = LauncherType.CardSubtitle,
 						color = { LauncherColors.TextSecondary },
 					)
@@ -393,14 +393,14 @@ private fun SettingsScreen(
 			Spacer(Modifier.height(LauncherSpacing.Large))
 			Column(verticalArrangement = Arrangement.spacedBy(LauncherSpacing.Small)) {
 					Section("Simkl", when (simkl) {
-						SimklState.Off -> app.thelauncher.designsystem.L10n.tr("Not available in this build", "Nije dostupno u ovoj verziji")
-						SimklState.SignedOut -> app.thelauncher.designsystem.L10n.tr("Not connected: Continue watching needs Simkl", "Nije povezano: Nastavi gledanje traži Simkl")
+						SimklState.Off -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_not_available_in_this_build)
+						SimklState.SignedOut -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_not_connected_continue_watching_needs)
 						is SimklState.Pin -> "Go to ${simkl.url.removePrefix("https://")} and enter ${simkl.code}"
-						SimklState.SignedIn -> app.thelauncher.designsystem.L10n.tr("Connected", "Povezano")
+						SimklState.SignedIn -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_connected)
 					}) {
 						if (simkl != SimklState.Off) {
 							PillButton(
-								text = when (simkl) { SimklState.SignedIn -> app.thelauncher.designsystem.L10n.tr("Sign out", "Odjavi se"); is SimklState.Pin -> app.thelauncher.designsystem.L10n.tr("Waiting…", "Čeka se…"); else -> app.thelauncher.designsystem.L10n.tr("Connect", "Poveži") },
+								text = when (simkl) { SimklState.SignedIn -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_sign_out); is SimklState.Pin -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_waiting); else -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_connect) },
 								onClick = onSimkl,
 								onImagery = false,
 								modifier = Modifier.focusRequester(firstFocus),
@@ -408,43 +408,43 @@ private fun SettingsScreen(
 						}
 					}
 					if (spotify != null) {
-						Section("Spotify", if (spotify) app.thelauncher.designsystem.L10n.tr("Connected: Up next shows your queue", "Povezano: Sledeće prikazuje tvoj red") else if (qrCaption != null) app.thelauncher.designsystem.L10n.tr("Scan the code with your phone and approve", "Skeniraj kod telefonom i odobri") else app.thelauncher.designsystem.L10n.tr("Connect to show Up next while music plays", "Poveži da se prikaže Sledeće dok svira muzika")) {
+						Section("Spotify", if (spotify) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_connected_up_next_shows_your) else if (qrCaption != null) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_scan_the_code_with_your) else app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_connect_to_show_up_next)) {
 							PillButton(
-								text = when { spotify -> app.thelauncher.designsystem.L10n.tr("Sign out", "Odjavi se"); qrCaption != null -> app.thelauncher.designsystem.L10n.tr("Cancel", "Otkaži"); else -> app.thelauncher.designsystem.L10n.tr("Connect", "Poveži") },
+								text = when { spotify -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_sign_out); qrCaption != null -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_cancel); else -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_connect) },
 								onClick = onSpotify,
 								onImagery = false,
 							)
 						}
 					}
-					Section(app.thelauncher.designsystem.L10n.tr("Top picks", "Preporuke"), if (addon == null) app.thelauncher.designsystem.L10n.tr("No addon yet: add one from your phone", "Još nema dodatka: dodaj ga sa telefona") else "$addon · $catalogs") {}
-					Section("TMDB", if (tmdb) app.thelauncher.designsystem.L10n.tr("Your key: textless backdrops and title logos", "Tvoj ključ: pozadine bez teksta i logotipi naslova") else app.thelauncher.designsystem.L10n.tr("Not set: using the addon's artwork", "Nije podešeno: koriste se slike iz dodatka")) {}
+					Section(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_top_picks), if (addon == null) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_no_addon_yet_add_one) else "$addon · $catalogs") {}
+					Section("TMDB", if (tmdb) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_your_key_textless_backdrops_and) else app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_not_set_using_the_addon)) {}
 					Section(
-						app.thelauncher.designsystem.L10n.tr("About", "O aplikaciji"),
+						app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_about),
 						"The Launcher ${BuildConfig.VERSION_NAME}" +
-							(app.thelauncher.update.Updater(LocalContextAsApp.current).readyVersion?.let { app.thelauncher.designsystem.L10n.tr(" · update $it installs when you open an app", " · ažuriranje $it se instalira kad otvoriš aplikaciju") } ?: app.thelauncher.designsystem.L10n.tr(" · updates itself", " · ažurira se samo")) +
+							(app.thelauncher.update.Updater(LocalContextAsApp.current).readyVersion?.let { app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_update_installs_when_you_open, it) } ?: app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_updates_itself)) +
 							"\nBased on tv-launcher by Niels van Velzen (GPL-3.0)\n" +
 							"This product uses the TMDB API but is not endorsed or certified by TMDB.",
 					) {}
 
 				// ---- Everything else, changed right here (OK steps through the values) ----
 				key(revision, tick) {
-					Header(app.thelauncher.designsystem.L10n.tr("Home", "Početni ekran"))
-					SettingRow(app.thelauncher.designsystem.L10n.tr("Hero", "Glavni prikaz"), if (config.fullScreenHero) app.thelauncher.designsystem.L10n.tr("Full screen", "Ceo ekran") else app.thelauncher.designsystem.L10n.tr("Classic", "Klasično")) {
+					Header(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_home))
+					SettingRow(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_hero), if (config.fullScreenHero) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_full_screen) else app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_classic)) {
 						config.set("hero_layout", if (config.fullScreenHero) "classic" else "full"); tick++
 					}
-					SettingRow(app.thelauncher.designsystem.L10n.tr("Dock", "Traka sa aplikacijama"), if (config.dockBelowHero) app.thelauncher.designsystem.L10n.tr("Below the hero", "Ispod glavnog prikaza") else app.thelauncher.designsystem.L10n.tr("Top bar", "Gore")) {
+					SettingRow(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_dock), if (config.dockBelowHero) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_below_the_hero) else app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_top_bar)) {
 						config.set("dock_position", if (config.dockBelowHero) "top" else "below"); tick++
 					}
 
-					Header(app.thelauncher.designsystem.L10n.tr("Weather", "Vreme"))
+					Header(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_weather))
 					SettingRow(
-						app.thelauncher.designsystem.L10n.tr("Location", "Lokacija"),
+						app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_location),
 						when {
-							detecting -> app.thelauncher.designsystem.L10n.tr("Detecting…", "Traži se…")
-							weather == null -> app.thelauncher.designsystem.L10n.tr("Not found yet", "Još nije pronađeno")
-							else -> weather?.let { w -> w.place + when (w.placeSource) { "wifi" -> " · Wi-Fi"; "ip" -> app.thelauncher.designsystem.L10n.tr(" · approximate", " · približno"); "manual" -> app.thelauncher.designsystem.L10n.tr(" · set by you", " · ručno"); else -> "" } }.orEmpty()
+							detecting -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_detecting)
+							weather == null -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_not_found_yet)
+							else -> weather?.let { w -> w.place + when (w.placeSource) { "wifi" -> " · Wi-Fi"; "ip" -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_approximate); "manual" -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_set_by_you); else -> "" } }.orEmpty()
 						},
-						hint = app.thelauncher.designsystem.L10n.tr("OK detects again. To pick another town, use the phone page.", "OK ponovo traži. Drugo mesto izaberi na stranici za telefon."),
+						hint = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_ok_detects_again_to_pick),
 					) {
 						if (!detecting) scope.launch {
 							detecting = true
@@ -457,43 +457,40 @@ private fun SettingsScreen(
 						}
 					}
 
-					Header(app.thelauncher.designsystem.L10n.tr("Screensaver", "Čuvar ekrana"))
+					Header(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_screensaver))
 					val sources = config.screensaverSources
 					fun toggle(source: String) {
 						val next = if (source in sources) sources - source else sources + source
 						config.set("screensaver_sources", next.joinToString(",")); tick++
 					}
-					SettingRow(app.thelauncher.designsystem.L10n.tr("Show", "Prikaži"), when (config.screensaverMix) { "both" -> app.thelauncher.designsystem.L10n.tr("Photos and movie art", "Fotografije i filmovi"); "movies" -> app.thelauncher.designsystem.L10n.tr("Movie art", "Filmovi"); else -> app.thelauncher.designsystem.L10n.tr("Photos", "Fotografije") }) {
+					SettingRow(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_show), when (config.screensaverMix) { "both" -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_photos_and_movie_art); "movies" -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_movie_art); else -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_photos) }) {
 						config.set("screensaver_mix", when (config.screensaverMix) { "photos" -> "both"; "both" -> "movies"; else -> "photos" }); tick++
 					}
-					SettingRow(app.thelauncher.designsystem.L10n.tr("Bing photos", "Bing fotografije"), if ("bing" in sources) app.thelauncher.designsystem.L10n.tr("On", "Uključeno") else app.thelauncher.designsystem.L10n.tr("Off", "Isključeno")) { toggle("bing") }
-					SettingRow(app.thelauncher.designsystem.L10n.tr("Wikimedia picture of the day", "Wikimedia slika dana"), if ("wikimedia" in sources) app.thelauncher.designsystem.L10n.tr("On", "Uključeno") else app.thelauncher.designsystem.L10n.tr("Off", "Isključeno")) { toggle("wikimedia") }
+					SettingRow(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_bing_photos), if ("bing" in sources) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_on) else app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_off)) { toggle("bing") }
+					SettingRow(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_wikimedia_picture_of_the_day), if ("wikimedia" in sources) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_on) else app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_off)) { toggle("wikimedia") }
 					SettingRow(
 						"Unsplash",
-						when { config.unsplashKey == null -> app.thelauncher.designsystem.L10n.tr("Needs a key (phone page)", "Treba ključ (stranica za telefon)"); "unsplash" in sources -> app.thelauncher.designsystem.L10n.tr("On", "Uključeno"); else -> app.thelauncher.designsystem.L10n.tr("Off", "Isključeno") },
+						when { config.unsplashKey == null -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_needs_a_key_phone_page); "unsplash" in sources -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_on); else -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_off) },
 					) { if (config.unsplashKey != null) toggle("unsplash") }
-					SettingRow(app.thelauncher.designsystem.L10n.tr("Each image", "Svaka slika"), Durations.seconds(config.screensaverSeconds)) {
+					SettingRow(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_each_image), Durations.seconds(config.screensaverSeconds)) {
 						val steps = listOf(30, 60, 120, 300)
 						val next = steps.firstOrNull { it > config.screensaverSeconds } ?: steps.first()
 						config.set("screensaver_seconds", next.toString()); tick++
 					}
-					SettingRow(app.thelauncher.designsystem.L10n.tr("Place and credit", "Mesto i autor"), if (config.screensaverCaption == "brief") app.thelauncher.designsystem.L10n.tr("A few seconds", "Nekoliko sekundi") else app.thelauncher.designsystem.L10n.tr("Always", "Uvek")) {
+					SettingRow(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_place_and_credit), if (config.screensaverCaption == "brief") app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_a_few_seconds) else app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_always)) {
 						config.set("screensaver_caption", if (config.screensaverCaption == "brief") "always" else "brief"); tick++
 					}
 
-					Header(app.thelauncher.designsystem.L10n.tr("Privacy", "Privatnost"))
+					Header(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_privacy))
 					val reportsOn = app.thelauncher.diag.Reports.enabled(context)
 					SettingRow(
-						app.thelauncher.designsystem.L10n.tr("Send anonymous reports", "Šalji anonimne izveštaje"),
+						app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_send_anonymous_reports),
 						when {
-							!app.thelauncher.diag.Reports.available -> app.thelauncher.designsystem.L10n.tr("Not set up in this build", "Nije podešeno u ovoj verziji")
-							reportsOn -> app.thelauncher.designsystem.L10n.tr("On", "Uključeno")
-							else -> app.thelauncher.designsystem.L10n.tr("Off", "Isključeno")
+							!app.thelauncher.diag.Reports.available -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_not_set_up_in_this)
+							reportsOn -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_on)
+							else -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_off)
 						},
-						hint = app.thelauncher.designsystem.L10n.tr(
-							"Crashes and a daily summary (start time, memory, smoothness, feature counts) to help fix problems. Never keys, titles, history or location.",
-							"Padovi i dnevni pregled (pokretanje, memorija, glatkoća, korišćenje) radi ispravki. Nikad ključevi, naslovi, istorija ni lokacija.",
-						),
+						hint = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_crashes_and_a_daily_summary),
 					) {
 						if (app.thelauncher.diag.Reports.available) { app.thelauncher.diag.Reports.setEnabled(context, !reportsOn); tick++ }
 					}
@@ -504,12 +501,9 @@ private fun SettingsScreen(
 						Header("YouTube")
 						val camouflage = config.tizenTubeAsYouTube
 						SettingRow(
-							app.thelauncher.designsystem.L10n.tr("Show TizenTube as YouTube", "Prikaži TizenTube kao YouTube"),
-							if (camouflage) app.thelauncher.designsystem.L10n.tr("On", "Uključeno") else app.thelauncher.designsystem.L10n.tr("Off", "Isključeno"),
-							hint = app.thelauncher.designsystem.L10n.tr(
-								"YouTube's name, logo and banner everywhere, and the remote's YouTube button opens TizenTube.",
-								"YouTube ime, logo i baner svuda, a YouTube dugme na daljinskom otvara TizenTube.",
-							),
+							app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_show_tizentube_as_youtube),
+							if (camouflage) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_on) else app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_off),
+							hint = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_youtube_s_name_logo_and),
 						) {
 							val on = !camouflage
 							config.set(app.thelauncher.config.LauncherConfig.KEY_YT_CAMOUFLAGE, if (on) "on" else "off")
@@ -530,19 +524,13 @@ private fun SettingsScreen(
 								onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
 							}
 							SettingRow(
-								app.thelauncher.designsystem.L10n.tr("YouTube button", "YouTube dugme"),
+								app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_youtube_button),
 								when {
-									!remapOn -> app.thelauncher.designsystem.L10n.tr("Needs permission", "Treba dozvola")
-									learning -> app.thelauncher.designsystem.L10n.tr("Press it now…", "Pritisni ga sada…")
-									else -> remap.keyName(context) ?: app.thelauncher.designsystem.L10n.tr("Not learned yet", "Još nije naučeno")
+									!remapOn -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_needs_permission)
+									learning -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_press_it_now)
+									else -> remap.keyName(context) ?: app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_not_learned_yet)
 								},
-								hint = if (!remapOn) app.thelauncher.designsystem.L10n.tr(
-									"OK opens Accessibility: switch on The Launcher. (Or grant it once over adb, see THE-LAUNCHER.md, and it switches itself on.)",
-									"OK otvara Pristupačnost: uključi The Launcher. (Ili dozvola jednom preko adb-a, vidi THE-LAUNCHER.md, pa se uključuje samo.)",
-								) else app.thelauncher.designsystem.L10n.tr(
-									"OK, then press the YouTube button on the remote to teach it.",
-									"OK, pa pritisni YouTube dugme na daljinskom da ga nauči.",
-								),
+								hint = if (!remapOn) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_ok_opens_accessibility_switch_on) else app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_ok_then_press_the_youtube),
 							) {
 								when {
 									!remapOn && !remap.setOn(context, true) -> remap.openSystemSettings(context)

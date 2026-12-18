@@ -37,7 +37,26 @@ object AppCatalog {
 			Banners.forget(IconDatabase.TIZENTUBE)
 		}
 		val apps = apps(context).let { if (camouflage) foldYouTubeShortcut(it) else it }
-		return apps.sortedBy { it.label.lowercase() } + inputs(context, playStation) + settings(context)
+		val tvSettings = tvSettings(context, apps)
+		return (apps + listOfNotNull(tvSettings)).sortedBy { it.label.lowercase() } + inputs(context, playStation) + settings(context)
+	}
+
+	/**
+	 * The TV's own Settings, when it has no app-list entry (e.g. the family Tesla TV: Google's Home
+	 * reached it through its gear icon, so with that Home disabled it had vanished). Null when the
+	 * Settings app already shows up as a normal app.
+	 */
+	private fun tvSettings(context: Context, apps: List<LauncherItem>): LauncherItem? {
+		val intent = Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+		val pkg = runCatching { intent.resolveActivity(context.packageManager)?.packageName }.getOrNull() ?: return null
+		if (apps.any { it.packageName == pkg }) return null
+		return LauncherItem(
+			key = pkg,
+			label = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.apps_tv_settings),
+			launchIntent = intent,
+			packageName = pkg,
+			isSystemApp = true,
+		)
 	}
 
 	const val SETTINGS_KEY = "launcher:settings"
@@ -45,7 +64,7 @@ object AppCatalog {
 	/** "Launcher settings" as a tile in All apps (can be added to the dock too). */
 	private fun settings(context: Context) = LauncherItem(
 		key = SETTINGS_KEY,
-		label = app.thelauncher.designsystem.L10n.tr("Launcher settings", "Podešavanja launchera"),
+		label = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.apps_launcher_settings),
 		launchIntent = Intent(context, app.thelauncher.settings.SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
 		isSystemApp = true,
 	)
