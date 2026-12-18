@@ -73,6 +73,9 @@ class Updater(private val context: Context) {
 	fun installIfReady() {
 		val sha = prefs.getString(KEY_READY_SHA, null) ?: return
 		if (prefs.getString(KEY_FAILED_SHA, null) == sha) return
+		// The system's "install update?" prompt (always shown on Android 11) was declined or
+		// dismissed: ask again tomorrow, not every time Home goes to the background.
+		if (System.currentTimeMillis() - prefs.getLong(KEY_DECLINED_AT, 0L) < CHECK_EVERY_MS) return
 		Thread({ install(sha) }, "launcher-update").start()
 	}
 
@@ -167,6 +170,18 @@ class Updater(private val context: Context) {
 		private const val KEY_READY_VERSION = "ready_version"
 		private const val KEY_PREVIOUS_VERSION = "previous_version"
 		private const val KEY_FAILED_SHA = "failed_sha"
+		private const val KEY_DECLINED_AT = "declined_at"
+
+		/**
+		 * Called by [UpdateStatusReceiver] when the install prompt was declined or dismissed (Back,
+		 * TV turned off). Not a failure: the same update is offered again a day later. Before this,
+		 * a dismissed prompt on the family TV (Android 11) blocked 0.8.7 for good.
+		 */
+		fun markDeclined(context: Context) {
+			context.getSharedPreferences("updater", Context.MODE_PRIVATE).edit {
+				putLong(KEY_DECLINED_AT, System.currentTimeMillis())
+			}
+		}
 
 		/** Called by [UpdateStatusReceiver]: don't retry this download until a newer update comes. */
 		fun markFailed(context: Context) {
@@ -189,6 +204,10 @@ class UpdateStatusReceiver : BroadcastReceiver() {
 				Timber.i("Update needs a one-time confirmation; shown next time Home opens")
 			}
 			PackageInstaller.STATUS_SUCCESS -> Timber.i("Update installed")
+			PackageInstaller.STATUS_FAILURE_ABORTED -> {
+				Timber.i("Update prompt declined; asking again tomorrow")
+				Updater.markDeclined(context)
+			}
 			else -> {
 				Timber.w("Update failed: %d %s", status, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
 				Updater.markFailed(context)
