@@ -225,6 +225,16 @@ works: cheaply, natively, automatically. Replaces Nuvio with a built-in, unclutt
 - **Native and light:** Media3/ExoPlayer with hardware decoders (MediaCodec), tunnelled playback where
   supported, frame-rate matching (Surface.setFrameRate / display modes), Android's subtitle styling
   (CaptioningManager) + OpenSubtitles when missing, MediaSession for the remote, audio passthrough.
+- **Native subtitle sync (Oleg 2026-12-18):** subtitles line up automatically, no manual offset
+  fiddling: pick the subtitle file that matches the release (OpenSubtitles moviehash/file size,
+  release name), then auto-align it to the audio (voice-activity detection on the decoded audio vs.
+  subtitle timing, like ffsubsync/alass, run on-device in the background, light enough for 32-bit
+  TVs); fix constant offset and frame-rate drift (23.976 vs 25). Manual +/- nudge with the remote
+  as a last resort, remembered per file.
+  - **Research first:** what's available to make it smooth: Media3 text tracks/offset support,
+    Android's on-device speech/VAD (e.g. WebRTC VAD, Android SpeechRecognizer on-device), alass/
+    ffsubsync algorithms (port or native lib), OpenSubtitles API hash matching, embedded subtitle
+    tracks in the file before downloading any. Pick the lightest approach that works on the TVs.
 - **Remembers:** progress/Continue watching via the system TV provider and Simkl; next episode
   auto-queued, skip intro/recap where data exists.
 - Platform search (Google TV search / voice) where the APIs allow; feeds the hero's "Play" button.
