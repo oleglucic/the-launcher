@@ -222,6 +222,16 @@ feature's toggle in one place (and on the phone page), consistent row types (swi
 action), descriptions, search maybe, and the same polish everywhere (motion, focus, frosted panel).
 The 0.8.7 round only fixed scrolling (QR reachable), motion and the YouTube rows.
 
+## Music screensaver rework (requested 2026-12-18)
+The "music playing" screensaver mode needs a proper pass:
+- **Transitions:** crossfade/morph between tracks (cover, title, colours), no hard cuts; gentle
+  ambient motion while a track plays.
+- **Album covers:** better fetching: full-size art from the media session first, then Spotify's
+  API (when connected), then a public lookup (e.g. MusicBrainz/Cover Art Archive, iTunes search) by
+  artist + album; cache per album; never a blurry thumbnail upscaled.
+- **Layout:** rethink element placement (cover, title, artist/album, progress, clock) so it's
+  balanced on every screen size and never collides with the clock.
+
 ## Hero carousel pill: smooth fill (noted 2026-12-17)
 The active pill's progress fill steps (it updates 4×/s since 0.8.6, to cut idle redraws) and looks
 snappy. Make it smooth without the cost: animate it as a layer transform (scaleX of a pre-drawn fill,
