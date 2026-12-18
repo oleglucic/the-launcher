@@ -15,6 +15,13 @@
 	<uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
 	<uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
+	<!-- All apps shows the TV's own Settings when it has no app-list entry. -->
+	<queries>
+		<intent>
+			<action android:name="android.settings.SETTINGS" />
+		</intent>
+	</queries>
+
 	<application>
 		<!-- Our Home replaces upstream's LauncherActivity (its code stays, unused, for easy merges). -->
 		<activity

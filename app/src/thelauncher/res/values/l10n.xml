@@ -10,6 +10,7 @@
 	<string name="allapps_move_in_dock">Move in dock</string>
 	<string name="allapps_remove_from_dock">Remove from dock</string>
 	<string name="allapps_uninstall">Uninstall</string>
+	<string name="apps_tv_settings">TV settings</string>
 	<string name="apps_launcher_settings">Launcher settings</string>
 	<string name="hero_more_info_in_nuvio">More info in Nuvio</string>
 	<string name="hero_play_in_nuvio">Play in Nuvio</string>
