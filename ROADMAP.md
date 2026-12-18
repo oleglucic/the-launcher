@@ -223,16 +223,17 @@ action), descriptions, search maybe, and the same polish everywhere (motion, foc
 The 0.8.7 round only fixed scrolling (QR reachable), motion and the YouTube rows.
 
 ## Music screensaver rework (requested 2026-12-18)
-The "music playing" screensaver mode needs a proper pass:
-- **Transitions:** crossfade/morph between tracks (cover, title, colours), no hard cuts; gentle
-  ambient motion while a track plays.
-- **Album covers:** better fetching: full-size art from the media session first, then Spotify's
-  API (when connected), then a public lookup (e.g. MusicBrainz/Cover Art Archive, iTunes search) by
-  artist + album; cache per album; never a blurry thumbnail upscaled.
-- **Layout:** keep today's simple layout (cover centred, song + "Album, Artist" bottom left like the
-  photo caption, clock bottom right; Oleg 2026-12-18). Only tailor it for music: background tinted
-  from the cover, an optional thin progress line under the song, sizes/spacing tuned so long titles
-  never reach the clock.
+New look (Oleg 2026-12-18): **no cover, no progress bar.** The background is made of the album
+cover's colours: a few large, soft glows that drift slowly on black. Song + "Album, Artist" stay
+bottom left, clock bottom right (same as today).
+- **Colours:** 3–4 dominant/vibrant colours from the cover (androidx Palette), toned down so white
+  text stays readable; fallback palette when there's no art.
+- **Cover fetching** (only for the colours, so it must be reliable): media session art first, then
+  Spotify's API when connected, then a public lookup (Cover Art Archive / iTunes) by artist + album;
+  cache colours per album.
+- **Transitions:** on a new track the glows morph to the new colours (~1.5 s) and the text fades.
+- **Light on the TV:** glows pre-blurred once into a small bitmap (or drawn as radial gradients),
+  then moved/scaled as layers on the RenderThread; no per-frame blur. Measure redraws on the TV.
 
 ## Hero carousel pill: smooth fill (noted 2026-12-17)
 The active pill's progress fill steps (it updates 4×/s since 0.8.6, to cut idle redraws) and looks
