@@ -181,6 +181,18 @@ Not a tweak round: a dedicated pass until Serbian reads like it was written in S
 - Catalog names, genres and fixed words from a hand-written Serbian glossary, not the translator.
 - Native-speaker review (Oleg) of a generated sheet of all strings before release.
 - Everything follows the TV's language (decided 2026-12-17); per-app override only as an option.
+- **Open to community translations (Oleg 2026-12-18), like other FOSS apps:**
+  - Move every UI string out of code (`L10n.tr` / `if serbian`) into Android string resources
+    (`values/strings.xml` + `values-<lang>/`, with plurals), and the phone page's text into a
+    matching JSON file per language; English is the source, Serbian the first full translation.
+  - Hosted **Weblate** (free for libre projects; used by many FOSS Android apps) connected to the
+    GitHub repo: anyone translates in the browser, Weblate opens pull requests, CI builds them.
+    (Crowdin is the alternative if Weblate doesn't fit.)
+  - Translator notes/context and screenshots for each string; a glossary (brand names, "hero",
+    "dock") so terms stay consistent; CI check that no string is hard-coded and placeholders match.
+  - New languages appear automatically when enough strings are translated; untranslated strings
+    fall back to English. Credit translators in the README / About.
+  - CONTRIBUTING.md section on translating; done as part of "make the repo ready to share".
 
 Earlier notes (2026-12-01): Serbian UI (Latin) works; machine translation of hero descriptions and
 screensaver captions needs tuning. Known issues and ideas:
