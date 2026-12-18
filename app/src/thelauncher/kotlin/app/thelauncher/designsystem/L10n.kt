@@ -30,7 +30,7 @@ object L10n {
 
 	val serbian: Boolean get() = (appLocale ?: Locale.getDefault()).language == "sr"
 
-	/** Only for text that isn't fixed in code (e.g. tables); UI text lives in res/values*/l10n.xml. */
+	/** Only for text that isn't fixed in code (e.g. tables); UI text lives in the l10n.xml resources. */
 	fun tr(en: String, sr: String): String = if (serbian) sr else en
 
 	/**
