@@ -231,8 +231,13 @@ bottom left, clock bottom right (same as today).
 - **Cover fetching** (only for the colours, so it must be reliable): media session art first, then
   Spotify's API when connected, then a public lookup (Cover Art Archive / iTunes) by artist + album;
   cache colours per album.
-- **Random every track:** 2–5 glows, random sizes, positions and drift paths (Oleg 2026-12-18), with
-  limits: never all in one corner, slightly dimmer behind the text corners so it stays readable.
+- **Glow count = the cover's colours** (Oleg 2026-12-18): one glow per distinct colour the cover
+  really has (Palette swatches above a small share of pixels, near-duplicates merged), so a
+  two-colour cover gets 2 glows and a busy one more (capped for performance, ~6).
+- **Truly random placement:** positions, sizes and drift paths drawn uniformly over the whole
+  screen from SecureRandom (OS entropy), new every track; no presets or hand-picked zones.
+  Readability is handled by a soft dark scrim behind the text corners, not by moving the glows.
+- Glow size/brightness can follow how much of the cover each colour covers.
 - **Transitions:** on a new track the old glows fade out while the new set fades in (~1.5 s), and the
   text fades.
 - **Light on the TV:** glows pre-blurred once into a small bitmap (or drawn as radial gradients),
