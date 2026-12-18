@@ -28,8 +28,8 @@ import java.security.MessageDigest
  * Self-updater (ARCHITECTURE §8.1). No background job:
  * - [checkIfDue] (on Home resume, at most once a day) reads the latest release's update.json,
  *   downloads a newer APK to the cache and verifies its SHA-256.
- * - [installIfReady] (when Home goes to the background, i.e. you opened an app) installs it via
- *   PackageInstaller, so the update never interrupts you. Android only accepts an APK signed
+ * - [installIfReady] (via [QuietInstall]: a minute after you opened another app, or when the
+ *   TV's screen turns off) installs it via PackageInstaller, so the update never interrupts you. Android only accepts an APK signed
  *   with the same key. Self-updates need no confirmation (USER_ACTION_NOT_REQUIRED); if the
  *   system still asks (first time), the prompt shows next time Home opens.
  * - [announceIfUpdated] shows "Updated to x.y.z" once after an update.

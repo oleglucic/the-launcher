@@ -124,6 +124,7 @@ class HomeActivity : ComponentActivity() {
 		CrashGuard.install(applicationContext)
 		app.thelauncher.diag.Diagnostics.init(applicationContext)
 		super.onCreate(savedInstanceState)
+		app.thelauncher.update.QuietInstall.init(this, updater)
 		// Start time: from the process starting to Home's first frame (cold starts only).
 		if (coldStart) {
 			coldStart = false
@@ -247,8 +248,7 @@ class HomeActivity : ComponentActivity() {
 		jankStats?.isTrackingEnabled = false
 		app.thelauncher.diag.Diagnostics.flush(force = false)
 		simklSignIn?.cancel() // the PIN code is only polled while Home is on screen
-		// You just opened another app: the best moment to install a downloaded update unnoticed.
-		if (!isChangingConfigurations) runCatching { updater.installIfReady() }
+		// A downloaded update installs later, unnoticed: see QuietInstall.
 		super.onStop()
 	}
 

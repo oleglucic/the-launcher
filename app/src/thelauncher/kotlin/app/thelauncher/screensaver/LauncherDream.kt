@@ -93,6 +93,7 @@ class LauncherDream : DreamService() {
 
 	override fun onDreamingStarted() {
 		super.onDreamingStarted()
+		app.thelauncher.update.QuietInstall.dreaming = true // never restart under the screensaver
 		app.thelauncher.diag.Diagnostics.init(applicationContext)
 		app.thelauncher.diag.Diagnostics.count("screensaver_start")
 		dreamStartedAt = android.os.SystemClock.elapsedRealtime()
@@ -113,6 +114,7 @@ class LauncherDream : DreamService() {
 	override fun onDreamingStopped() {
 		if (dreamStartedAt > 0) app.thelauncher.diag.Diagnostics.timing("screensaver_minutes", (android.os.SystemClock.elapsedRealtime() - dreamStartedAt) / 60_000)
 		scope.coroutineContext[Job]?.children?.forEach { it.cancel() }
+		app.thelauncher.update.QuietInstall.dreaming = false
 		super.onDreamingStopped()
 	}
 
