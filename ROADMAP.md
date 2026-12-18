@@ -231,7 +231,10 @@ bottom left, clock bottom right (same as today).
 - **Cover fetching** (only for the colours, so it must be reliable): media session art first, then
   Spotify's API when connected, then a public lookup (Cover Art Archive / iTunes) by artist + album;
   cache colours per album.
-- **Transitions:** on a new track the glows morph to the new colours (~1.5 s) and the text fades.
+- **Random every track:** 2–5 glows, random sizes, positions and drift paths (Oleg 2026-12-18), with
+  limits: never all in one corner, slightly dimmer behind the text corners so it stays readable.
+- **Transitions:** on a new track the old glows fade out while the new set fades in (~1.5 s), and the
+  text fades.
 - **Light on the TV:** glows pre-blurred once into a small bitmap (or drawn as radial gradients),
   then moved/scaled as layers on the RenderThread; no per-frame blur. Measure redraws on the TV.
 
