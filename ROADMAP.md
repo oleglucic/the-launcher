@@ -203,18 +203,33 @@ A locked-down, host-customised experience for guests:
 - Related: guest/kids PIN idea in "Further ideas"; TizenTube camouflage; reports to see if the TV
   misbehaves while guests use it.
 
-## Integrated stream player (long-term goal, requested 2026-12-17)
-Replace Nuvio with a built-in, native, uncluttered experience: pick a title anywhere in the
-launcher and it plays, with as few steps as possible.
-- **Launcher search** over catalogs and Stremio-protocol addons (the user's own addon list, set from
-  the phone page; nothing personal in the repo/APK).
-- **Automatic stream choice:** best source by resolution, codec support of *this* TV, size and
-  seeders/cache status; one press to play, a short list only on request.
-- **Native and light:** Media3/ExoPlayer with the TV's hardware decoders (MediaCodec), tunnelled
-  playback where supported, Android's own subtitle styling (CaptioningManager), MediaSession for the
-  remote, audio passthrough; Watch Next / Continue watching via the system TV provider and Simkl.
-- Platform search integration (Google TV search / voice) where the APIs allow.
-- Feeds the hero's "Play" button directly; Nuvio stays supported until this is ready.
+## Integrated stream player (long-term goal, requested 2026-12-17, vision 2026-12-18)
+**Vision (Oleg):** the Google TV that's actually useful: search everything, press play, it just
+works: cheaply, natively, automatically. Replaces Nuvio with a built-in, uncluttered experience.
+- **One search for everything:** launcher search over catalogs (TMDB/Cinemeta) and the user's
+  Stremio-protocol addons; results open a clean details page with one "Play" button.
+- **Debrid, connect once:** user connects Real-Debrid / AllDebrid / Premiumize / TorBox on the phone
+  page (OAuth/device-code where the service offers it, else API key); the TV stores it only locally.
+  From then on everything is automatic: instant-availability (cached) check, add, unrestrict, play.
+  No addon-config URLs to build by hand.
+- **Automatic stream selection** from what this TV and connection can really do:
+  - TV specs: hardware decoders via MediaCodecList (HEVC/AV1/VP9, 10-bit), HDR types from the
+    display (HDR10/HLG/Dolby Vision), panel resolution, audio passthrough (AC3/EAC3/DTS/Atmos via
+    AudioCapabilities), RAM/CPU class (32-bit, low-RAM TVs get lighter files).
+  - Connection: measured bandwidth (rolling estimate + quick probe), Wi-Fi vs. Ethernet, debrid
+    server latency; bitrate cap = what plays without buffering, with margin.
+  - Rank: playable without transcoding > cached on debrid > resolution/HDR the TV shows > audio the
+    TV/soundbar passes > sensible size > language/subtitles match; avoid known-bad releases (CAM/TS).
+- **Silent fallback:** if a stream fails to start, stalls or decodes badly, switch to the next-best
+  one automatically (keep position), and remember per-TV what failed; show the list only on request.
+- **Native and light:** Media3/ExoPlayer with hardware decoders (MediaCodec), tunnelled playback where
+  supported, frame-rate matching (Surface.setFrameRate / display modes), Android's subtitle styling
+  (CaptioningManager) + OpenSubtitles when missing, MediaSession for the remote, audio passthrough.
+- **Remembers:** progress/Continue watching via the system TV provider and Simkl; next episode
+  auto-queued, skip intro/recap where data exists.
+- Platform search (Google TV search / voice) where the APIs allow; feeds the hero's "Play" button.
+- Only the user's own accounts and services; the launcher ships no sources. Nuvio stays supported
+  until this is ready; personal config (addons, debrid keys) never in the repo/APK.
 
 ## Settings overhaul (do at the end, requested 2026-12-17)
 Rework Launcher settings as a whole once the features settle: clear grouping and order, every
