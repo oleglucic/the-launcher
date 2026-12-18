@@ -78,7 +78,7 @@ fun WeatherPanel(weather: Weather, onClose: () -> Unit, modifier: Modifier = Mod
 			},
 	) {
 		Column(Modifier.padding(horizontal = 28.dp, vertical = 24.dp)) {
-			BasicText(weather.place.ifEmpty { app.thelauncher.designsystem.L10n.tr("Weather", "Vreme") }, style = LauncherType.ScreenTitle, color = { LauncherColors.TextPrimary }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+			BasicText(weather.place.ifEmpty { app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_weather) }, style = LauncherType.ScreenTitle, color = { LauncherColors.TextPrimary }, maxLines = 1, overflow = TextOverflow.Ellipsis)
 			BasicText(sourceLabel(weather.placeSource), style = LauncherType.Label, color = { LauncherColors.TextTertiary })
 			Spacer(Modifier.height(14.dp))
 
@@ -89,8 +89,8 @@ fun WeatherPanel(weather: Weather, onClose: () -> Unit, modifier: Modifier = Mod
 					BasicText(WeatherRepository.display(weather.condition), style = LauncherType.Subtitle, color = { LauncherColors.TextPrimary })
 					val today = weather.days.firstOrNull()
 					val extra = listOfNotNull(
-						today?.let { app.thelauncher.designsystem.L10n.tr("H ${it.high}  L ${it.low}", "Maks ${it.high}  Min ${it.low}") },
-						weather.feelsLike?.let { app.thelauncher.designsystem.L10n.tr("Feels like $it", "Subjektivni osećaj $it") },
+						today?.let { app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_h_l, it.high, it.low) },
+						weather.feelsLike?.let { app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_feels_like, it) },
 					).joinToString("  ·  ")
 					if (extra.isNotEmpty()) BasicText(extra, style = LauncherType.Label, color = { LauncherColors.TextSecondary })
 				}
@@ -98,7 +98,7 @@ fun WeatherPanel(weather: Weather, onClose: () -> Unit, modifier: Modifier = Mod
 			if (weather.sunrise != null && weather.sunset != null) {
 				Spacer(Modifier.height(10.dp))
 				BasicText(
-					app.thelauncher.designsystem.L10n.tr("Sunrise", "Izlazak sunca") + " ${weather.sunrise.at(clockFormat)}   ·   " + app.thelauncher.designsystem.L10n.tr("Sunset", "Zalazak") + " ${weather.sunset.at(clockFormat)}",
+					app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_sunrise) + " ${weather.sunrise.at(clockFormat)}   ·   " + app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_sunset) + " ${weather.sunset.at(clockFormat)}",
 					style = LauncherType.Label,
 					color = { LauncherColors.TextSecondary },
 				)
@@ -106,11 +106,11 @@ fun WeatherPanel(weather: Weather, onClose: () -> Unit, modifier: Modifier = Mod
 
 			if (weather.hours.isNotEmpty()) {
 				Spacer(Modifier.height(18.dp))
-				SectionLabel(app.thelauncher.designsystem.L10n.tr("Next hours", "Narednih sati"))
+				SectionLabel(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_next_hours))
 				Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
 					weather.hours.take(6).forEachIndexed { i, h ->
 						Column(horizontalAlignment = Alignment.CenterHorizontally) {
-							BasicText(if (i == 0) app.thelauncher.designsystem.L10n.tr("Now", "Sada") else h.time.at(hourFormat), style = LauncherType.Time, color = { LauncherColors.TextTertiary })
+							BasicText(if (i == 0) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_now) else h.time.at(hourFormat), style = LauncherType.Time, color = { LauncherColors.TextTertiary })
 							Spacer(Modifier.height(4.dp))
 							BasicText(h.temperature, style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
 							Spacer(Modifier.height(2.dp))
@@ -122,7 +122,7 @@ fun WeatherPanel(weather: Weather, onClose: () -> Unit, modifier: Modifier = Mod
 
 			if (weather.days.size > 1) {
 				Spacer(Modifier.height(18.dp))
-				SectionLabel(app.thelauncher.designsystem.L10n.tr("Next days", "Narednih dana"))
+				SectionLabel(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_next_days))
 				weather.days.drop(1).take(5).forEach { d ->
 					Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
 						BasicText(d.date.at(dayFormat), Modifier.width(110.dp), style = LauncherType.Body, color = { LauncherColors.TextPrimary })
@@ -136,7 +136,7 @@ fun WeatherPanel(weather: Weather, onClose: () -> Unit, modifier: Modifier = Mod
 			Spacer(Modifier.weight(1f))
 			Spacer(Modifier.height(10.dp))
 			BasicText(
-				app.thelauncher.designsystem.L10n.tr("Wrong place? Pick yours on the phone setup page (Launcher settings → QR).", "Pogrešno mesto? Izaberi svoje na stranici za podešavanje na telefonu (Podešavanja launchera → QR)."),
+				app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_wrong_place_pick_yours_on),
 				style = LauncherType.Label,
 				color = { LauncherColors.TextTertiary },
 			)
@@ -151,9 +151,9 @@ private fun SectionLabel(text: String) {
 }
 
 private fun sourceLabel(source: String) = when (source) {
-	"wifi" -> app.thelauncher.designsystem.L10n.tr("Located by Wi-Fi", "Lokacija preko Wi-Fi mreže")
-	"ip" -> app.thelauncher.designsystem.L10n.tr("Located by internet address (approximate)", "Lokacija preko internet adrese (približno)")
-	"manual" -> app.thelauncher.designsystem.L10n.tr("Set by you", "Ručno izabrano")
+	"wifi" -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_located_by_wi_fi)
+	"ip" -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_located_by_internet_address_approximate)
+	"manual" -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_set_by_you)
 	else -> ""
 }
 

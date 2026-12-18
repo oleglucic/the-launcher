@@ -128,14 +128,14 @@ class ContinueWatching(private val context: Context) {
 		val ep = if (season != null && episode != null) "S$season E$episode" else null
 		return when {
 			ep != null && left != null -> "$ep, $left"
-			ep != null -> app.thelauncher.designsystem.L10n.tr("Next up: $ep", "Sledeće: $ep")
+			ep != null -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.progress_next_up, ep)
 			left != null -> left
 			else -> null
 		}
 	}
 
 	private fun minutesLeft(ms: Long): String {
-		return app.thelauncher.designsystem.Durations.minutes((ms / 60_000).toInt()).let { app.thelauncher.designsystem.L10n.tr("$it left", "još $it") }
+		return app.thelauncher.designsystem.Durations.minutes((ms / 60_000).toInt()).let { app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.media_left, it) }
 	}
 
 	private fun Cursor.str(column: String): String? = getColumnIndex(column).takeIf { it >= 0 }?.let { if (isNull(it)) null else getString(it) }

@@ -182,18 +182,18 @@ class WeatherRepository(context: Context) {
 
 		/** WMO weather interpretation codes → one calm word. */
 		fun conditionFor(code: Int): String = when (code) {
-			0 -> app.thelauncher.designsystem.L10n.tr("Clear", "Vedro")
-			1 -> app.thelauncher.designsystem.L10n.tr("Mostly clear", "Pretežno vedro")
-			2 -> app.thelauncher.designsystem.L10n.tr("Partly cloudy", "Delimično oblačno")
-			3 -> app.thelauncher.designsystem.L10n.tr("Cloudy", "Oblačno")
-			45, 48 -> app.thelauncher.designsystem.L10n.tr("Fog", "Magla")
-			51, 53, 55, 56, 57 -> app.thelauncher.designsystem.L10n.tr("Drizzle", "Rosulja")
-			61, 63, 65, 66, 67 -> app.thelauncher.designsystem.L10n.tr("Rain", "Kiša")
-			71, 73, 75, 77 -> app.thelauncher.designsystem.L10n.tr("Snow", "Sneg")
-			80, 81, 82 -> app.thelauncher.designsystem.L10n.tr("Showers", "Pljuskovi")
-			85, 86 -> app.thelauncher.designsystem.L10n.tr("Snow showers", "Snežni pljuskovi")
-			95, 96, 99 -> app.thelauncher.designsystem.L10n.tr("Thunderstorm", "Grmljavina")
-			else -> app.thelauncher.designsystem.L10n.tr("Cloudy", "Oblačno")
+			0 -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_clear)
+			1 -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_mostly_clear)
+			2 -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_partly_cloudy)
+			3 -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_cloudy)
+			45, 48 -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_fog)
+			51, 53, 55, 56, 57 -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_drizzle)
+			61, 63, 65, 66, 67 -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_rain)
+			71, 73, 75, 77 -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_snow)
+			80, 81, 82 -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_showers)
+			85, 86 -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_snow_showers)
+			95, 96, 99 -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_thunderstorm)
+			else -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_cloudy)
 		}
 	}
 }

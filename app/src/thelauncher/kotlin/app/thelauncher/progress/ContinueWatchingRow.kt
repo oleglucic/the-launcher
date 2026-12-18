@@ -57,7 +57,7 @@ fun ContinueWatchingRow(
 	modifier: Modifier = Modifier,
 ) {
 	Column(modifier) {
-		BasicText(app.thelauncher.designsystem.L10n.tr("Continue watching", "Nastavi gledanje"), style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
+		BasicText(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.progress_continue_watching), style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
 		Spacer(Modifier.height(8.dp))
 		LazyRow(
 			horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -132,8 +132,8 @@ private fun ConnectSimklCard(state: SimklState, onConnect: () -> Unit) {
 				BasicText("Enter at " + state.url.removePrefix("https://"), style = LauncherType.CardSubtitle, color = { LauncherColors.TextSecondary })
 				BasicText(state.code, style = LauncherType.Clock, color = { LauncherColors.TextPrimary })
 			} else {
-				BasicText(app.thelauncher.designsystem.L10n.tr("Connect Simkl", "Poveži Simkl"), style = LauncherType.CardTitle, color = { LauncherColors.TextPrimary })
-				BasicText(app.thelauncher.designsystem.L10n.tr("to see what you are watching", "da vidiš šta gledaš"), style = LauncherType.CardSubtitle, color = { LauncherColors.TextSecondary })
+				BasicText(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.progress_connect_simkl), style = LauncherType.CardTitle, color = { LauncherColors.TextPrimary })
+				BasicText(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.progress_to_see_what_you_are), style = LauncherType.CardSubtitle, color = { LauncherColors.TextSecondary })
 			}
 		}
 	}
