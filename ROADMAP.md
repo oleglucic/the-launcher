@@ -206,6 +206,13 @@ A locked-down, host-customised experience for guests:
 ## Integrated stream player (long-term goal, requested 2026-12-17, vision 2026-12-18)
 **Vision (Oleg):** the Google TV that's actually useful: search everything, press play, it just
 works: cheaply, natively, automatically. Replaces Nuvio with a built-in, uncluttered experience.
+- **Smart, not settings-heavy (Oleg 2026-12-18):** feature rich, but every feature works out of the
+  box with smart defaults decided from the TV, the connection and what the user does; nothing
+  should need configuring to be good. A "More" / advanced section lets enthusiasts tune everything
+  granularly (stream ranking, codecs, bitrate caps, subtitle style/sync, languages, debrid order).
+- **Research first:** before building, survey the available tech and APIs (Media3 features,
+  Android TV platform APIs, debrid APIs, subtitle services, what Kodi/Stremio/Nuvio/Plex/Infuse do
+  well) and pick what makes it smoothest and lightest on the real TVs.
 - **One search for everything:** launcher search over catalogs (TMDB/Cinemeta) and the user's
   Stremio-protocol addons; results open a clean details page with one "Play" button.
 - **Debrid, connect once:** user connects Real-Debrid / AllDebrid / Premiumize / TorBox on the phone
