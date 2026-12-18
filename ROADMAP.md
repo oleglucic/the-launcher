@@ -339,6 +339,15 @@ Google TV's Settings button opens a quick-settings sidebar (Wi-Fi, picture, soun
 belongs to Google's Home. With our launcher as Home, offer our own frosted sidebar on that button
 (Wi-Fi, inputs, sleep timer, picture mode shortcut, full Settings) if Google's stops working.
 
+## Friendly update card on Android 11 (requested 2026-12-18)
+Android 11 TVs (the family TV) can't self-update silently: Android always shows its own plain
+"Install this update?" prompt, and on 2026-12-18 it was dismissed, so the TV stayed on 0.8.6.
+- Before Android's prompt, show our own frosted card on Home: "The Launcher update ready:
+  what's new in one line. Install now / Later". Only then hand over to Android's prompt.
+- "Later" (or Back) asks again the next day; never interrupts something playing; only on Home.
+- In Serbian/English like the rest; shown only on TVs that need a prompt (Android 11, or a first
+  update installed by adb on newer TVs); Android 12+ TVs keep updating silently.
+
 ## Updates for other apps (requested 2026-12-17)
 The launcher keeps sideloaded apps current, like it updates itself:
 - Watch GitHub releases for TizenTube (reisxd/TizenTubeCobalt) and Nuvio (NuvioMedia/NuvioTV), pick
