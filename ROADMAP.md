@@ -229,8 +229,10 @@ The "music playing" screensaver mode needs a proper pass:
 - **Album covers:** better fetching: full-size art from the media session first, then Spotify's
   API (when connected), then a public lookup (e.g. MusicBrainz/Cover Art Archive, iTunes search) by
   artist + album; cache per album; never a blurry thumbnail upscaled.
-- **Layout:** rethink element placement (cover, title, artist/album, progress, clock) so it's
-  balanced on every screen size and never collides with the clock.
+- **Layout:** keep today's simple layout (cover centred, song + "Album, Artist" bottom left like the
+  photo caption, clock bottom right; Oleg 2026-12-18). Only tailor it for music: background tinted
+  from the cover, an optional thin progress line under the song, sizes/spacing tuned so long titles
+  never reach the clock.
 
 ## Hero carousel pill: smooth fill (noted 2026-12-17)
 The active pill's progress fill steps (it updates 4×/s since 0.8.6, to cut idle redraws) and looks
