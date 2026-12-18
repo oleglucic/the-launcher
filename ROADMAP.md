@@ -223,7 +223,7 @@ action), descriptions, search maybe, and the same polish everywhere (motion, foc
 The 0.8.7 round only fixed scrolling (QR reachable), motion and the YouTube rows.
 
 ## Music screensaver rework (requested 2026-12-18)
-New look (Oleg 2026-12-18): **no cover, no progress bar.** The background is made of the album
+New look (Oleg 2026-12-18): **no cover.** The background is made of the album
 cover's colours: a few large, soft glows that drift slowly on black. Song + "Album, Artist" stay
 bottom left, clock bottom right (same as today).
 - **Colours:** 3–4 dominant/vibrant colours from the cover (androidx Palette), toned down so white
@@ -238,6 +238,9 @@ bottom left, clock bottom right (same as today).
   screen from SecureRandom (OS entropy), new every track; no presets or hand-picked zones.
   Readability is handled by a soft dark scrim behind the text corners, not by moving the glows.
 - Glow size/brightness can follow how much of the cover each colour covers.
+- **Progress:** a hairline (2–3 dp) along the very bottom edge, full screen width, low-opacity white
+  (or a glow colour). One continuous animation per track on the RenderThread; hidden when the app
+  reports no position, paused with the music. Check overscan on each TV. Toggle in settings.
 - **Transitions:** on a new track the old glows fade out while the new set fades in (~1.5 s), and the
   text fades.
 - **Light on the TV:** glows pre-blurred once into a small bitmap (or drawn as radial gradients),
