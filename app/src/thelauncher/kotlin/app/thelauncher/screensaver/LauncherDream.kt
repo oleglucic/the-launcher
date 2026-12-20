@@ -71,7 +71,6 @@ class LauncherDream : DreamService() {
 	private lateinit var clockBox: LinearLayout
 	private lateinit var music: FrameLayout
 	private lateinit var glows: MusicGlows
-	private lateinit var musicProgress: View
 	private lateinit var musicInfo: LinearLayout
 	private lateinit var musicTitle: TextView
 	private lateinit var musicArtist: TextView
@@ -273,7 +272,6 @@ class LauncherDream : DreamService() {
 	// ---- Music -----------------------------------------------------------------------------
 
 	private suspend fun followMusic() {
-		scope.launch { followProgress() }
 		MediaSessions(applicationContext).state()
 			.map { (it as? NowPlaying.Music)?.takeIf { m -> m.playing } }
 			.distinctUntilChanged { a, b -> a?.title == b?.title && a?.artist == b?.artist }
@@ -294,29 +292,6 @@ class LauncherDream : DreamService() {
 						musicInfo.animate().alpha(1f).setDuration(MUSIC_TEXT_MS).start()
 					}.start()
 					music.animate().alpha(1f).setDuration(FADE_MS).start()
-				}
-			}
-	}
-
-	/**
-	 * Hairline along the bottom edge: one linear animation to the end of the track (RenderThread,
-	 * scaleX), restarted only when the session reports a new position, pause or track. Hidden when
-	 * the app reports no duration.
-	 */
-	private suspend fun followProgress() {
-		MediaSessions(applicationContext).state()
-			.map { it as? NowPlaying.Music }
-			.distinctUntilChanged { a, b -> a?.title == b?.title && a?.playing == b?.playing && a?.positionMs == b?.positionMs && a?.durationMs == b?.durationMs && a?.speed == b?.speed }
-			.collect { m ->
-				musicProgress.animate().cancel()
-				val duration = m?.durationMs ?: 0L
-				if (m == null || duration <= 0L) { musicProgress.alpha = 0f; return@collect }
-				val now = m.positionNow().coerceIn(0L, duration)
-				musicProgress.alpha = 1f
-				musicProgress.scaleX = now.toFloat() / duration
-				if (m.playing && m.speed > 0f) {
-					musicProgress.animate().scaleX(1f).setDuration(((duration - now) / m.speed).toLong())
-						.setInterpolator(LinearInterpolator()).start()
 				}
 			}
 	}
@@ -412,8 +387,7 @@ class LauncherDream : DreamService() {
 		})
 
 		// Music: the cover's colours as slow glows on black (no cover); the song and "Album, Artist"
-		// bottom left like a photo caption, the clock stays bottom right, progress as a hairline
-		// along the very bottom edge.
+		// bottom left like a photo caption, the clock stays bottom right.
 		music = FrameLayout(ctx).apply {
 			translationZ = 4f
 			alpha = 0f
@@ -432,13 +406,6 @@ class LauncherDream : DreamService() {
 		music.addView(musicInfo, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply {
 			leftMargin = sideMargin; rightMargin = sideMargin + ClockCorner.let(::dp); this.bottomMargin = bottomMargin
 		})
-		musicProgress = View(ctx).apply {
-			setBackgroundColor(0x80FFFFFF.toInt())
-			pivotX = 0f
-			scaleX = 0f
-			alpha = 0f
-		}
-		music.addView(musicProgress, FrameLayout.LayoutParams(MATCH_PARENT, dp(2), Gravity.BOTTOM))
 		root.addView(music, MATCH_PARENT, MATCH_PARENT)
 		return root
 	}

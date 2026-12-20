@@ -282,9 +282,7 @@ bottom left, clock bottom right (same as today).
   screen from SecureRandom (OS entropy), new every track; no presets or hand-picked zones.
   Readability is handled by a soft dark scrim behind the text corners, not by moving the glows.
 - Glow size/brightness can follow how much of the cover each colour covers.
-- **Progress:** a hairline (2–3 dp) along the very bottom edge, full screen width, low-opacity white
-  (or a glow colour). One continuous animation per track on the RenderThread; hidden when the app
-  reports no position, paused with the music. Check overscan on each TV. Toggle in settings.
+- **No progress line** (tried 2026-12-20, Oleg: too much, not needed).
 - **Transitions:** on a new track the old glows fade out while the new set fades in (~1.5 s), and the
   text fades.
 - **Light on the TV:** glows pre-blurred once into a small bitmap (or drawn as radial gradients),
