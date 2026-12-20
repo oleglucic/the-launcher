@@ -8,6 +8,7 @@ import androidx.compose.foundation.MarqueeSpacing
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,6 +29,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -84,17 +86,23 @@ fun CarouselDots(count: Int, selected: Int, modifier: Modifier = Modifier, progr
 						val placeable = measurable.measure(Constraints.fixed(w, h))
 						layout(w, h) { placeable.place(0, 0) }
 					}
-					.drawBehind {
-						val radius = CornerRadius(size.height / 2)
-						if (active && progress != null) {
-							drawRoundRect(Color.White.copy(alpha = 0.35f), cornerRadius = radius)
-							val p = progress().coerceIn(0f, 1f)
-							if (p > 0f) drawRoundRect(Color.White, size = size.copy(width = size.width * p), cornerRadius = radius)
-						} else {
-							drawRoundRect(Color.White.copy(alpha = alpha.value), cornerRadius = radius)
-						}
-					},
-			)
+					.clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+					.drawBehind { drawRect(Color.White.copy(alpha = if (active && progress != null) 0.35f else alpha.value)) },
+			) {
+				// The fill is drawn once and only scaled in its graphics layer as progress moves:
+				// a smooth glide that costs no redraw (see HeroSection's slideProgress).
+				if (active && progress != null) {
+					Box(
+						Modifier
+							.fillMaxSize()
+							.graphicsLayer {
+								scaleX = progress().coerceIn(0f, 1f)
+								transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+							}
+							.drawBehind { drawRect(Color.White) },
+					)
+				}
+			}
 		}
 	}
 }

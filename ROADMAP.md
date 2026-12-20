@@ -375,7 +375,5 @@ what's missing.
 - Review personal details in repo docs/screenshots before posting.
 
 ## Other open items
-- Route the remote's YouTube button to TizenTube (needs Oleg to press it once), then remove
-  stock YouTube's leftover updates.
 - Baseline profiles in CI; All apps slide (~43 fps) to 60 fps.
 - Tests for Simkl/Spotify parsing and Nuvio links.

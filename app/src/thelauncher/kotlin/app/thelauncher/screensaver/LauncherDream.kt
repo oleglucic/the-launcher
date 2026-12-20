@@ -4,9 +4,6 @@ import android.animation.AnimatorSet
 import android.animation.ObjectAnimator
 import android.graphics.Bitmap
 import android.graphics.Color
-import android.graphics.Outline
-import android.graphics.RenderEffect
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -16,7 +13,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.view.ViewOutlineProvider
 import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -74,8 +70,9 @@ class LauncherDream : DreamService() {
 	private lateinit var credit: TextView
 	private lateinit var clockBox: LinearLayout
 	private lateinit var music: FrameLayout
-	private lateinit var musicBackdrop: ImageView
-	private lateinit var musicArt: ImageView
+	private lateinit var glows: MusicGlows
+	private lateinit var musicProgress: View
+	private lateinit var musicInfo: LinearLayout
 	private lateinit var musicTitle: TextView
 	private lateinit var musicArtist: TextView
 
@@ -276,23 +273,50 @@ class LauncherDream : DreamService() {
 	// ---- Music -----------------------------------------------------------------------------
 
 	private suspend fun followMusic() {
+		scope.launch { followProgress() }
 		MediaSessions(applicationContext).state()
 			.map { (it as? NowPlaying.Music)?.takeIf { m -> m.playing } }
 			.distinctUntilChanged { a, b -> a?.title == b?.title && a?.artist == b?.artist }
 			.collect { m ->
 				if (m == null) {
-					music.animate().alpha(0f).setDuration(FADE_MS).start()
+					music.animate().alpha(0f).setDuration(FADE_MS).withEndAction { glows.clear() }.start()
 					if (slideshow?.isActive != true) slideshow = scope.launch { runSlideshow() }
 				} else {
 					slideshow?.cancel()
-					musicArt.setImageBitmap(m.art)
-					musicBackdrop.setImageBitmap(m.art)
-					musicTitle.text = m.title
-					musicArtist.text = when {
-						m.album != null && m.artist != null -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.media_by, m.album, m.artist)
-						else -> m.album ?: m.artist.orEmpty()
-					}
+					glows.show(m.art)
+					// The song text fades over to the new one.
+					musicInfo.animate().alpha(0f).setDuration(MUSIC_TEXT_MS).withEndAction {
+						musicTitle.text = m.title
+						musicArtist.text = when {
+							m.album != null && m.artist != null -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.media_by, m.album, m.artist)
+							else -> m.album ?: m.artist.orEmpty()
+						}
+						musicInfo.animate().alpha(1f).setDuration(MUSIC_TEXT_MS).start()
+					}.start()
 					music.animate().alpha(1f).setDuration(FADE_MS).start()
+				}
+			}
+	}
+
+	/**
+	 * Hairline along the bottom edge: one linear animation to the end of the track (RenderThread,
+	 * scaleX), restarted only when the session reports a new position, pause or track. Hidden when
+	 * the app reports no duration.
+	 */
+	private suspend fun followProgress() {
+		MediaSessions(applicationContext).state()
+			.map { it as? NowPlaying.Music }
+			.distinctUntilChanged { a, b -> a?.title == b?.title && a?.playing == b?.playing && a?.positionMs == b?.positionMs && a?.durationMs == b?.durationMs && a?.speed == b?.speed }
+			.collect { m ->
+				musicProgress.animate().cancel()
+				val duration = m?.durationMs ?: 0L
+				if (m == null || duration <= 0L) { musicProgress.alpha = 0f; return@collect }
+				val now = m.positionNow().coerceIn(0L, duration)
+				musicProgress.alpha = 1f
+				musicProgress.scaleX = now.toFloat() / duration
+				if (m.playing && m.speed > 0f) {
+					musicProgress.animate().scaleX(1f).setDuration(((duration - now) / m.speed).toLong())
+						.setInterpolator(LinearInterpolator()).start()
 				}
 			}
 	}
@@ -387,48 +411,41 @@ class LauncherDream : DreamService() {
 			rightMargin = sideMargin; this.bottomMargin = bottomMargin
 		})
 
-		// Music: blurred, dimmed art fills the screen; the cover and track sit in the middle.
+		// Music: the cover's colours as slow glows on black (no cover); the song and "Album, Artist"
+		// bottom left like a photo caption, the clock stays bottom right, progress as a hairline
+		// along the very bottom edge.
 		music = FrameLayout(ctx).apply {
 			translationZ = 4f
 			alpha = 0f
 			setBackgroundColor(Color.BLACK)
 		}
-		musicBackdrop = image().apply {
-			// Blur needs Android 12; on 11 the dimmed art alone still works as a backdrop.
-			if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-				setRenderEffect(RenderEffect.createBlurEffect(80f, 80f, Shader.TileMode.CLAMP))
-			}
-			alpha = 0.45f
-		}
-		music.addView(musicBackdrop, MATCH_PARENT, MATCH_PARENT)
-		val column = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
-		musicArt = ImageView(ctx).apply {
-			scaleType = ImageView.ScaleType.CENTER_CROP
-			clipToOutline = true
-			outlineProvider = object : ViewOutlineProvider() {
-				override fun getOutline(view: View, outline: Outline) =
-					outline.setRoundRect(0, 0, view.width, view.height, 8f * resources.displayMetrics.density)
-			}
-			elevation = dp(12).toFloat()
-		}
-		// Same layout as the photos: the cover in the middle (a little above centre), the song and
-		// "Album, Artist" bottom left in the caption styles, the clock stays bottom right.
-		column.addView(musicArt, LinearLayout.LayoutParams(dp(320), dp(320)))
-		music.addView(column, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER).apply { this.bottomMargin = dp(40) })
-		val musicInfo = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-		musicTitle = text(20f, Color.WHITE, sans, Typeface.BOLD)
+		glows = MusicGlows(music)
+		// Soft shade along the bottom so the text and clock read on any glow.
+		music.addView(View(ctx).apply {
+			background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0x00000000, 0x40000000, 0x99000000.toInt()))
+		}, MATCH_PARENT, MATCH_PARENT)
+		musicInfo = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+		musicTitle = text(20f, Color.WHITE, sans, Typeface.BOLD).apply { maxLines = 2 }
 		musicArtist = text(13f, 0xB3FFFFFF.toInt(), sans)
 		musicInfo.addView(musicTitle)
 		musicInfo.addView(musicArtist)
 		music.addView(musicInfo, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply {
 			leftMargin = sideMargin; rightMargin = sideMargin + ClockCorner.let(::dp); this.bottomMargin = bottomMargin
 		})
+		musicProgress = View(ctx).apply {
+			setBackgroundColor(0x80FFFFFF.toInt())
+			pivotX = 0f
+			scaleX = 0f
+			alpha = 0f
+		}
+		music.addView(musicProgress, FrameLayout.LayoutParams(MATCH_PARENT, dp(2), Gravity.BOTTOM))
 		root.addView(music, MATCH_PARENT, MATCH_PARENT)
 		return root
 	}
 
 	private companion object {
 		const val FADE_MS = 3_000L
+		const val MUSIC_TEXT_MS = 600L
 		/** Room kept free for the clock + date at the bottom right (dp). */
 		const val ClockCorner = 200
 		const val CAPTION_MS = 6_000L
