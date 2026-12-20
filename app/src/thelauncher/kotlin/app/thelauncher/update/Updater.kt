@@ -71,6 +71,8 @@ class Updater(private val context: Context) {
 	 * newer one arrives.
 	 */
 	fun installIfReady() {
+		// Android 11 asks before every update: never in the background, Home offers it (UpdateCard).
+		if (promptNeeded) return
 		val sha = prefs.getString(KEY_READY_SHA, null) ?: return
 		if (prefs.getString(KEY_FAILED_SHA, null) == sha) return
 		// The system's "install update?" prompt (always shown on Android 11) was declined or
@@ -100,6 +102,28 @@ class Updater(private val context: Context) {
 			Timber.i("Installing update…")
 		}.onFailure { Timber.w(it, "Update install failed; will retry") }
 	}
+
+	/** Android 11 and older can't update without the system's prompt. */
+	val promptNeeded: Boolean get() = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+
+	/** Version to offer on Home's update card, or null (Android 12+, nothing ready, or "Later" today). */
+	fun offer(): String? {
+		if (!promptNeeded) return null
+		val sha = prefs.getString(KEY_READY_SHA, null) ?: return null
+		if (prefs.getString(KEY_FAILED_SHA, null) == sha) return null
+		if (System.currentTimeMillis() - prefs.getLong(KEY_DECLINED_AT, 0L) < CHECK_EVERY_MS) return null
+		return readyVersion
+	}
+
+	/** "Install now" on the card: Android's prompt follows right away. */
+	fun installNow() {
+		val sha = prefs.getString(KEY_READY_SHA, null) ?: return
+		confirmNow = true
+		Thread({ install(sha) }, "launcher-update").start()
+	}
+
+	/** "Later" / Back on the card: ask again tomorrow. */
+	fun later() = markDeclined(context)
 
 	/** If the system wanted a confirmation, show it now (Home is in front). */
 	fun showPendingConfirmation(): Boolean {
@@ -191,6 +215,9 @@ class Updater(private val context: Context) {
 
 		/** Set by [UpdateStatusReceiver] when the system wants the user to confirm. */
 		@Volatile var pendingConfirmation: Intent? = null
+
+		/** Set by [installNow]: the user is waiting, so show the system's prompt at once. */
+		@Volatile var confirmNow = false
 	}
 }
 
@@ -200,7 +227,14 @@ class UpdateStatusReceiver : BroadcastReceiver() {
 		when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999)) {
 			PackageInstaller.STATUS_PENDING_USER_ACTION -> {
 				@Suppress("DEPRECATION")
-				Updater.pendingConfirmation = intent.getParcelableExtra(Intent.EXTRA_INTENT)
+				val confirm: Intent? = intent.getParcelableExtra(Intent.EXTRA_INTENT)
+				if (Updater.confirmNow && confirm != null) {
+					Updater.confirmNow = false
+					runCatching { context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+						.onFailure { Updater.pendingConfirmation = confirm }
+					return
+				}
+				Updater.pendingConfirmation = confirm
 				Timber.i("Update needs a one-time confirmation; shown next time Home opens")
 			}
 			PackageInstaller.STATUS_SUCCESS -> Timber.i("Update installed")

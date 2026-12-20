@@ -44,6 +44,8 @@ import timber.log.Timber
 class HomeActivity : ComponentActivity() {
 	private val model by lazy { LauncherModel(applicationContext, lifecycleScope) }
 	private val homeFocusNonce = mutableIntStateOf(0)
+	/** Android 11: the update card's version, or null when there's nothing to offer. */
+	private val updateOffer = mutableStateOf<String?>(null)
 	private val updater by lazy { app.thelauncher.update.Updater(applicationContext) }
 	private var simklSignIn: Job? = null
 	/** Set when Home keeps crashing: shows [app.thelauncher.safety.SafeHome] and touches nothing else. */
@@ -189,6 +191,7 @@ class HomeActivity : ComponentActivity() {
 			val nowPlaying = session.let { s -> if (s is NowPlaying.Music && s.upNext.isEmpty() && webQueue.isNotEmpty()) s.copy(upNext = webQueue) else s }
 			val media = remember(heroItems, progress, simklState, nowPlaying) { HomeMedia(heroItems, model.hero.catalogLabel, progress, simklState, nowPlaying) }
 			LauncherTheme {
+				androidx.compose.foundation.layout.Box {
 				HomeRoot(
 					items = items,
 					dock = dock,
@@ -200,6 +203,14 @@ class HomeActivity : ComponentActivity() {
 					fullScreenHero = fullScreenHero.value,
 					dockBelowHero = dockBelowHero.value,
 				)
+				updateOffer.value?.let { version ->
+					app.thelauncher.update.UpdateCard(
+						version = version,
+						onInstall = { updateOffer.value = null; updater.installNow() },
+						onLater = { updateOffer.value = null; updater.later(); homeFocusNonce.intValue++ },
+					)
+				}
+				}
 			}
 		}
 	}
@@ -232,6 +243,7 @@ class HomeActivity : ComponentActivity() {
 		// and (once a day) look for a new release in the background.
 		updater.showPendingConfirmation()
 		updater.announceIfUpdated()
+		updateOffer.value = updater.offer()
 		lifecycleScope.launch { updater.checkIfDue() }
 		// Opt-in reports only (off by default): a pending crash, and yesterday's summary once a day.
 		lifecycleScope.launch { app.thelauncher.diag.Reports.sendPending(applicationContext) }
