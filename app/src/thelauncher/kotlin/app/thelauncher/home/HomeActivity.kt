@@ -44,6 +44,8 @@ import timber.log.Timber
 class HomeActivity : ComponentActivity() {
 	private val model by lazy { LauncherModel(applicationContext, lifecycleScope) }
 	private val homeFocusNonce = mutableIntStateOf(0)
+	/** Android 11: the update card's version, or null when there's nothing to offer. */
+	private val updateOffer = mutableStateOf<String?>(null)
 	private val updater by lazy { app.thelauncher.update.Updater(applicationContext) }
 	private var simklSignIn: Job? = null
 	/** Set when Home keeps crashing: shows [app.thelauncher.safety.SafeHome] and touches nothing else. */
@@ -124,6 +126,7 @@ class HomeActivity : ComponentActivity() {
 		CrashGuard.install(applicationContext)
 		app.thelauncher.diag.Diagnostics.init(applicationContext)
 		super.onCreate(savedInstanceState)
+		app.thelauncher.update.QuietInstall.init(this, updater)
 		// Start time: from the process starting to Home's first frame (cold starts only).
 		if (coldStart) {
 			coldStart = false
@@ -188,6 +191,7 @@ class HomeActivity : ComponentActivity() {
 			val nowPlaying = session.let { s -> if (s is NowPlaying.Music && s.upNext.isEmpty() && webQueue.isNotEmpty()) s.copy(upNext = webQueue) else s }
 			val media = remember(heroItems, progress, simklState, nowPlaying) { HomeMedia(heroItems, model.hero.catalogLabel, progress, simklState, nowPlaying) }
 			LauncherTheme {
+				androidx.compose.foundation.layout.Box {
 				HomeRoot(
 					items = items,
 					dock = dock,
@@ -199,6 +203,14 @@ class HomeActivity : ComponentActivity() {
 					fullScreenHero = fullScreenHero.value,
 					dockBelowHero = dockBelowHero.value,
 				)
+				updateOffer.value?.let { version ->
+					app.thelauncher.update.UpdateCard(
+						version = version,
+						onInstall = { updateOffer.value = null; updater.installNow() },
+						onLater = { updateOffer.value = null; updater.later(); homeFocusNonce.intValue++ },
+					)
+				}
+				}
 			}
 		}
 	}
@@ -231,6 +243,7 @@ class HomeActivity : ComponentActivity() {
 		// and (once a day) look for a new release in the background.
 		updater.showPendingConfirmation()
 		updater.announceIfUpdated()
+		updateOffer.value = updater.offer()
 		lifecycleScope.launch { updater.checkIfDue() }
 		// Opt-in reports only (off by default): a pending crash, and yesterday's summary once a day.
 		lifecycleScope.launch { app.thelauncher.diag.Reports.sendPending(applicationContext) }
@@ -247,8 +260,7 @@ class HomeActivity : ComponentActivity() {
 		jankStats?.isTrackingEnabled = false
 		app.thelauncher.diag.Diagnostics.flush(force = false)
 		simklSignIn?.cancel() // the PIN code is only polled while Home is on screen
-		// You just opened another app: the best moment to install a downloaded update unnoticed.
-		if (!isChangingConfigurations) runCatching { updater.installIfReady() }
+		// A downloaded update installs later, unnoticed: see QuietInstall.
 		super.onStop()
 	}
 

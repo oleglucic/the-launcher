@@ -62,6 +62,7 @@ import app.thelauncher.images.Images
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Darkening at the left edge, behind the hero title and the clock. */
 const val LEFT_SCRIM = 0.82f
@@ -153,19 +154,29 @@ fun HeroContent(
 
 	// Time left on this slide, shown by the active dot: counts from the later of the last slide
 	// change and the last key press (that's when the auto-advance timer restarts); empty while
-	// paused. Small linear steps, drawn only (no recomposition).
+	// paused. One smooth linear animation per slide; the dot reads it only in its graphics layer
+	// (scaleX), so each frame is a RenderThread property change: no recomposition, no redraw.
 	val slideProgress = remember { androidx.compose.animation.core.Animatable(0f) }
 	LaunchedEffect(items.size) {
 		if (items.size < 2) return@LaunchedEffect
 		lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-			// 4 updates a second, no per-frame animation: the bar moves ~2 px/s, so it looks the same,
-			// and an idle Home redraws ~4 times a second instead of ~60.
+			var shown: Pair<Long, Boolean>? = null
+			var run: kotlinx.coroutines.Job? = null
 			while (true) {
 				val start = maxOf(idle.lastSlideAt, idle.lastInputAt)
-				val target = if (idle.paused) 0f
-				else ((System.currentTimeMillis() - start).toFloat() / LauncherMotion.CarouselInterval).coerceIn(0f, 1f)
-				if (target != slideProgress.value) slideProgress.snapTo(target)
-				delay(250)
+				val now = start to idle.paused
+				if (now != shown) {
+					shown = now
+					run?.cancel()
+					run = launch {
+						if (idle.paused) { slideProgress.snapTo(0f); return@launch }
+						val elapsed = (System.currentTimeMillis() - start).coerceAtLeast(0L)
+						slideProgress.snapTo((elapsed.toFloat() / LauncherMotion.CarouselInterval).coerceIn(0f, 1f))
+						val left = (LauncherMotion.CarouselInterval - elapsed).coerceAtLeast(0L)
+						slideProgress.animateTo(1f, androidx.compose.animation.core.tween(left.toInt(), easing = androidx.compose.animation.core.LinearEasing))
+					}
+				}
+				delay(250) // only notices slide changes, key presses and pauses; the fill animates itself
 			}
 		}
 	}

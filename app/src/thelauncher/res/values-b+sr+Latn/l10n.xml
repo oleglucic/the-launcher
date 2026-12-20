@@ -123,4 +123,8 @@
 	<string name="weather_sunset">Zalazak</string>
 	<string name="weather_thunderstorm">Grmljavina</string>
 	<string name="weather_wrong_place_pick_yours_on">Pogrešno mesto? Izaberi svoje na stranici za podešavanje na telefonu (Podešavanja launchera → QR).</string>
+	<string name="update_card_title">Ažuriranje je spremno</string>
+	<string name="update_card_body">The Launcher %1$s je spreman. Kad pritisneš Instaliraj, TV će još jednom tražiti potvrdu.</string>
+	<string name="update_card_install">Instaliraj sada</string>
+	<string name="update_card_later">Kasnije</string>
 </resources>

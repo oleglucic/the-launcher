@@ -123,4 +123,8 @@
 	<string name="weather_sunset">Sunset</string>
 	<string name="weather_thunderstorm">Thunderstorm</string>
 	<string name="weather_wrong_place_pick_yours_on">Wrong place? Pick yours on the phone setup page (Launcher settings → QR).</string>
+	<string name="update_card_title">Update ready</string>
+	<string name="update_card_body">The Launcher %1$s is ready. After you press Install, the TV asks once more to confirm.</string>
+	<string name="update_card_install">Install now</string>
+	<string name="update_card_later">Later</string>
 </resources>
