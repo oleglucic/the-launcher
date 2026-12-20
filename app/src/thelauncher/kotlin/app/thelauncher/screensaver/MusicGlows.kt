@@ -38,7 +38,7 @@ class MusicGlows(private val host: FrameLayout) {
 				background = GradientDrawable().apply {
 					gradientType = GradientDrawable.RADIAL_GRADIENT
 					gradientRadius = size / 2f
-					colors = intArrayOf(color, Color.argb(Color.alpha(color) / 3, Color.red(color), Color.green(color), Color.blue(color)), Color.TRANSPARENT)
+					setColors(intArrayOf(color, Color.argb(Color.alpha(color) / 3, Color.red(color), Color.green(color), Color.blue(color)), Color.TRANSPARENT))
 				}
 				alpha = 0.55f + 0.3f * random.nextFloat()
 				// Anywhere on screen; a glow may hang half off an edge.
