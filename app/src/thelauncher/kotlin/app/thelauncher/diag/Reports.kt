@@ -27,6 +27,8 @@ import java.util.UUID
  * - crashes: exception type, message and stack trace (our code's frames), on the next start;
  * - once a day, the previous day's summary from [Diagnostics] (start time, memory, smoothness,
  *   crash and network-failure counts, feature counts);
+ * - which features are on (on/off, counts, installed streaming apps: [SetupSnapshot]);
+ * - where warnings come from (exception type + our file:line, as counts; no message text);
  * - app version, device model, Android version and a random install id (no account, no IP use).
  * Never sent: keys, tokens, addon URLs, titles, watch history, location, the log text.
  *
@@ -101,8 +103,11 @@ object Reports {
 		})
 	}
 
-	private fun summaryEvent(context: Context, day: String, json: String) =
-		report(context, "summary", day, runCatching { Http.json.parseToJsonElement(json) as JsonObject }.getOrDefault(JsonObject(emptyMap())))
+	private fun summaryEvent(context: Context, day: String, json: String): JsonObject {
+		val stats = runCatching { Http.json.parseToJsonElement(json) as JsonObject }.getOrDefault(JsonObject(emptyMap()))
+		// Today's setup next to the day's numbers (features on/off, counts, installed services).
+		return report(context, "summary", day, JsonObject(stats + ("setup" to SetupSnapshot.of(context))))
+	}
 
 	// ---- Transport ------------------------------------------------------------------------
 

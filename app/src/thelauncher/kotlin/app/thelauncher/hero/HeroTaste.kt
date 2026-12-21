@@ -24,6 +24,7 @@ object HeroTaste {
 
 	fun record(context: Context, item: HeroItem) {
 		val b = bucket()
+		app.thelauncher.diag.Diagnostics.count("taste_play:$b")
 		val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 		prefs.edit {
 			putInt("$b:plays", prefs.getInt("$b:plays", 0) + 1)

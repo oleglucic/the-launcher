@@ -31,6 +31,7 @@ object HiddenApps {
 		prefs.edit {
 			putStringSet("defaults_seen", seen + fresh.map { it.key })
 			if (hide.isNotEmpty()) putStringSet(KEY, keys(context) + hide)
+			if (hide.isNotEmpty()) app.thelauncher.diag.Diagnostics.count("apps_hidden_by_default", hide.size.toLong())
 		}
 	}
 

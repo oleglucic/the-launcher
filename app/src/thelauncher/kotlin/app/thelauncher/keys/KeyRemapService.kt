@@ -38,7 +38,7 @@ class KeyRemapService : AccessibilityService() {
 				val panel = app.thelauncher.config.LauncherConfig(this).settingsButtonPanel
 				runCatching {
 					startActivity(
-						(if (panel) Intent(this, app.thelauncher.settings.QuickPanelActivity::class.java) else Intent(android.provider.Settings.ACTION_SETTINGS))
+						(if (panel) Intent(this, app.thelauncher.settings.QuickPanelActivity::class.java).putExtra(app.thelauncher.settings.QuickPanelActivity.EXTRA_FROM, "button") else Intent(android.provider.Settings.ACTION_SETTINGS))
 							.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
 					)
 				}.onFailure { Timber.w(it, "Can't open Settings") }

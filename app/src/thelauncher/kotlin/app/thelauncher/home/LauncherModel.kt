@@ -98,13 +98,14 @@ class LauncherModel(private val context: Context, private val scope: CoroutineSc
 
 	fun removeFromDock(key: String) = saveDock(dock.value.map { it.key } - key)
 
-	fun removeProgress(item: ProgressItem) { app.thelauncher.progress.HiddenProgress.remove(context, item); progressEdits.value++ }
-	fun hideShow(item: ProgressItem) { app.thelauncher.progress.HiddenProgress.hideShow(context, item); progressEdits.value++ }
+	fun removeProgress(item: ProgressItem) { app.thelauncher.diag.Diagnostics.count("progress_remove"); app.thelauncher.progress.HiddenProgress.remove(context, item); progressEdits.value++ }
+	fun hideShow(item: ProgressItem) { app.thelauncher.diag.Diagnostics.count("progress_hide_show"); app.thelauncher.progress.HiddenProgress.hideShow(context, item); progressEdits.value++ }
 	/** Settings may have shown a hidden show again: re-filter on Home resume. */
 	fun refreshProgress() { progressEdits.value++ }
 
 	/** Hide from All apps and the dock (its dock place comes back with it). */
 	fun hide(key: String) {
+		app.thelauncher.diag.Diagnostics.count("app_hide")
 		app.thelauncher.apps.HiddenApps.hide(context, key)
 		_items.value = _items.value.filter { it.key != key }
 	}

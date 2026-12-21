@@ -36,7 +36,10 @@ object Providers {
 	suspend fun lists(context: Context): List<List<HeroItem>> {
 		val config = LauncherConfig(context)
 		return ALL.filter { it.configured(config) }.flatMap { p ->
-			runCatching { p.items(config) }.onFailure { Timber.w(it, "Provider %s failed", p.id) }.getOrDefault(emptyList())
+			runCatching { p.items(config) }
+				.onSuccess { lists -> app.thelauncher.diag.Diagnostics.gauge("provider_items:${p.id}", lists.sumOf { it.size }.toLong()) }
+				.onFailure { app.thelauncher.diag.Diagnostics.count("provider_fail:${p.id}"); Timber.w(it, "Provider %s failed", p.id) }
+				.getOrDefault(emptyList())
 		}
 	}
 

@@ -27,6 +27,7 @@ object SetupBackup {
 	private val SKIPPED = setOf("tmdb_key", "simkl_client_id", "translator_key", "unsplash_key", "youtube_key", "move_input", "mdblist_key")
 
 	fun export(context: Context): String {
+		app.thelauncher.diag.Diagnostics.count("setup_export")
 		val config = context.getSharedPreferences("config", Context.MODE_PRIVATE)
 		val manual = context.getSharedPreferences("location", Context.MODE_PRIVATE).getString("manual", null)
 		return buildJsonObject {

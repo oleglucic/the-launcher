@@ -236,10 +236,12 @@ class HomeActivity : ComponentActivity() {
 						primary = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.ps_nudge_switch),
 						onPrimary = {
 							psCard = false
-							model.playStation.find()?.let { runCatching { startActivity(model.playStation.switchIntent(it)) } }
+							app.thelauncher.diag.Diagnostics.count("ps_nudge_switch")
+							model.playStation.find()?.let { runCatching { startActivity(model.playStation.switchIntent(it)) }.onFailure { e -> timber.log.Timber.w(e, "PlayStation switch failed") } }
+								?: app.thelauncher.diag.Diagnostics.count("ps_nudge_no_input")
 						},
 						secondary = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.update_card_later),
-						onDismiss = { psCard = false; homeFocusNonce.intValue++ },
+						onDismiss = { psCard = false; homeFocusNonce.intValue++; app.thelauncher.diag.Diagnostics.count("ps_nudge_later") },
 					)
 				}
 				updateOffer.value?.let { version ->

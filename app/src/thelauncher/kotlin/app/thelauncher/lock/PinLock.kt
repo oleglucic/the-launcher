@@ -53,14 +53,20 @@ object PinLock {
 	fun set(context: Context, pin: String) {
 		val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
 		prefs(context).edit { putString("salt", salt); putString("hash", hash(salt, pin)) }
+		app.thelauncher.diag.Diagnostics.count("pin_set")
 	}
 
-	fun clear(context: Context) = prefs(context).edit { remove("salt"); remove("hash") }
+	fun clear(context: Context) {
+		prefs(context).edit { remove("salt"); remove("hash") }
+		app.thelauncher.diag.Diagnostics.count("pin_cleared")
+	}
 
 	fun check(context: Context, pin: String): Boolean {
 		val p = prefs(context)
 		val salt = p.getString("salt", null) ?: return true
-		return MessageDigest.isEqual(hash(salt, pin).toByteArray(), (p.getString("hash", null) ?: "").toByteArray())
+		val ok = MessageDigest.isEqual(hash(salt, pin).toByteArray(), (p.getString("hash", null) ?: "").toByteArray())
+		app.thelauncher.diag.Diagnostics.count(if (ok) "pin_ok" else "pin_wrong")
+		return ok
 	}
 
 	private fun hash(salt: String, pin: String) =

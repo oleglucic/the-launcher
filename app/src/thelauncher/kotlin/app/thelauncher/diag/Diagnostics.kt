@@ -48,9 +48,9 @@ object Diagnostics {
 
 	/** What Home shows (home, allapps, weather); set by Home's UI. */
 	@Volatile var homeScreen: String = "home"
-	/** Launcher settings in front (its own window, tracked separately). */
-	@Volatile var inSettings: Boolean = false
-	private val screen: String get() = if (inSettings) "settings" else homeScreen
+	/** A panel in its own window in front ("settings", "quick"), tracked separately; null = Home. */
+	@Volatile var panel: String? = null
+	private val screen: String get() = panel ?: homeScreen
 	private var lastFlush = 0L
 
 	/** count = events; sum/max for timings and gauges (average = sum / count). */
@@ -187,12 +187,16 @@ object Diagnostics {
 				append('\n')
 			}
 			io.execute { append(line) }
-			if (priority >= Log.WARN && t != null) count("warn:" + t.javaClass.simpleName + where(t))
+			// Counted for reports by type and place only (the message text stays on the TV).
+			if (priority >= Log.WARN) {
+				val kind = if (priority >= Log.ERROR) "error:" else "warn:"
+				count(kind + (if (t != null) t.javaClass.simpleName + where(t) else "log" + where(Throwable())))
+			}
 		}
 
 		/** "@HeroRepository.kt:120": the first frame in our own code, so a warning says where it came from. */
 		private fun where(t: Throwable): String {
-			val f = t.stackTrace.firstOrNull { it.className.startsWith("app.thelauncher.") } ?: return ""
+			val f = t.stackTrace.firstOrNull { it.className.startsWith("app.thelauncher.") && !it.className.startsWith("app.thelauncher.diag.") } ?: return ""
 			return "@" + (f.fileName ?: f.className.substringAfterLast('.')) + ":" + f.lineNumber
 		}
 

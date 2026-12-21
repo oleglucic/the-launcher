@@ -167,4 +167,5 @@
 	<string name="settings_time_of_day_hint">Leans toward what you play at this hour; learned on this TV only</string>
 	<string name="settings_ps_nudge">PlayStation card</string>
 	<string name="settings_settings_button">Remote\'s Settings button</string>
+	<string name="quick_more">More</string>
 </resources>

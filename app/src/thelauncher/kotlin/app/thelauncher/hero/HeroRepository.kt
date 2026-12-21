@@ -159,7 +159,8 @@ class HeroRepository(context: Context) {
 	 */
 	private fun pick(pool: List<HeroItem>): List<HeroItem> {
 		val seen = if (config.hideSeen) app.thelauncher.progress.SimklLists.seen(appContext) else emptySet()
-		val fresh = pool.filter { it.id.substringBefore(":").let { id -> id !in seen } && it.id !in seen }.ifEmpty { pool }
+		val fresh = pool.filter { it.id !in seen }.ifEmpty { pool }
+		if (seen.isNotEmpty()) app.thelauncher.diag.Diagnostics.gauge("hero_seen_left_out", (pool.size - fresh.size).toLong())
 		return if (config.timeOfDay) HeroTaste.pick(appContext, fresh, SHOWN) else fresh.shuffled().take(SHOWN)
 	}
 
@@ -170,17 +171,19 @@ class HeroRepository(context: Context) {
 	 * service list on this TV has them.
 	 */
 	private suspend fun fetchAll(manifest: String, installed: List<String>): List<HeroItem> = coroutineScope {
-		val main = async { runCatching { fetchCatalogs(manifest, config.catalogNames, primary = true) }.onFailure { Timber.w(it, "Main addon failed") }.getOrDefault(emptyList()) }
+		val started = android.os.SystemClock.elapsedRealtime()
+		val main = async { runCatching { fetchCatalogs(manifest, config.catalogNames, primary = true) }.onFailure { app.thelauncher.diag.Diagnostics.count("hero_src_fail:main"); Timber.w(it, "Main addon failed") }.getOrDefault(emptyList()) }
 		val extra = config.extraAddons.map { line ->
 			async {
 				val url = line.substringBefore('|').trim()
 				val names = line.substringAfter('|', "").split(',').map { it.trim() }.filter { it.isNotEmpty() }
-				runCatching { fetchCatalogs(url, names, primary = false) }.onFailure { Timber.w(it, "Addon %s failed", url) }.getOrDefault(emptyList())
+				runCatching { fetchCatalogs(url, names, primary = false) }.onFailure { app.thelauncher.diag.Diagnostics.count("hero_src_fail:addon"); Timber.w(it, "Extra addon failed") }.getOrDefault(emptyList())
 			}
 		}
 		// Streaming Catalogs (public): trending per installed service, also used for "Watch on".
-		val services = app.thelauncher.sources.StreamingServices.ALL
+		val serviceTargets = app.thelauncher.sources.StreamingServices.ALL
 			.mapNotNull { s -> s.catalog?.let { code -> s.packages.firstOrNull { it in installed }?.let { pkg -> Triple(s, code, pkg) } } }
+		val services = serviceTargets
 			.map { (s, code, pkg) ->
 				async {
 					val label = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.hero_popular_on, s.name)
@@ -189,7 +192,8 @@ class HeroRepository(context: Context) {
 							fetchCatalog(app.thelauncher.sources.StreamingServices.CATALOGS_ADDON, kotlinx.serialization.json.buildJsonObject {
 								put("id", JsonPrimitive(code)); put("type", JsonPrimitive(type)); put("name", JsonPrimitive(label))
 							})
-						}.getOrDefault(emptyList()).take(20)
+						}.onFailure { app.thelauncher.diag.Diagnostics.count("hero_src_fail:service:${s.name}"); Timber.w(it, "Service list %s %s failed", s.name, type) }
+							.getOrDefault(emptyList()).take(20)
 					}.map { it.copy(watchOn = pkg) }
 				}
 			}
@@ -203,12 +207,21 @@ class HeroRepository(context: Context) {
 			if (config.watchlistInHero) add(app.thelauncher.progress.SimklLists.watchlist(appContext).shuffled().take(30))
 			addAll(providers.await())
 		}.filter { it.isNotEmpty() }
+		// Per source: how many titles it gave (average over the day's refreshes); a 0 = it failed.
+		app.thelauncher.diag.Diagnostics.gauge("hero_src:main", main.await().size.toLong())
+		extra.forEach { app.thelauncher.diag.Diagnostics.gauge("hero_src:addon", it.await().size.toLong()) }
+		serviceLists.forEachIndexed { i, list -> app.thelauncher.diag.Diagnostics.gauge("hero_src:service:" + serviceTargets[i].first.name, list.size.toLong()) }
+		if (config.watchlistInHero) app.thelauncher.diag.Diagnostics.gauge("hero_src:watchlist", app.thelauncher.progress.SimklLists.watchlist(appContext).size.toLong())
 		check(lists.isNotEmpty()) { "No hero source returned titles" }
 		val mixed = LinkedHashMap<String, HeroItem>()
 		for (i in 0 until (lists.maxOfOrNull { it.size } ?: 0)) {
 			for (list in lists) list.getOrNull(i)?.let { mixed.putIfAbsent(it.id, it) }
 		}
-		mixed.values.map { if (it.watchOn == null && config.watchOn) it.copy(watchOn = watchOn[it.id]) else it }.take(POOL_MAX)
+		mixed.values.map { if (it.watchOn == null && config.watchOn) it.copy(watchOn = watchOn[it.id]) else it }.take(POOL_MAX).also { pool ->
+			app.thelauncher.diag.Diagnostics.gauge("hero_pool", pool.size.toLong())
+			app.thelauncher.diag.Diagnostics.gauge("hero_pool_watch_on", pool.count { it.watchOn != null }.toLong())
+			app.thelauncher.diag.Diagnostics.timing("hero_fetch_ms", android.os.SystemClock.elapsedRealtime() - started)
+		}
 	}
 
 	private fun readCatalog(): List<HeroItem> = runCatching {

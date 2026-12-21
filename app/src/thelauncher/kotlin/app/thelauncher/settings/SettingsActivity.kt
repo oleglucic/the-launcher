@@ -109,13 +109,13 @@ class SettingsActivity : ComponentActivity() {
 
 	override fun onResume() {
 		super.onResume()
-		app.thelauncher.diag.Diagnostics.inSettings = true
+		app.thelauncher.diag.Diagnostics.panel = "settings"
 		jankStats?.isTrackingEnabled = true
 	}
 
 	override fun onPause() {
 		jankStats?.isTrackingEnabled = false
-		app.thelauncher.diag.Diagnostics.inSettings = false
+		app.thelauncher.diag.Diagnostics.panel = null
 		super.onPause()
 	}
 
@@ -128,20 +128,7 @@ class SettingsActivity : ComponentActivity() {
 		// Smoothness of this screen too (its own window), counted as "settings".
 		jankStats = runCatching { androidx.metrics.performance.JankStats.createAndTrack(window) { app.thelauncher.diag.Diagnostics.frame(it.isJank) } }.getOrNull()
 		hero.items // creates the shared hero repository, which refetches when settings change here
-		// System blur behind this window where the TV supports it (Android 12+; many TVs don't).
-		// Google's guidance: listen for changes (battery saver, video modes can turn it off) and keep
-		// two looks: lighter panel + softer dim with blur, denser panel + stronger dim without.
-		if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-			window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-			window.attributes = window.attributes.apply { blurBehindRadius = 48 }
-			getSystemService(android.view.WindowManager::class.java)?.addCrossWindowBlurEnabledListener(mainExecutor) { enabled ->
-				windowBlur.value = enabled
-			}
-		}
-		// Otherwise (and on Android 11): our own frosted glass from the picture Home is showing.
-		app.thelauncher.designsystem.HomeBackdrop.url?.let { url ->
-			lifecycleScope.launch { frost.value = runCatching { app.thelauncher.designsystem.Frost.blurred(this@SettingsActivity, url) }.getOrNull() }
-		}
+		panelWindow(windowBlur, frost)
 		setContent {
 			val simklState by simkl.state.collectAsState()
 			val spotifyConnected by spotify.connected.collectAsState()
@@ -210,13 +197,6 @@ class SettingsActivity : ComponentActivity() {
 		}
 	}
 
-	private fun noWindowAnimation(open: Boolean) {
-		if (android.os.Build.VERSION.SDK_INT >= 34) {
-			overrideActivityTransition(if (open) OVERRIDE_TRANSITION_OPEN else OVERRIDE_TRANSITION_CLOSE, 0, 0)
-		} else {
-			@Suppress("DEPRECATION") overridePendingTransition(0, 0)
-		}
-	}
 
 	override fun onStart() {
 		super.onStart()
@@ -255,7 +235,9 @@ class SettingsActivity : ComponentActivity() {
 			)
 			req.path == "/api/setup" -> SetupServer.Response(200, "application/json; charset=utf-8", app.thelauncher.config.SetupBackup.export(applicationContext))
 			req.method == "POST" && req.path == "/api/setup" -> {
-				val n = runCatching { app.thelauncher.config.SetupBackup.import(applicationContext, req.body) }.getOrElse { return err(it.message ?: "Not a setup file") }
+				val n = runCatching { app.thelauncher.config.SetupBackup.import(applicationContext, req.body) }
+					.onSuccess { app.thelauncher.diag.Diagnostics.count("setup_import") }
+					.getOrElse { app.thelauncher.diag.Diagnostics.count("setup_import_fail"); return err(it.message ?: "Not a setup file") }
 				kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { revision.value++ }
 				json(buildJsonObject { put("ok", true); put("count", n) })
 			}
@@ -383,7 +365,7 @@ private fun SettingsScreen(
 	val scroll = rememberScrollState()
 	val context = androidx.compose.ui.platform.LocalContext.current
 	val scope = rememberCoroutineScope()
-	val glide = remember(scroll) { Glide(scroll, scope) }
+	val glide = rememberGlide(scroll)
 	// Slides in from the right edge (Google TV / tvOS side panels); Back slides it out first.
 	val shown = remember { androidx.compose.animation.core.Animatable(0f) }
 	var closing by remember { mutableStateOf(false) }
@@ -407,41 +389,9 @@ private fun SettingsScreen(
 	val catalogs = remember(revision) { config.catalogNames.ifEmpty { listOf(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_all_catalogs)) }.joinToString(", ") }
 	val tmdb = remember(revision) { config.hasOwnTmdbKey }
 
-	// Right-side panel, set in from the screen edges (tvOS Control Center / Google TV panels):
+	// Right-side panel ([SidePanel], shared with Quick settings):
 	// Home stays visible, dimmed, behind it. The activity window is translucent.
-	// Dim behind the panel: softer when the system blurs Home, stronger when it doesn't.
-	androidx.compose.runtime.CompositionLocalProvider(
-		androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides NoAutoScroll,
-		LocalGlide provides glide,
-	) {
-	Box(Modifier.fillMaxSize()) {
-		Box(
-			Modifier
-				.fillMaxSize()
-				.graphicsLayer { alpha = shown.value }
-				.background(Color.Black.copy(alpha = if (windowBlur) 0.3f else 0.55f)),
-		)
-		Column(
-			Modifier
-				.align(Alignment.CenterEnd)
-				.fillMaxHeight()
-				.width(560.dp)
-				.graphicsLayer {
-					translationX = (1f - shown.value) * (size.width + 24.dp.toPx())
-					alpha = 0.4f + 0.6f * shown.value
-				}
-				.padding(24.dp)
-				.shadow(32.dp, LauncherShapes.Panel, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
-				// Lighter over the system blur; else our frosted copy of Home's picture; else flat and dense.
-				.then(
-					if (windowBlur) Modifier.background(Color(0x99141517), LauncherShapes.Panel)
-					else Modifier.frostedPanel(frost, Color(0x99141517), Color(0xEB141517), app.thelauncher.designsystem.LauncherRadius.Panel),
-				)
-				.padding(28.dp)
-				.onSizeChanged { glide.viewportPx = it.height }
-				.verticalScroll(scroll)
-				.onGloballyPositioned { glide.content = it },
-		) {
+	SidePanel(shown, scroll, glide, windowBlur, frost) {
 			Column(Modifier.onSizeChanged { glide.headerPx = it.height }) {
 			BasicText(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.apps_launcher_settings), style = LauncherType.ScreenTitle, color = { LauncherColors.TextPrimary })
 			Spacer(Modifier.height(LauncherSpacing.Large))
@@ -672,12 +622,73 @@ private fun SettingsScreen(
 				}
 			}
 		}
+}
+
+/**
+ * The right-side panel shared by Launcher settings and Quick settings (tvOS Control Center /
+ * Google TV panels): Home stays visible and dimmed behind it, the panel slides in from the edge,
+ * frosted over the system blur or our blurred copy of Home's picture, and rows glide into view.
+ */
+@Composable
+internal fun SidePanel(
+	shown: androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
+	scroll: androidx.compose.foundation.ScrollState,
+	glide: Glide,
+	windowBlur: Boolean,
+	frost: androidx.compose.ui.graphics.ImageBitmap?,
+	width: androidx.compose.ui.unit.Dp = 560.dp,
+	content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+	androidx.compose.runtime.CompositionLocalProvider(
+		androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides NoAutoScroll,
+		LocalGlide provides glide,
+	) {
+	Box(Modifier.fillMaxSize()) {
+		// Dim behind the panel: softer when the system blurs Home, stronger when it doesn't.
+		Box(
+			Modifier
+				.fillMaxSize()
+				.graphicsLayer { alpha = shown.value }
+				.background(Color.Black.copy(alpha = if (windowBlur) 0.3f else 0.55f)),
+		)
+		Column(
+			Modifier
+				.align(Alignment.CenterEnd)
+				.fillMaxHeight()
+				.width(width)
+				.graphicsLayer {
+					translationX = (1f - shown.value) * (size.width + 24.dp.toPx())
+					alpha = 0.4f + 0.6f * shown.value
+				}
+				.padding(24.dp)
+				.shadow(32.dp, LauncherShapes.Panel, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
+				// Lighter over the system blur; else our frosted copy of Home's picture; else flat and dense.
+				.then(
+					if (windowBlur) Modifier.background(Color(0x99141517), LauncherShapes.Panel)
+					else Modifier.frostedPanel(frost, Color(0x99141517), Color(0xEB141517), app.thelauncher.designsystem.LauncherRadius.Panel),
+				)
+				.padding(28.dp)
+				.onSizeChanged { glide.viewportPx = it.height }
+				.verticalScroll(scroll)
+				.onGloballyPositioned { glide.content = it },
+			content = content,
+		)
 	}
 	}
 }
 
 @Composable
-private fun Header(text: String) {
+internal fun rememberGlide(scroll: androidx.compose.foundation.ScrollState): Glide {
+	val scope = rememberCoroutineScope()
+	return remember(scroll) { Glide(scroll, scope) }
+}
+
+/** Panel slide in/out timings, shared with Quick settings. */
+internal const val SIDE_PANEL_IN_MS = PANEL_IN_MS
+internal const val SIDE_PANEL_OUT_MS = PANEL_OUT_MS
+
+@Composable
+internal fun Header(text: String) {
 	Spacer(Modifier.height(LauncherSpacing.Medium))
 	BasicText(text, style = LauncherType.Label, color = { LauncherColors.TextTertiary })
 }
@@ -687,7 +698,7 @@ private fun Header(text: String) {
  * larger; the change eases over ~200 ms instead of flipping, and the hint unfolds below.
  */
 @Composable
-private fun SettingRow(title: String, value: String, hint: String? = null, onClick: () -> Unit) {
+internal fun SettingRow(title: String, value: String, hint: String? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
 	val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
 	val focused by interaction.collectIsFocusedAsState()
 	val glide = LocalGlide.current
@@ -703,7 +714,7 @@ private fun SettingRow(title: String, value: String, hint: String? = null, onCli
 		label = "rowScale",
 	)
 	Column(
-		Modifier
+		modifier
 			.onGloballyPositioned { coords = it }
 			.fillMaxWidth()
 			.graphicsLayer { scaleX = scale; scaleY = scale }
@@ -768,7 +779,7 @@ private val LocalGlide = androidx.compose.runtime.staticCompositionLocalOf<Glide
  * (~450 ms, eased) to just above the middle of the panel. Rows near the top glide all the way to
  * the top, so going back up always shows the title and the QR code in full.
  */
-private class Glide(private val scroll: androidx.compose.foundation.ScrollState, private val scope: kotlinx.coroutines.CoroutineScope) {
+internal class Glide(private val scroll: androidx.compose.foundation.ScrollState, private val scope: kotlinx.coroutines.CoroutineScope) {
 	var content: androidx.compose.ui.layout.LayoutCoordinates? = null
 	var viewportPx = 0
 	var headerPx = 0
@@ -808,4 +819,36 @@ fun QrCode(text: String, modifier: Modifier) {
 private object LocalContextAsApp {
 	val current: android.content.Context
 		@Composable get() = androidx.compose.ui.platform.LocalContext.current.applicationContext
+}
+
+/**
+ * Window setup shared by the side panels: system blur behind the window where the TV supports
+ * it (Android 12+; many TVs don't). Google's guidance: listen for changes (battery saver, video
+ * modes can turn it off) and keep two looks. Otherwise (and on Android 11) our own frosted glass
+ * from the picture Home is showing.
+ */
+internal fun androidx.activity.ComponentActivity.panelWindow(
+	windowBlur: androidx.compose.runtime.MutableState<Boolean>,
+	frost: androidx.compose.runtime.MutableState<androidx.compose.ui.graphics.ImageBitmap?>,
+) {
+	if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+		window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+		window.attributes = window.attributes.apply { blurBehindRadius = 48 }
+		getSystemService(android.view.WindowManager::class.java)?.addCrossWindowBlurEnabledListener(mainExecutor) { enabled ->
+			windowBlur.value = enabled
+		}
+	}
+	val activity = this
+	app.thelauncher.designsystem.HomeBackdrop.url?.let { url ->
+		lifecycleScope.launch { frost.value = runCatching { app.thelauncher.designsystem.Frost.blurred(activity, url) }.getOrNull() }
+	}
+}
+
+/** No window animation: the panel slides in and out by itself. */
+internal fun android.app.Activity.noWindowAnimation(open: Boolean) {
+	if (android.os.Build.VERSION.SDK_INT >= 34) {
+		overrideActivityTransition(if (open) android.app.Activity.OVERRIDE_TRANSITION_OPEN else android.app.Activity.OVERRIDE_TRANSITION_CLOSE, 0, 0)
+	} else {
+		@Suppress("DEPRECATION") overridePendingTransition(0, 0)
+	}
 }
