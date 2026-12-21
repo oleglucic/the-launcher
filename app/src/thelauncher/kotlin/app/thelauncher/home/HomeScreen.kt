@@ -389,7 +389,14 @@ private fun HomeContent(
 	val playing = media.nowPlaying
 	// When the hero kind changes (music starts/stops, video paused), put focus on its main control.
 	val heroKind = playing::class
-	LaunchedEffect(heroKind) { if (playing != NowPlaying.None) requestWithRetry(heroFocus) }
+	// Also when music stops: the focused Pause button disappears and focus would otherwise jump
+	// to whatever is nearest (the weather), so OK would open the wrong thing.
+	var lastHeroKind by remember { mutableStateOf<kotlin.reflect.KClass<*>?>(null) }
+	LaunchedEffect(heroKind) {
+		val wasMedia = lastHeroKind != null && lastHeroKind != NowPlaying.None::class
+		lastHeroKind = heroKind
+		if (playing != NowPlaying.None || wasMedia) requestWithRetry(heroFocus)
+	}
 	val downFromHero = { if (!media.showsContinueRow && !dockBelowHero) { onOpenAllApps(); true } else false }
 	val dockEntry = remember { FocusRequester() }
 	// Up from the music / paused-video hero: to the dock when it's on top, else to the top bar's weather.
