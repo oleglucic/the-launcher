@@ -431,7 +431,7 @@ private fun HomeContent(
 	) {
 	Box(Modifier.fillMaxSize()) {
 		when (playing) {
-			is NowPlaying.Music -> AmbientGlow(playing.art, Modifier.fillMaxSize())
+			is NowPlaying.Music -> AmbientGlow(app.thelauncher.media.rememberCover(playing), Modifier.fillMaxSize())
 			is NowPlaying.VideoPaused -> AmbientGlow(playing.art, Modifier.fillMaxSize())
 			NowPlaying.None -> if (current != null) HeroBackdrop(
 				current,

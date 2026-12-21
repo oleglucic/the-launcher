@@ -120,6 +120,21 @@ class SpotifyQueue(context: Context) {
 		}.onFailure { Timber.w(it, "Spotify queue failed") }.getOrDefault(emptyList())
 	}
 
+	/** Album image of the track playing now, if its name matches [title] (connected TVs only). */
+	suspend fun currentArtUrl(title: String): String? = mutex.withLock {
+		if (!_connected.value) return@withLock null
+		runCatching {
+			val token = accessToken() ?: return@runCatching null
+			val json = Http.json.parseToJsonElement(Http.get(QUEUE_URL, headers = mapOf("Authorization" to "Bearer $token"))).jsonObject
+			val now = json["currently_playing"] as? JsonObject ?: return@runCatching null
+			if (!now.str("name").orEmpty().equals(title, ignoreCase = true)) return@runCatching null
+			val images = ((now["album"] as? JsonObject)?.get("images") as? JsonArray ?: now["images"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+			// About 300–640 px: sharp enough for the art box and the glows, still small.
+			images.filter { (it.str("width")?.toIntOrNull() ?: 0) >= 250 }.minByOrNull { it.str("width")?.toIntOrNull() ?: 9999 }?.str("url")
+				?: images.firstOrNull()?.str("url")
+		}.onFailure { Timber.w(it, "Spotify current art failed") }.getOrNull()
+	}
+
 	private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 	private fun ByteArray.b64() = Base64.encodeToString(this, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
 	private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")

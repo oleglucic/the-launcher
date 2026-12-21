@@ -271,17 +271,39 @@ class LauncherDream : DreamService() {
 
 	// ---- Music -----------------------------------------------------------------------------
 
+	private var shownTrack: String? = null
+	private var shownQuality = 0
+	private var coverJob: kotlinx.coroutines.Job? = null
+
 	private suspend fun followMusic() {
 		MediaSessions(applicationContext).state()
 			.map { (it as? NowPlaying.Music)?.takeIf { m -> m.playing } }
-			.distinctUntilChanged { a, b -> a?.title == b?.title && a?.artist == b?.artist }
+			// Also when only the cover changes: Spotify often sends the picture after the title.
+			.distinctUntilChanged { a, b -> a?.title == b?.title && a?.artist == b?.artist && (a?.art == null) == (b?.art == null) && a?.artUri == b?.artUri }
 			.collect { m ->
 				if (m == null) {
+					shownTrack = null
+					coverJob?.cancel()
 					music.animate().alpha(0f).setDuration(FADE_MS).withEndAction { glows.clear() }.start()
 					if (slideshow?.isActive != true) slideshow = scope.launch { runSlideshow() }
 				} else {
 					slideshow?.cancel()
-					glows.show(m.art)
+					val track = app.thelauncher.media.CoverArt.key(m.title, m.artist)
+					val newTrack = track != shownTrack
+					// Glows from the best cover we can find; redone if a better one turns up for the same song.
+					coverJob?.cancel()
+					if (newTrack) shownQuality = -1
+					coverJob = scope.launch {
+						val cover = app.thelauncher.media.CoverArt.resolve(applicationContext, m)
+						val quality = if (cover.bitmap == null) 0 else if (cover.source == "session_small") 1 else 2
+						if (quality > shownQuality) {
+							if (shownQuality >= 0) app.thelauncher.diag.Diagnostics.count("glows_art_late")
+							glows.show(cover.bitmap, seed = track)
+							shownQuality = quality
+						}
+					}
+					shownTrack = track
+					if (!newTrack) return@collect
 					// The song text fades over to the new one.
 					musicInfo.animate().alpha(0f).setDuration(MUSIC_TEXT_MS).withEndAction {
 						musicTitle.text = m.title

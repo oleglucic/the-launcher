@@ -63,6 +63,8 @@ sealed interface NowPlaying {
 		val durationMs: Long,
 		val upNext: List<QueueTrack>,
 		val controls: SessionControls,
+		/** Link to the cover when the app sends one ([CoverArt] loads it if [art] is missing or tiny). */
+		val artUri: String? = null,
 	) : NowPlaying {
 		/** Live position, extrapolated between session updates (no polling of the session). */
 		fun positionNow(): Long = if (!playing) positionMs
@@ -188,6 +190,7 @@ class MediaSessions(private val context: Context) {
 					)
 				},
 				controls = SessionControls(c),
+				artUri = m.text(MediaMetadata.METADATA_KEY_ALBUM_ART_URI) ?: m.text(MediaMetadata.METADATA_KEY_ART_URI) ?: m.text(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI),
 			)
 		}
 		return NowPlaying.None

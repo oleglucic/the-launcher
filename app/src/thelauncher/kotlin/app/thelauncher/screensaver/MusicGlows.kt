@@ -25,12 +25,13 @@ class MusicGlows(private val host: FrameLayout) {
 	private val random = SecureRandom()
 	private var current: FrameLayout? = null
 
-	fun show(art: Bitmap?) {
+	/** Glows for a track: from [art]'s colours, else colours picked from [seed] (differs per song). */
+	fun show(art: Bitmap?, seed: String) {
 		val fromCover = art?.let(::coverColors).orEmpty()
-		// Reports: how often the glows come from the cover vs the fixed fallback (no cover sent).
+		// Reports: how often the glows come from the cover vs colours made up from the song name.
 		app.thelauncher.diag.Diagnostics.count(if (fromCover.isNotEmpty()) "glows_cover" else if (art == null) "glows_no_art" else "glows_dark_art")
 		if (fromCover.isNotEmpty()) app.thelauncher.diag.Diagnostics.gauge("glows_colors", fromCover.size.toLong())
-		val colors = fromCover.ifEmpty { FALLBACK }
+		val colors = fromCover.ifEmpty { seeded(seed) }
 		val set = FrameLayout(host.context).apply { alpha = 0f }
 		host.addView(set, 0, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
 		val w = host.width.takeIf { it > 0 } ?: host.resources.displayMetrics.widthPixels
@@ -84,28 +85,54 @@ class MusicGlows(private val host: FrameLayout) {
 	companion object {
 		private const val FADE_MS = 1_500L
 		private const val MAX = 6
-		/** Warm, neutral glows when a track has no cover. */
-		private val FALLBACK = listOf(0xFF5B3A8C.toInt() to 0.5f, 0xFF2D6A8E.toInt() to 0.4f, 0xFF8C4A3A.toInt() to 0.3f)
+		/**
+		 * No cover at all: three colours from the song's name (a base hue, a neighbour and a
+		 * counterpart), so different songs still look different.
+		 */
+		fun seeded(seed: String): List<Pair<Int, Float>> {
+			val base = ((seed.hashCode().toLong() and 0xffffffffL) % 360).toFloat()
+			return listOf(0f to 0.5f, 38f to 0.35f, 180f to 0.25f).map { (shift, share) ->
+				Color.HSVToColor(floatArrayOf((base + shift) % 360f, 0.6f, 0.7f)) to share
+			}
+		}
 
 		/**
-		 * The cover's distinct colours with their share of the image, toned for glows: very dark
-		 * swatches dropped, brightness capped so white text stays readable on top.
+		 * The cover's colours with their share of the image, toned for glows. Palette's named
+		 * swatches (vibrant, muted, light and dark kinds) come first so the accents of a mostly
+		 * dark or mostly grey cover aren't lost, then the rest by area. Dark colours are lifted
+		 * instead of dropped (only near-black greys go), brightness capped for readable text,
+		 * dull colours given a little more colour. A cover with only one or two colours gets
+		 * neighbouring shades of its strongest colour, so there are always at least three.
 		 */
 		fun coverColors(art: Bitmap): List<Pair<Int, Float>> {
-			val palette = Palette.from(art).maximumColorCount(16).clearFilters().generate()
+			val palette = Palette.from(art).maximumColorCount(24).clearFilters().generate()
 			val total = palette.swatches.sumOf { it.population }.toFloat().takeIf { it > 0 } ?: return emptyList()
+			val named = listOfNotNull(
+				palette.vibrantSwatch, palette.lightVibrantSwatch, palette.darkVibrantSwatch,
+				palette.mutedSwatch, palette.lightMutedSwatch, palette.darkMutedSwatch,
+			)
+			val ordered = (named + palette.swatches.sortedByDescending { it.population }).distinct()
 			val picked = mutableListOf<Pair<Int, Float>>()
-			for (swatch in palette.swatches.sortedByDescending { it.population }) {
+			for (swatch in ordered) {
 				val share = swatch.population / total
-				if (share < 0.03f) continue
+				if (share < 0.01f) continue
 				val hsv = FloatArray(3).also { Color.colorToHSV(swatch.rgb, it) }
-				if (hsv[2] < 0.12f) continue // near-black: that's the background anyway
-				hsv[2] = min(hsv[2], 0.85f)
-				hsv[1] = min(1f, hsv[1] * 1.1f)
+				if (hsv[2] < 0.1f && hsv[1] < 0.3f) continue // near-black: that's the background anyway
+				if (hsv[1] > 0.15f) hsv[1] = (hsv[1] * 1.15f).coerceIn(0.35f, 1f)
+				hsv[2] = hsv[2].coerceIn(0.38f, 0.85f)
 				val color = Color.HSVToColor(hsv)
 				if (picked.any { similar(it.first, color) }) continue
-				picked += color to share
+				picked += color to share.coerceAtLeast(0.12f)
 				if (picked.size == MAX) break
+			}
+			if (picked.isNotEmpty() && picked.size < 3) {
+				val strongest = picked.maxBy { (c, _) -> FloatArray(3).also { Color.colorToHSV(c, it) }[1] }.first
+				val hsv = FloatArray(3).also { Color.colorToHSV(strongest, it) }
+				for (shift in listOf(-32f, 32f, 64f)) {
+					if (picked.size >= 3) break
+					val s2 = if (hsv[1] < 0.15f) 0.2f else hsv[1]
+					picked += Color.HSVToColor(floatArrayOf((hsv[0] + shift + 360f) % 360f, s2, (hsv[2] * 0.9f).coerceAtLeast(0.38f))) to 0.2f
+				}
 			}
 			return picked
 		}

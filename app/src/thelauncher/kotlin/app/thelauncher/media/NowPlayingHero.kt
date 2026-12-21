@@ -73,6 +73,16 @@ import kotlinx.coroutines.withContext
 
 private val ArtSize = 200.dp
 
+/** The best cover we can find for [music] (session picture, its link, Spotify, public lookup): [CoverArt]. */
+@Composable
+fun rememberCover(music: NowPlaying.Music): Bitmap? {
+	val context = androidx.compose.ui.platform.LocalContext.current
+	val cover by androidx.compose.runtime.produceState(CoverArt.cached(music.title, music.artist)?.bitmap ?: music.art, music.title, music.artist, music.art, music.artUri) {
+		value = CoverArt.resolve(context, music).bitmap ?: music.art
+	}
+	return cover
+}
+
 /**
  * Ambient glow from the album art's palette: glows from behind the art (left) and fades to pure
  * black before mid-screen; corners and the right half stay black. Colour eases over ~1 s on
@@ -138,7 +148,8 @@ fun MusicHero(
 	val controlKeys = downKey.onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) { onUp(); true } else false }
 
 	Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-		Crossfade(targetState = music.art, animationSpec = tween(LauncherMotion.PanelInOut), label = "art") { art ->
+		val cover = rememberCover(music)
+		Crossfade(targetState = cover, animationSpec = tween(LauncherMotion.PanelInOut), label = "art") { art ->
 			ArtBox(art, Modifier.size(ArtSize))
 		}
 		Spacer(Modifier.width(28.dp))
