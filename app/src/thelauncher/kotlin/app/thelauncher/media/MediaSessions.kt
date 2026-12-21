@@ -202,17 +202,30 @@ class MediaSessions(private val context: Context) {
 	 * no music is coming out of the TV (AudioManager, no permission needed) and the app hasn't
 	 * updated its state for [STALE_MS], or when the position runs well past the track's end.
 	 */
+	private var lastLogged = 0L
+
 	private fun MediaController.isReallyPlaying(now: Long): Boolean {
 		val s = playbackState ?: return false
 		if (s.state !in PLAYING_STATES) return false
 		if (s.state != PlaybackState.STATE_PLAYING) return true
 		val at = s.lastPositionUpdateTime.takeIf { it > 0 } ?: now
+		val age = now - at
 		val silent = runCatching { context.getSystemService(android.media.AudioManager::class.java)?.isMusicActive == false }.getOrDefault(false)
 		val duration = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
-		val position = s.position + ((now - at) * s.playbackSpeed.coerceAtLeast(0f)).toLong()
-		val stale = (silent && now - at > STALE_MS) || (duration > 0 && position > duration + STALE_MS)
-		if (stale) app.thelauncher.diag.Diagnostics.count("media_stale:" + (if (silent) "silent" else "past_end"))
-		return !stale
+		// Apps update the state at every song change: no update for longer than the rest of the
+		// song (or 15 min when the length is unknown) means nothing is really playing.
+		val left = if (duration > 0) (duration - s.position).coerceAtLeast(0) else UNKNOWN_LENGTH_MS
+		val reason = when {
+			age > left + STALE_MS -> "no_update"
+			silent && age > STALE_MS -> "silent"
+			else -> null
+		}
+		if (age > 60_000 && lastLogged != at) {
+			lastLogged = at
+			timber.log.Timber.i("Media %s: playing, last update %d s ago, position %d of %d, music active %s -> %s", packageName, age / 1000, s.position / 1000, duration / 1000, !silent, reason ?: "trusted")
+		}
+		if (reason != null) app.thelauncher.diag.Diagnostics.count("media_stale:$reason")
+		return reason == null
 	}
 
 	private fun MediaMetadata.text(key: String): String? = getString(key)?.takeIf { it.isNotBlank() }
@@ -225,6 +238,7 @@ class MediaSessions(private val context: Context) {
 		private val PLAYING_STATES = setOf(PlaybackState.STATE_PLAYING, PlaybackState.STATE_BUFFERING)
 		private const val PAUSE_GRACE_MS = 10 * 60 * 1000L
 		private const val STALE_MS = 10_000L
+		private const val UNKNOWN_LENGTH_MS = 15 * 60_000L
 		private const val RECHECK_MS = 60_000L
 	}
 }
