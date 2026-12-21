@@ -41,6 +41,13 @@ always/brief, album art while Spotify plays, Home dims into it and it fades out 
   "Aerial" project (Apple's footage, so an opt-in toggle only, never the default).
 - **OK shows the place and credit** instead of waking the TV (interactive dream; other keys wake).
 - **Reddit photos** again if a login-free route appears (or via the user's own Reddit app id).
+- **More variety, fewer repeats** (requested 2026-12-21: "I always end up seeing the same images").
+  Likely causes: small pools (Bing's last 16 days + 2 random years, ~14 Wikimedia pictures), each
+  session reshuffles the same pool, and nothing remembers what was already shown. Ideas:
+  remember recently shown photos (hashes, on the TV only) and skip them for a few weeks; draw from
+  much bigger archives (Bing and Wikimedia picture of the day for random past dates across all
+  years, more Unsplash topics); refresh the pool in the background more often; report how often a
+  photo repeats (`screensaver_repeat` counter) so the fix can be measured.
 
 ## Richer hero: mix sources beyond Nuvio
 Slides rotate between sources (max 2 in a row from one), each with a small source label and a
