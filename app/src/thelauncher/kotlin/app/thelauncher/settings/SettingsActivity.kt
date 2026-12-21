@@ -371,12 +371,12 @@ private fun SettingsScreen(
 	var closing by remember { mutableStateOf(false) }
 	LaunchedEffect(Unit) {
 		runCatching { firstFocus.requestFocus() }
-		shown.animateTo(1f, androidx.compose.animation.core.tween(PANEL_IN_MS, easing = app.thelauncher.designsystem.LauncherMotion.EaseOut))
+		shown.animateTo(1f, androidx.compose.animation.core.tween(SIDE_PANEL_IN_MS, easing = app.thelauncher.designsystem.LauncherMotion.EaseOut))
 	}
 	androidx.activity.compose.BackHandler(enabled = !closing) {
 		closing = true
 		scope.launch {
-			shown.animateTo(0f, androidx.compose.animation.core.tween(PANEL_OUT_MS, easing = app.thelauncher.designsystem.LauncherMotion.EaseInOut))
+			shown.animateTo(0f, androidx.compose.animation.core.tween(SIDE_PANEL_OUT_MS, easing = app.thelauncher.designsystem.LauncherMotion.EaseInOut))
 			onClose()
 		}
 	}
@@ -629,6 +629,7 @@ private fun SettingsScreen(
  * Google TV panels): Home stays visible and dimmed behind it, the panel slides in from the edge,
  * frosted over the system blur or our blurred copy of Home's picture, and rows glide into view.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun SidePanel(
 	shown: androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
@@ -683,9 +684,6 @@ internal fun rememberGlide(scroll: androidx.compose.foundation.ScrollState): Gli
 	return remember(scroll) { Glide(scroll, scope) }
 }
 
-/** Panel slide in/out timings, shared with Quick settings. */
-internal const val SIDE_PANEL_IN_MS = PANEL_IN_MS
-internal const val SIDE_PANEL_OUT_MS = PANEL_OUT_MS
 
 @Composable
 internal fun Header(text: String) {
@@ -761,8 +759,9 @@ private fun Section(title: String, text: String, action: @Composable () -> Unit)
 	}
 }
 
-private const val PANEL_IN_MS = 380
-private const val PANEL_OUT_MS = 260
+/** Panel slide in/out timings, shared with Quick settings. */
+internal const val SIDE_PANEL_IN_MS = 380
+internal const val SIDE_PANEL_OUT_MS = 260
 private const val ROW_FOCUS_MS = 200
 private const val GLIDE_MS = 450
 

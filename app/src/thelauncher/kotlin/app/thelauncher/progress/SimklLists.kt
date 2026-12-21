@@ -1,5 +1,6 @@
 package app.thelauncher.progress
 
+import app.thelauncher.diag.Diagnostics
 import android.content.Context
 import app.thelauncher.hero.HeroItem
 import app.thelauncher.net.Http
@@ -59,8 +60,8 @@ object SimklLists {
 				}
 			}
 			watchlistFile(context).writeText(Http.json.encodeToString(ListSerializer(HeroItem.serializer()), items.take(200)))
-			app.thelauncher.diag.Diagnostics.gauge("simkl_watchlist", items.size.toLong())
-		}.onFailure { app.thelauncher.diag.Diagnostics.count("simkl_watchlist_fail"); Timber.w(it, "Simkl watchlist failed") }
+			Diagnostics.gauge("simkl_watchlist", items.size.toLong())
+		}.onFailure { Diagnostics.count("simkl_watchlist_fail"); Timber.w(it, "Simkl watchlist failed") }
 		runCatching {
 			val seen = mutableSetOf<String>()
 			for (kind in listOf("movies", "shows", "anime")) {
@@ -73,8 +74,8 @@ object SimklLists {
 				}
 			}
 			seenFile(context).writeText(Http.json.encodeToString(SetSerializer(String.serializer()), seen))
-			app.thelauncher.diag.Diagnostics.gauge("simkl_seen", seen.size.toLong())
-		}.onFailure { app.thelauncher.diag.Diagnostics.count("simkl_seen_fail"); Timber.w(it, "Simkl watched list failed") }
+			Diagnostics.gauge("simkl_seen", seen.size.toLong())
+		}.onFailure { Diagnostics.count("simkl_seen_fail"); Timber.w(it, "Simkl watched list failed") }
 	}
 
 	private fun heroItem(obj: JsonObject, type: String, label: String): HeroItem? {
@@ -100,7 +101,7 @@ object SimklLists {
 		if (items.none { it.key.startsWith("simkl:n:") }) return items
 		val file = calendarFile(context)
 		if (!file.exists() || System.currentTimeMillis() - file.lastModified() > CALENDAR_TTL_MS) {
-			runCatching { file.writeText(Http.get(CALENDAR, timeoutMs = 15_000)) }.onFailure { app.thelauncher.diag.Diagnostics.count("simkl_calendar_fail"); Timber.w(it, "Simkl calendar failed") }
+			runCatching { file.writeText(Http.get(CALENDAR, timeoutMs = 15_000)) }.onFailure { Diagnostics.count("simkl_calendar_fail"); Timber.w(it, "Simkl calendar failed") }
 		}
 		val now = System.currentTimeMillis()
 		// simkl show id → "S2 E5" for episodes that aired within the last week.
@@ -118,7 +119,7 @@ object SimklLists {
 			val show = item.key.removePrefix("simkl:n:").takeIf { item.key.startsWith("simkl:n:") } ?: return@map item
 			val isNew = recent[show].orEmpty().any { ep -> item.subtitle?.contains(ep) == true }
 			if (isNew != item.newEpisode) item.copy(newEpisode = isNew) else item
-		}.also { marked -> app.thelauncher.diag.Diagnostics.gauge("progress_new_episodes", marked.count { it.newEpisode }.toLong()) }
+		}.also { marked -> Diagnostics.gauge("progress_new_episodes", marked.count { it.newEpisode }.toLong()) }
 	}
 
 	private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }

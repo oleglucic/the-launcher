@@ -1,5 +1,6 @@
 package app.thelauncher.sources
 
+import app.thelauncher.diag.Diagnostics
 import android.app.SearchManager
 import android.content.Context
 import android.content.Intent
@@ -54,13 +55,13 @@ object StreamingServices {
 			?: context.packageManager.getLaunchIntentForPackage(packageName)
 		val searchable = search.resolveActivity(context.packageManager) != null
 		val intent = if (searchable) search else launch?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-		val app = nameOf(packageName) ?: packageName
+		val appName = nameOf(packageName) ?: packageName
 		// How "Watch on" landed per app: search (title found by the app) or just the app opened.
-		app.thelauncher.diag.Diagnostics.count("watch_on_open:" + (if (searchable) "search" else "launch") + ":" + app)
+		Diagnostics.count("watch_on_open:" + (if (searchable) "search" else "launch") + ":" + appName)
 		runCatching { context.startActivity(intent ?: error("No launch intent")) }.recoverCatching {
-			app.thelauncher.diag.Diagnostics.count("watch_on_fallback:$app")
+			Diagnostics.count("watch_on_fallback:$appName")
 			context.startActivity(launch?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: error("No launch intent"))
-		}.onFailure { app.thelauncher.diag.Diagnostics.count("watch_on_fail:$app"); Timber.w(it, "Couldn't open %s", packageName) }
+		}.onFailure { Diagnostics.count("watch_on_fail:$appName"); Timber.w(it, "Couldn't open %s", packageName) }
 	}
 
 	fun nameOf(packageName: String?): String? = ALL.firstOrNull { packageName in it.packages }?.name
