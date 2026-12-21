@@ -34,8 +34,13 @@ class KeyRemapService : AccessibilityService() {
 		// Google's Home. With that Home switched off the button does nothing: open TV Settings.
 		if (event.keyCode == KeyEvent.KEYCODE_SETTINGS && googleHomeOff()) {
 			if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
+				// Our quick settings sidebar (setting, default), else TV Settings.
+				val panel = app.thelauncher.config.LauncherConfig(this).settingsButtonPanel
 				runCatching {
-					startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+					startActivity(
+						(if (panel) Intent(this, app.thelauncher.settings.QuickPanelActivity::class.java) else Intent(android.provider.Settings.ACTION_SETTINGS))
+							.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+					)
 				}.onFailure { Timber.w(it, "Can't open Settings") }
 			}
 			return true

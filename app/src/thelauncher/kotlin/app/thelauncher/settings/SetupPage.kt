@@ -20,6 +20,7 @@ internal object SetupPage {
     border: 1px solid #2a2a2a; background: #0a0a0a; color: #fff; font-size: 15px; }
   button { margin-top: 14px; padding: 11px 16px; border: 0; border-radius: 6px; background: #fff; color: #000; font-weight: 600; font-size: 15px; }
   button.secondary { background: #1e1e1e; color: #fff; }
+  label.filebtn { display: inline-block; margin: 14px 0 0 8px; padding: 11px 16px; border-radius: 6px; background: #1e1e1e; color: #fff; font-weight: 600; font-size: 15px; }
   .cat { display: flex; gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px solid #1a1a1a; }
   .cat small { color: #8a8a8a; }
   .hint { font-size: 13px; color: #8a8a8a; margin-top: 8px; }
@@ -37,6 +38,30 @@ internal object SetupPage {
     <button class="secondary" onclick="loadCatalogs()">Load catalogs</button>
     <div id="cats"></div>
     <p class="hint">Tick the catalogs to mix in the hero. All ticked = every catalog.</p>
+  </section>
+
+  <section>
+    <h2>More addons (optional)</h2>
+    <label for="addons">One manifest URL per line; add |Catalog,Names to pick catalogs</label>
+    <textarea id="addons" rows="3" style="width:100%;padding:11px 12px;border-radius:6px;border:1px solid #2a2a2a;background:#0a0a0a;color:#fff;font-size:15px" autocapitalize="off" spellcheck="false" placeholder="https://…/manifest.json"></textarea>
+    <p class="hint">Their catalogs are mixed into the hero with the main addon (up to 5).</p>
+  </section>
+
+  <section>
+    <h2>Home</h2>
+    <label for="hero_layout">Hero</label>
+    <select id="hero_layout" class="x" style="width:100%;padding:11px 12px;border-radius:6px;border:1px solid #2a2a2a;background:#0a0a0a;color:#fff;font-size:15px"><option value="full">Full screen</option><option value="classic">Classic</option></select>
+    <label for="dock_position">Dock</label>
+    <select id="dock_position" class="x" style="width:100%;padding:11px 12px;border-radius:6px;border:1px solid #2a2a2a;background:#0a0a0a;color:#fff;font-size:15px"><option value="top">Top bar</option><option value="below">Below the hero</option></select>
+    <label><input type="checkbox" class="x" id="service_slides"> Popular on your streaming apps (Netflix, HBO Max, Disney+, Prime Video, Apple TV)</label>
+    <label><input type="checkbox" class="x" id="watch_on"> "Watch on" button when an app on this TV has the title</label>
+    <label><input type="checkbox" class="x" id="watchlist_hero"> Simkl watchlist in the hero</label>
+    <label><input type="checkbox" class="x" id="hide_seen"> Hide what you've watched (Simkl)</label>
+    <label><input type="checkbox" class="x" id="time_of_day"> Time-of-day mix (learned on the TV only)</label>
+    <label><input type="checkbox" class="x" id="ps_nudge"> "PlayStation is on" card</label>
+    <label><input type="checkbox" class="x" id="spoiler_free"> Spoiler-free Continue watching</label>
+    <label for="settings_button">Remote's Settings button opens</label>
+    <select id="settings_button" class="x" style="width:100%;padding:11px 12px;border-radius:6px;border:1px solid #2a2a2a;background:#0a0a0a;color:#fff;font-size:15px"><option value="panel">Quick settings</option><option value="settings">TV Settings</option></select>
   </section>
 
   <section>
@@ -95,6 +120,13 @@ internal object SetupPage {
   </section>
 
   <section>
+    <h2>Copy setup to another TV</h2>
+    <p class="hint">Addon and catalogs, screensaver, dock, hidden apps and shows, weather place. Keys and sign-ins stay on this TV. The file holds your addon address: keep it private.</p>
+    <button class="secondary" onclick="downloadSetup()">Download setup</button>
+    <label class="secondary filebtn">Load setup<input type="file" accept=".json,application/json" onchange="loadSetup(this)" hidden></label>
+  </section>
+
+  <section>
     <h2>Diagnostics</h2>
     <p class="hint">Start times, memory, smoothness, crashes and a log, kept on the TV only (30 days). Opens as a file you can save or send.</p>
     <button class="secondary" onclick="window.open('/api/diagnostics?k=' + K)">Download diagnostics</button>
@@ -107,6 +139,21 @@ internal object SetupPage {
 const K = "$key";
 const api = (p, body) => fetch(p + "?k=" + K, body ? { method: "POST", body: JSON.stringify(body) } : {}).then(r => r.json());
 let chosen = [];
+async function downloadSetup() {
+  const text = await fetch("/api/setup?k=" + K).then(r => r.text());
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  a.download = "the-launcher-setup.json";
+  a.click();
+}
+async function loadSetup(input) {
+  const file = input.files[0]; if (!file) return;
+  const r = await fetch("/api/setup?k=" + K, { method: "POST", body: await file.text() }).then(r => r.json());
+  input.value = "";
+  if (r.error) { toast(r.error); return; }
+  toast("Loaded " + r.count + " settings. Reopening…");
+  setTimeout(() => location.reload(), 1200);
+}
 function toast(t) { const e = document.getElementById("toast"); e.textContent = t; e.style.display = "block"; setTimeout(() => e.style.display = "none", 2500); }
 function render(cats) {
   const box = document.getElementById("cats"); box.innerHTML = "";
@@ -166,6 +213,9 @@ async function save() {
   const mk = document.getElementById("mskey").value.trim(); if (mk) body.translator_key = mk;
   const mr = document.getElementById("msregion").value.trim(); if (mr) body.translator_region = mr;
   const us = document.getElementById("unsplash").value.trim(); if (us) body.unsplash_key = us;
+  body.extra_addons = document.getElementById("addons").value.trim();
+  body.extras = {};
+  document.querySelectorAll(".x").forEach(e => body.extras[e.id] = e.type === "checkbox" ? (e.checked ? "on" : "off") : e.value);
   const r = await api("/api/save", body);
   toast(r.error || "Saved. The TV updates when you go back to Home.");
 }
@@ -182,6 +232,9 @@ api("/api/state").then(s => {
   document.getElementById("mix").value = s.screensaver_mix || "photos";
   document.getElementById("secs").value = s.screensaver_seconds || "60";
   document.getElementById("cap").value = s.screensaver_caption || "always";
+  document.getElementById("addons").value = s.extra_addons || "";
+  const ex = s.extras || {};
+  document.querySelectorAll(".x").forEach(e => { const v = ex[e.id]; if (e.type === "checkbox") e.checked = v === "on"; else if (v) e.value = v; });
   if (s.unsplash_set) document.getElementById("unsplash").placeholder = "Saved (enter a new key to replace)";
 });
 </script>

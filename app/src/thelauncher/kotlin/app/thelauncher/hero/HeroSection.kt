@@ -10,6 +10,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -237,20 +239,46 @@ fun HeroContent(
 			// trailer on YouTube (TizenTube) instead, and the Nuvio info button is left out.
 			val context = LocalContext.current
 			val nuvio = remember(items) { Trailers.nuvioInstalled(context) }
+			// "Watch on Netflix": an installed streaming app has this title (setting, on by default).
+			val watchOnSetting = remember(items) { app.thelauncher.config.LauncherConfig(context).watchOn }
+			val watchOn = item?.watchOn?.takeIf { watchOnSetting }
+			val watchOnName = app.thelauncher.sources.StreamingServices.nameOf(watchOn)
+			var phoneFor by remember { mutableStateOf<HeroItem?>(null) }
 			PillButton(
 				text = if (nuvio) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.hero_play_in_nuvio) else app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.hero_trailer),
 				onClick = { item?.let { if (nuvio) onPlay(it) else Trailers.open(context, it) } },
 				icon = LauncherIcons.Play,
-				modifier = Modifier.focusRequester(mainButtonFocus).carouselKeys(isFirst = true, isLast = !nuvio),
+				modifier = Modifier.focusRequester(mainButtonFocus).carouselKeys(isFirst = true, isLast = false),
 			)
 			if (nuvio) {
 				IconSquareButton(
 					icon = LauncherIcons.Info,
 					contentDescription = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.hero_more_info_in_nuvio),
 					onClick = { item?.let(onInfo) },
-					modifier = Modifier.carouselKeys(isFirst = false, isLast = true),
+					modifier = Modifier.carouselKeys(isFirst = false, isLast = false),
 				)
 			}
+			if (watchOn != null && watchOnName != null) {
+				PillButton(
+					text = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.hero_watch_on, watchOnName),
+					onClick = {
+						item?.let {
+							app.thelauncher.diag.Diagnostics.count("hero_watch_on")
+							HeroTaste.record(context, it)
+							app.thelauncher.sources.StreamingServices.open(context, watchOn, it.title)
+						}
+					},
+					modifier = Modifier.carouselKeys(isFirst = false, isLast = false),
+				)
+			}
+			// Send to phone: a QR to the title's IMDb / TMDB page (details, cast, reviews).
+			IconSquareButton(
+				icon = LauncherIcons.Phone,
+				contentDescription = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.hero_send_to_phone),
+				onClick = { phoneFor = item; app.thelauncher.diag.Diagnostics.count("hero_phone") },
+				modifier = Modifier.carouselKeys(isFirst = false, isLast = true),
+			)
+			phoneFor?.let { shown -> PhoneQr(shown) { phoneFor = null } }
 			Spacer(Modifier.weight(1f))
 			if (items.size > 1) {
 				// The catalog the current title comes from (mixed catalogs: changes per slide).
@@ -304,4 +332,42 @@ private fun catalogName(name: String): String {
 		"Top picks for you" to "Preporuke za tebe", "Movies" to "Filmovi", "Series" to "Serije",
 	)
 	return if (app.thelauncher.designsystem.L10n.serbian) sr[name] ?: sr[name.trim()] ?: name else name
+}
+
+
+/** Page for a title on the phone: IMDb when known, else TMDB. */
+private fun phoneUrl(item: HeroItem): String = when {
+	item.id.startsWith("tt") -> "https://www.imdb.com/title/" + item.id.substringBefore(":") + "/"
+	item.id.startsWith("tmdb:") -> "https://www.themoviedb.org/" + (if (item.type == "movie") "movie" else "tv") + "/" + item.id.removePrefix("tmdb:").substringBefore(":")
+	else -> "https://www.themoviedb.org/search?query=" + java.net.URLEncoder.encode(item.title, "UTF-8")
+}
+
+/** Frosted card with a QR code; Back or OK closes it. */
+@Composable
+private fun PhoneQr(item: HeroItem, onClose: () -> Unit) {
+	androidx.compose.ui.window.Popup(
+		alignment = Alignment.Center,
+		onDismissRequest = onClose,
+		properties = androidx.compose.ui.window.PopupProperties(focusable = true, dismissOnBackPress = true),
+	) {
+		val focus = remember { FocusRequester() }
+		LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+		app.thelauncher.designsystem.component.GlassPanel(strong = true) {
+			androidx.compose.foundation.layout.Column(
+				Modifier.padding(24.dp).focusRequester(focus).focusable()
+					.onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyUp && (e.key == Key.DirectionCenter || e.key == Key.Enter)) { onClose(); true } else false },
+				horizontalAlignment = Alignment.CenterHorizontally,
+			) {
+				androidx.compose.foundation.layout.Box(Modifier.size(200.dp).background(app.thelauncher.designsystem.LauncherColors.White).padding(12.dp)) {
+					app.thelauncher.settings.QrCode(phoneUrl(item), Modifier.fillMaxSize())
+				}
+				Spacer(Modifier.height(12.dp))
+				BasicText(
+					app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.hero_scan_to_open, item.title),
+					style = LauncherType.Label,
+					color = { app.thelauncher.designsystem.LauncherColors.TextSecondary },
+				)
+			}
+		}
+	}
 }

@@ -117,8 +117,10 @@ private fun Card(item: ProgressItem, onOpen: (ProgressItem) -> Unit, onRemove: (
 		}
 		Tile(Modifier.fillMaxSize()) {}
 		if (item.artUri != null) {
+			// Spoiler-free: an episode's picture decoded tiny, so it scales up as a soft blur (works on every Android).
+			val spoilerFree = item.episode && app.thelauncher.config.LauncherConfig(context).spoilerFree
 			AsyncImage(
-				model = ImageRequest.Builder(context).data(item.artUri).size(300, 169).crossfade(200).build(),
+				model = ImageRequest.Builder(context).data(item.artUri).size(if (spoilerFree) 20 else 300, if (spoilerFree) 11 else 169).crossfade(200).build(),
 				imageLoader = Images.loader(context),
 				contentDescription = null,
 				contentScale = ContentScale.Crop,
@@ -128,7 +130,8 @@ private fun Card(item: ProgressItem, onOpen: (ProgressItem) -> Unit, onRemove: (
 		Box(Modifier.fillMaxSize().bottomScrim(LauncherShapes.Card))
 		Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 9.dp, vertical = 8.dp)) {
 			BasicText(item.title, style = LauncherType.CardTitle, color = { LauncherColors.TextPrimary }, maxLines = 1, overflow = TextOverflow.Ellipsis)
-			item.subtitle?.let { BasicText(it, style = LauncherType.CardSubtitle, color = { LauncherColors.TextSecondary }, maxLines = 1) }
+			val sub = item.subtitle?.let { if (item.newEpisode) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.progress_new_episode) + " · " + it else it }
+			sub?.let { BasicText(it, style = LauncherType.CardSubtitle, color = { if (item.newEpisode) LauncherColors.TextPrimary else LauncherColors.TextSecondary }, maxLines = 1) }
 			if (item.progress != null) {
 				Spacer(Modifier.height(5.dp))
 				ProgressBar(item.progress)

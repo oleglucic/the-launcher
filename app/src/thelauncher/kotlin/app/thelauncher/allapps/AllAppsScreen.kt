@@ -101,6 +101,7 @@ fun AllAppsScreen(
 		dockKeys.mapNotNull { byKey[it] } + items.filter { it.key !in dockKeys }.sortedBy { it.label.lowercase() }
 	}
 	var menuFor by remember { mutableStateOf<String?>(null) }
+	val context = LocalContext.current
 	var replaceMode by remember { mutableStateOf(false) }
 	var focusedIndex by remember { mutableIntStateOf(0) }
 
@@ -156,7 +157,7 @@ fun AllAppsScreen(
 								onDismiss = dismiss,
 							)
 						} else {
-							AppMenu(title = null, entries = menuEntries(item, inDock, dock.size, actions, dismiss) { replaceMode = true }, onDismiss = dismiss)
+							AppMenu(title = null, entries = menuEntries(item, inDock, dock.size, actions, dismiss, app.thelauncher.lock.PinLock.isSet(context)) { replaceMode = true }, onDismiss = dismiss)
 						}
 					}
 				}
@@ -171,6 +172,7 @@ private fun menuEntries(
 	dockSize: Int,
 	actions: AllAppsActions,
 	dismiss: () -> Unit,
+	locked: Boolean,
 	askReplace: () -> Unit,
 ): List<MenuEntry> = buildList {
 	if (inDock) {
@@ -180,8 +182,8 @@ private fun menuEntries(
 		add(MenuEntry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.allapps_add_to_dock)) { if (dockSize >= DockStore.MAX_APPS) askReplace() else { actions.addToDock(item.key); dismiss() } })
 	}
 	if (item.packageName != null) add(MenuEntry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.allapps_app_info)) { dismiss(); actions.appInfo(item) })
-	if (app.thelauncher.apps.HiddenApps.canHide(item.key)) add(MenuEntry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.allapps_hide)) { dismiss(); actions.hide(item) })
-	if (!item.isInput && !item.isSystemApp) add(MenuEntry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.allapps_uninstall)) { dismiss(); actions.uninstall(item) })
+	if (!locked && app.thelauncher.apps.HiddenApps.canHide(item.key)) add(MenuEntry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.allapps_hide)) { dismiss(); actions.hide(item) })
+	if (!locked && !item.isInput && !item.isSystemApp) add(MenuEntry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.allapps_uninstall)) { dismiss(); actions.uninstall(item) })
 }
 
 private sealed interface Art {

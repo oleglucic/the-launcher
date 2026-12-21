@@ -96,6 +96,7 @@ class HomeActivity : ComponentActivity() {
 		override fun setDockOrder(keys: List<String>) = model.setDockOrder(keys)
 		override fun playHero(item: HeroItem) {
 			app.thelauncher.diag.Diagnostics.count("hero_play")
+			app.thelauncher.hero.HeroTaste.record(this@HomeActivity, item)
 			start(NuvioLinks.play(item.type, item.id, item.title, backdrop = item.backdropUrl, logo = item.logoUrl))
 		}
 		override fun infoHero(item: HeroItem) {
@@ -184,6 +185,20 @@ class HomeActivity : ComponentActivity() {
 			val dock by model.dock.collectAsState()
 			val weather by model.weather.weather.collectAsState()
 			val playStationOn by remember { model.playStation.isOn() }.collectAsState(initial = false)
+			// PlayStation woke up (off → on while Home is up): offer to switch, for 20 s.
+			var psCard by remember { mutableStateOf(false) }
+			var psBefore by remember { mutableStateOf<Boolean?>(null) }
+			LaunchedEffect(playStationOn) {
+				val before = psBefore
+				psBefore = playStationOn
+				if (!playStationOn) { psCard = false; return@LaunchedEffect }
+				if (before == false && app.thelauncher.config.LauncherConfig(this@HomeActivity).playStationNudge) {
+					psCard = true
+					app.thelauncher.diag.Diagnostics.count("ps_nudge")
+					kotlinx.coroutines.delay(20_000)
+					psCard = false
+				}
+			}
 			val heroItems by model.hero.items.collectAsState()
 			val progress by model.progress.collectAsState()
 			val simklState by model.simkl.state.collectAsState()
@@ -214,6 +229,19 @@ class HomeActivity : ComponentActivity() {
 					fullScreenHero = fullScreenHero.value,
 					dockBelowHero = dockBelowHero.value,
 				)
+				if (psCard && updateOffer.value == null) {
+					NudgeCard(
+						title = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.ps_nudge_title),
+						body = null,
+						primary = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.ps_nudge_switch),
+						onPrimary = {
+							psCard = false
+							model.playStation.find()?.let { runCatching { startActivity(model.playStation.switchIntent(it)) } }
+						},
+						secondary = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.update_card_later),
+						onDismiss = { psCard = false; homeFocusNonce.intValue++ },
+					)
+				}
 				updateOffer.value?.let { version ->
 					app.thelauncher.update.UpdateCard(
 						version = version,

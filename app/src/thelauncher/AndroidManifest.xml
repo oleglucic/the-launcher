@@ -91,6 +91,12 @@
 			android:exported="false"
 			android:theme="@style/Theme.TheLauncher.Panel" />
 
+		<!-- Quick settings sidebar: the remote's Settings button and the All apps tile. -->
+		<activity
+			android:name="app.thelauncher.settings.QuickPanelActivity"
+			android:exported="false"
+			android:theme="@style/Theme.TheLauncher.Panel" />
+
 		<!-- Personal config (addon URL, TMDB key…) set over adb; DUMP = adb shell only. -->
 		<receiver
 			android:name="app.thelauncher.config.ConfigReceiver"

@@ -45,6 +45,9 @@ def is_knockout(c: Color) -> bool:
 
 
 def write_vector(name: str, svg_file: Path, wordmark: bool, height_dp: float):
+    if not svg_file.exists():
+        print(f"skip {name}: no {svg_file.name}")
+        return
     items = list(shapes(svg_file))
     xs0, ys0, xs1, ys1 = zip(*(p.bbox() for p, *_ in items))
     x0, y0, x1, y1 = min(xs0), min(ys0), max(xs1), max(ys1)
@@ -72,6 +75,9 @@ def write_vector(name: str, svg_file: Path, wordmark: bool, height_dp: float):
 
 def write_mask(name: str, png: Path, height_px: int, background_tolerance: int = 40):
     """White alpha mask: opaque where the logo is, transparent elsewhere."""
+    if not png.exists():
+        print(f"skip {name}: no {png.name}")
+        return
     img = Image.open(png).convert("RGBA")
     if img.getextrema()[3][0] == 255:  # no transparency: key out the background colour
         bg = img.getpixel((2, 2))
@@ -93,10 +99,20 @@ def write_mask(name: str, png: Path, height_px: int, background_tolerance: int =
     print(f"{name}.png  {img.width}x{img.height}px")
 
 
+GLYPH_ONLY = [
+    "netflix", "primevideo", "hbomax", "appletv", "plex", "jellyfin", "emby", "kodi", "vlcmediaplayer",
+    "stremio", "twitch", "crunchyroll", "paramountplus", "dazn", "mubi", "hulu", "tidal", "deezer", "soundcloud",
+]
+
+
 def main(src: Path):
     for brand in ("spotify", "youtube", "playstation"):
         write_vector(f"dock_glyph_{brand}", src / f"si-{brand}.svg", wordmark=False, height_dp=24)
         write_vector(f"dock_wordmark_{brand}", src / f"wm-{brand}.svg", wordmark=True, height_dp=16)
+    # Popular TV apps: glyph only (Simple Icons, CC0); the dock pill shows the app's name.
+    for brand in GLYPH_ONLY:
+        if (src / f"si-{brand}.svg").exists():
+            write_vector(f"dock_glyph_{brand}", src / f"si-{brand}.svg", wordmark=False, height_dp=24)
     write_mask("dock_glyph_nuvio", src / "nuvio-mark.png", height_px=96)
     write_mask("dock_wordmark_nuvio", src / "nuvio-wordmark.png", height_px=64)
     write_mask("dock_glyph_move", src / "move-favicon.png", height_px=96)

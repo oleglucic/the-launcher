@@ -55,6 +55,38 @@ class LauncherConfig(context: Context) {
 	/** TV input id with a Move set-top box on it (e.g. HDMI 1 on the family TV); shown as "MOVE". */
 	val moveInput: String? get() = prefs.getString("move_input", null)?.takeIf { it.isNotBlank() }
 
+	/** Continue watching blurs episode pictures (stills can give the episode away). */
+	val spoilerFree: Boolean get() = prefs.getString(KEY_SPOILER_FREE, null) == "on"
+
+	// ---- Home extras (each one off = costs nothing) ----
+
+	/** More Stremio addons for the hero, one "manifest URL[|catalog names]" per line. */
+	val extraAddons: List<String> get() = prefs.getString("extra_addons", null).orEmpty()
+		.lines().map { it.trim() }.filter { it.startsWith("https://") }.take(5)
+
+	/** "Popular on Netflix / HBO Max / …" slides for streaming apps installed on this TV. */
+	val serviceSlides: Boolean get() = on("service_slides")
+
+	/** "Watch on <app>" button when a hero title is on a streaming app installed here. */
+	val watchOn: Boolean get() = on("watch_on")
+
+	/** Simkl: titles from your watchlist mixed into the hero. */
+	val watchlistInHero: Boolean get() = on("watchlist_hero")
+
+	/** Simkl: titles you've already watched left out of the hero. */
+	val hideSeen: Boolean get() = on("hide_seen")
+
+	/** Hero order leans on what you play at this time of day (learned on the TV only). */
+	val timeOfDay: Boolean get() = on("time_of_day")
+
+	/** "PlayStation is on: switch?" card on Home when the console wakes. */
+	val playStationNudge: Boolean get() = on("ps_nudge")
+
+	/** Remote's Settings button: "panel" (our quick settings, default) or "settings" (TV Settings). */
+	val settingsButtonPanel: Boolean get() = prefs.getString("settings_button", null) != "settings"
+
+	private fun on(key: String) = prefs.getString(key, null) != "off"
+
 	/**
 	 * TizenTube shown as YouTube everywhere (name, logo, banner) and the remote's YouTube button
 	 * opens it. On by default; "off" shows TizenTube as itself.
@@ -85,6 +117,9 @@ class LauncherConfig(context: Context) {
 	/** For Launcher settings rows on the TV (same keys as the adb extras / phone page). */
 	fun set(key: String, value: String) = prefs.edit { putString(key, value) }
 
+	/** Any stored value by key (providers and other keys without their own accessor). */
+	fun raw(key: String): String? = prefs.getString(key, null)?.takeIf { it.isNotBlank() }
+
 	fun apply(intent: Intent): List<String> {
 		val changed = mutableListOf<String>()
 		prefs.edit {
@@ -113,8 +148,16 @@ class LauncherConfig(context: Context) {
 		private const val KEY_SS_SECONDS = "screensaver_seconds"
 		private const val KEY_SS_CAPTION = "screensaver_caption"
 		const val KEY_YT_CAMOUFLAGE = "youtube_camouflage"
+		const val KEY_SPOILER_FREE = "spoiler_free"
 		/** Keys whose change means the hero must be fetched / enriched again. */
-		val HERO_KEYS = setOf(KEY_CATALOG_URL, KEY_CATALOG_NAME, KEY_TMDB, "translator_key", "translator_region")
+		val HERO_KEYS = setOf(
+			KEY_CATALOG_URL, KEY_CATALOG_NAME, KEY_TMDB, "translator_key", "translator_region",
+			"extra_addons", "service_slides", "watch_on", "watchlist_hero", "hide_seen", "time_of_day",
+			"mdblist_key", "mdblist_lists", "trakt_lists", "tmdb_lists",
+		)
+		/** Stored config keys (for SetupBackup; it leaves out keys and per-TV values itself). */
+		fun exportableKeys(): List<String> = EXTRAS.map { it.second }.distinct()
+
 		private val EXTRAS = listOf(
 			"catalog_url" to KEY_CATALOG_URL,
 			"catalog_names" to KEY_CATALOG_NAME,
@@ -124,6 +167,20 @@ class LauncherConfig(context: Context) {
 			"youtube_key" to "youtube_key",
 			// "on" (default) or "off": TizenTube shown as YouTube + YouTube button remap.
 			"youtube_camouflage" to KEY_YT_CAMOUFLAGE,
+			"spoiler_free" to KEY_SPOILER_FREE,
+			"extra_addons" to "extra_addons",
+			"service_slides" to "service_slides",
+			"watch_on" to "watch_on",
+			"watchlist_hero" to "watchlist_hero",
+			"hide_seen" to "hide_seen",
+			"time_of_day" to "time_of_day",
+			"ps_nudge" to "ps_nudge",
+			"settings_button" to "settings_button",
+			// Providers (groundwork; connected later): MDBList key + list ids, Trakt and TMDB list ids.
+			"mdblist_key" to "mdblist_key",
+			"mdblist_lists" to "mdblist_lists",
+			"trakt_lists" to "trakt_lists",
+			"tmdb_lists" to "tmdb_lists",
 			// "full" (default) or "classic".
 			"hero_layout" to "hero_layout",
 			// "top" (default) or "below".
@@ -158,6 +215,12 @@ class ConfigReceiver : BroadcastReceiver() {
 			val out = java.io.File(context.getExternalFilesDir(null), "diagnostics.json")
 			runCatching { out.writeText(app.thelauncher.diag.Diagnostics.export(context, nl.ndat.tvlauncher.BuildConfig.VERSION_NAME)) }
 			resultData = "exported: ${out.absolutePath}"
+			return
+		}
+		// adb: --es pin reset → forgotten PIN for Launcher settings
+		if (intent.getStringExtra("pin") == "reset") {
+			app.thelauncher.lock.PinLock.clear(context)
+			resultData = "pin cleared"
 			return
 		}
 		val changed = LauncherConfig(context).apply(intent)

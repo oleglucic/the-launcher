@@ -32,6 +32,10 @@ data class ProgressItem(
 	val lastEngagement: Long,
 	/** Published by Nuvio itself (with Simkl connected, other apps' rows are left out). */
 	val fromNuvio: Boolean = false,
+	/** An episode (its picture may be a still from it: blurred in spoiler-free mode). */
+	val episode: Boolean = false,
+	/** Simkl "next up" whose episode aired in the last week. */
+	val newEpisode: Boolean = false,
 )
 
 /**
@@ -67,6 +71,7 @@ class ContinueWatching(private val context: Context) {
 			key = "wn:" + c.str(TvContractCompat.WatchNextPrograms.COLUMN_INTERNAL_PROVIDER_ID),
 			title = c.str(TvContractCompat.WatchNextPrograms.COLUMN_TITLE) ?: return@query null,
 			subtitle = subtitle(c),
+			episode = c.str("episode_display_number") != null,
 			progress = progress(c),
 			artUri = c.str(TvContractCompat.WatchNextPrograms.COLUMN_POSTER_ART_URI),
 			intentUri = c.str(TvContractCompat.WatchNextPrograms.COLUMN_INTENT_URI),
@@ -82,6 +87,7 @@ class ContinueWatching(private val context: Context) {
 			key = "pp:" + c.str(TvContractCompat.PreviewPrograms.COLUMN_INTERNAL_PROVIDER_ID),
 			title = c.str(TvContractCompat.PreviewPrograms.COLUMN_TITLE) ?: return@query null,
 			subtitle = subtitle(c),
+			episode = c.str("episode_display_number") != null,
 			progress = progress(c),
 			artUri = c.str(TvContractCompat.PreviewPrograms.COLUMN_POSTER_ART_URI),
 			intentUri = c.str(TvContractCompat.PreviewPrograms.COLUMN_INTENT_URI),

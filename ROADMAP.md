@@ -55,6 +55,7 @@ main button that fits it (Netflix / Google TV pattern). Chosen by Oleg (2026-12-
   only by system launchers).
 
 ## Continue watching: new episodes
+**Done 2026-12-21:** "New episode" on Simkl next-up cards from Simkl's public calendar (last 7 days). Hero still doesn't do new episodes.
 - New episodes of shows Oleg watches (Simkl "watching" list, next episode aired recently) show
   up in Continue watching with a "New episode" label, not in the hero.
 
@@ -81,28 +82,28 @@ main button that fits it (Netflix / Google TV pattern). Chosen by Oleg (2026-12-
   opens in Nuvio), YouTube (→ TizenTube) and Spotify, in one list.
 - **Phone as keyboard and remote:** the phone setup page can type into search and act as a
   touchpad/D-pad (typing with a TV remote is the worst part of every TV).
-- **Quick settings panel:** one icon (or long-press Settings): switch input (PlayStation/HDMI),
+- ~~**Quick settings panel:**~~ **Done 2026-12-21 (next build, test on TVs).** Settings button + All apps tile; sleep timer not possible for apps. Was: one icon (or long-press Settings): switch input (PlayStation/HDMI),
   sound output (TV / Bluetooth headphones), picture mode, sleep timer (check first whether a
   normal app may put this TV to standby).
-- **Watchlist:** Simkl "plan to watch" titles appear now and then in the hero ("From your watchlist").
+- ~~**Watchlist:**~~ **Done 2026-12-21 (next build, test on TVs).** Simkl "plan to watch" titles appear now and then in the hero ("From your watchlist").
 
 ## Further ideas (outside the box, still calm)
-- **Copy setup to another TV:** export/import all settings (addon, catalogs, dock, toggles) via
+- ~~**Copy setup to another TV:**~~ **Done 2026-12-21 (next build).** (file download/upload on the phone page; QR between TVs still open) export/import all settings (addon, catalogs, dock, toggles) via
   the phone page or a QR "send my setup" between TVs; useful with a second TV.
-- **Time-of-day Home:** the hero mix adapts by time (morning: news + weather; evening: movies,
+- ~~**Time-of-day Home:**~~ **Done 2026-12-21 (next build, test on TVs).** the hero mix adapts by time (morning: news + weather; evening: movies,
   music; late: calmer, dimmer), learned locally, never leaves the TV.
-- **Context nudges from HDMI-CEC:** when the PlayStation turns on, a small "Switch to PlayStation"
+- ~~**Context nudges from HDMI-CEC:**~~ **Done 2026-12-21 (next build, test on TVs).** (PlayStation card; test with the console) when the PlayStation turns on, a small "Switch to PlayStation"
   prompt appears on Home (event-driven, dismissible), instead of digging for the input.
 - **"Because you watched…" via Watchly:** integrate Watchly (personalised-recommendation Stremio
   addon), e.g. its ElfHosted instance, instead of building our own: it's a Stremio addon, so its
   catalogs plug into the hero like any other. Needs: **multiple addon URLs** on the phone page
   (not just one), each with its own catalog picks and on/off toggle.
 - ~~Watch trailer button~~: dropped, Nuvio already plays trailers from its info page (our ⓘ button).
-- **Send to phone:** a QR on any hero / Continue watching item to open details, cast, reviews on
+- ~~**Send to phone:**~~ **Done 2026-12-21 (next build, test on TVs).** (QR to IMDb/TMDB) a QR on any hero / Continue watching item to open details, cast, reviews on
   the phone without leaving the TV.
-- **Spoiler-free mode:** hide episode titles and thumbnails for shows still being watched.
-- **Guest / kids mode:** hide chosen apps and lock Launcher settings behind a PIN.
-- **Idle power saver:** if Home sits untouched with nothing playing for N hours, dim to the
+- ~~**Spoiler-free mode:**~~ **Done 2026-12-21 (next build).** hide episode titles and thumbnails for shows still being watched.
+- ~~**Guest / kids mode:** hide chosen apps and lock Launcher settings behind a PIN.~~ **Done 2026-12-21 (next build).**
+- ~~**Idle power saver:**~~ Dropped 2026-12-21: Android's own "Start after" screensaver timer does it; standby needs a system permission. if Home sits untouched with nothing playing for N hours, dim to the
   screensaver and (if the TV allows it) go to standby.
 
 ## From what people praise / wish for in other launchers (research 2026-12-01)
@@ -117,7 +118,7 @@ Ideas for us:
   Apple TV's most-praised Home feature; reuses the mixed-hero sources.
 - **Launch on boot / wake:** stay on Home, open a chosen app, or reopen the last app.
 - **Folders / groups and hidden apps** in All apps (hidden apps still searchable).
-- **Continue watching control:** long-press a card → "Remove from row" / "Hide this show";
+- ~~**Continue watching control:**~~ **Done 2026-12-21 (next build).** long-press a card → "Remove from row" / "Hide this show";
   per-source toggles; no duplicates.
 - **Install an app from the phone:** upload an APK on the phone setup page → the TV shows
   Android's install prompt (easy sideloading without Downloader).
@@ -150,13 +151,13 @@ One row, sources mixed by last watched, each card with a small app badge; each s
   nor a media session; Netflix has no public API.
 
 ## Dock and discovery (requested 2026-12-01)
-- **Brand icon database for popular apps:** extend `icons/IconDatabase.kt` beyond Oleg's apps
+- ~~**Brand icon database for popular apps:**~~ **Done 2026-12-21 (next build).** 19 brands; Disney+ and Pluto TV aren't in Simple Icons. extend `icons/IconDatabase.kt` beyond Oleg's apps
   (Netflix, Prime Video, Disney+, Max, Apple TV, Plex, Jellyfin, Emby, Kodi, VLC, Stremio,
   SmartTube, TiviMate, Twitch, Crunchyroll, Paramount+, DAZN, Pluto…), built by
   `scripts/icons/build_icons.py` from Simple Icons (CC0) where available, same metrics as now.
   Unknown apps keep falling back to their own banner/icon.
-- **Dock position:** user picks top bar (compact) or below the hero (current), on the phone page.
-- **Fallback hero + "Watch on…":** when no addon/recommendations are set up, the hero shows TMDB
+- ~~**Dock position:**~~ **Done 2026-12-21 (next build, test on TVs).** (phone page too) user picks top bar (compact) or below the hero (current), on the phone page.
+- **Fallback hero + "Watch on…":** Partly done 2026-12-21: "Popular on <service>" from the public Streaming Catalogs addon for installed apps, "Watch on" from those lists + TMDB watch providers (JustWatch, needs the TMDB key; attribution still to add in About). Opens the app's search, else the app. Still open: TMDB trending without an addon, real Top 10 lists (MDBList). Was: when no addon/recommendations are set up, the hero shows TMDB
   trending (or a list the user picks: popular, top rated, by genre, by streaming service).
   TMDB's watch-provider data (from JustWatch, per country) tells where each title streams; the
   main button opens it in an **installed** app that has it (Netflix, Prime…), else Nuvio/Stremio,
@@ -302,11 +303,13 @@ disabled. Later, maybe our own voice search (on-device speech → launcher searc
 lighter or better.
 
 ## Low-res hero pictures (noted 2026-12-17, coding round)
+**Done 2026-12-21 (next build).** Cinemeta "large", TMDB ≥ 1920 px; soft slides now counted in reports (`hero_soft:*`): skip them if any remain.
 On the 4K guest TV some slides still look soft although original-size TMDB images are used: likely
 titles where the TMDB lookup failed and the addon's smaller background was used. Check which
 source each slide uses; retry TMDB, and prefer skipping a slide over showing a small image.
 
 ## Hide apps from the launcher (requested 2026-12-17)
+**Done 2026-12-21 (next build).** Hide + Hidden apps list + PIN. Still open: defaults per TV, search.
 Hide any app from All apps and search without disabling it: system/vendor tiles like SystemUpdater,
 Live TV, Wi-Fi Display Sink, MultiMediaPlayer, factory menus. Per-app "Hide" in the long-press
 menu, a "Hidden apps" list in settings to bring them back, sensible defaults per TV (system tools
@@ -372,6 +375,12 @@ what's missing.
   hard-coded city; keep Oleg's set via config.
 - Review personal details in repo docs/screenshots before posting.
 
+## List providers: Trakt, TMDB, MDBList (groundwork 2026-12-21)
+`sources/Providers.kt`: one interface; MDBList (key + list ids) and TMDB lists (own key + list ids)
+work via config (adb / setup file), Trakt public lists wait for a TRAKT_CLIENT_ID CI secret. To do
+when connecting: phone-page fields, Trakt device-code sign-in, Trakt watchlist/history for the
+seen filter, MDBList "Top 10 on <service>" lists for the service slides.
+
 ## Other open items
-- Baseline profiles in CI; All apps slide (~43 fps) to 60 fps.
+- Baseline profiles in CI; All apps slide (~43 fps) to 60 fps (hero now holds still underneath; measure per screen in the reports, then next maintenance).
 - Tests for Simkl/Spotify parsing and Nuvio links.

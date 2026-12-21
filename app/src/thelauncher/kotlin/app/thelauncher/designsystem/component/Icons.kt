@@ -39,6 +39,15 @@ object LauncherIcons {
 		}
 		.build()
 
+	/** Phone: a rounded handset outline (Send to phone). */
+	val Phone: ImageVector = ImageVector.Builder("phone", 24.dp, 24.dp, 24f, 24f)
+		.path(fill = SolidColor(Color.White), pathFillType = PathFillType.EvenOdd) {
+			moveTo(8.5f, 2f); lineTo(15.5f, 2f); quadTo(17.5f, 2f, 17.5f, 4f); lineTo(17.5f, 20f); quadTo(17.5f, 22f, 15.5f, 22f)
+			lineTo(8.5f, 22f); quadTo(6.5f, 22f, 6.5f, 20f); lineTo(6.5f, 4f); quadTo(6.5f, 2f, 8.5f, 2f); close()
+			moveTo(8.5f, 4.5f); lineTo(15.5f, 4.5f); lineTo(15.5f, 18f); lineTo(8.5f, 18f); close()
+		}
+		.build()
+
 	val Pause: ImageVector = icon("pause") {
 		moveTo(6.5f, 5f); lineTo(10f, 5f); lineTo(10f, 19f); lineTo(6.5f, 19f); close()
 		moveTo(14f, 5f); lineTo(17.5f, 5f); lineTo(17.5f, 19f); lineTo(14f, 19f); close()

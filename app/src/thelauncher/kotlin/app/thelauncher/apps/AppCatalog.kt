@@ -38,7 +38,7 @@ object AppCatalog {
 		}
 		val apps = apps(context).let { if (camouflage) foldYouTubeShortcut(it) else it }
 		val tvSettings = tvSettings(context, apps)
-		return (apps + listOfNotNull(tvSettings)).sortedBy { it.label.lowercase() } + inputs(context, playStation) + settings(context)
+		return (apps + listOfNotNull(tvSettings)).sortedBy { it.label.lowercase() } + inputs(context, playStation) + quick(context) + settings(context)
 	}
 
 	/**
@@ -60,6 +60,15 @@ object AppCatalog {
 	}
 
 	const val SETTINGS_KEY = "launcher:settings"
+	const val QUICK_KEY = "launcher:quick"
+
+	/** "Quick settings" (Wi-Fi, inputs, picture…) as a tile in All apps. */
+	private fun quick(context: Context) = LauncherItem(
+		key = QUICK_KEY,
+		label = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.quick_title),
+		launchIntent = Intent(context, app.thelauncher.settings.QuickPanelActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+		isSystemApp = true,
+	)
 
 	/** "Launcher settings" as a tile in All apps (can be added to the dock too). */
 	private fun settings(context: Context) = LauncherItem(

@@ -8,6 +8,8 @@ import app.thelauncher.net.Http
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -46,6 +48,8 @@ data class HeroItem(
 	val ratingSource: String = "imdb",
 	/** Name of the catalog this title came from (shown next to the carousel dots). */
 	val catalog: String? = null,
+	/** Package of an installed streaming app that has this title ("Watch on Netflix"). */
+	val watchOn: String? = null,
 ) {
 	/** Opens the title's page in Nuvio (see Nuvio's DeepLinkParser: nuvio://meta?type=&id=). */
 	val nuvioUri: String
@@ -112,30 +116,99 @@ class HeroRepository(context: Context) {
 		val manifest = config.heroManifestUrl
 		val fetchedAt = prefs.getLong(KEY_FETCHED_AT, 0L)
 		// "#pool2": lists saved before the whole-catalog pool (10 titles) are refetched once.
-		val source = manifest + "#" + config.catalogNames.joinToString("|") + "#pool2"
+		val installed = if (config.serviceSlides || config.watchOn) app.thelauncher.sources.StreamingServices.installed(appContext).map { it.second } else emptyList()
+		val source = listOf(
+			manifest, config.catalogNames.joinToString("|"), config.extraAddons.joinToString(" "),
+			"services=${config.serviceSlides}:${installed.joinToString(",")}", "watchlist=${config.watchlistInHero}",
+			config.raw("mdblist_lists").orEmpty(), config.raw("tmdb_lists").orEmpty(), config.raw("trakt_lists").orEmpty(), "pool3",
+		).joinToString("#")
 		val sameSource = prefs.getString(KEY_SOURCE, null) == source
 		// Items saved by an older version (no source catalog recorded) are refetched once.
 		val upToDate = _items.value.all { it.catalog != null }
-		if (_items.value.isEmpty()) _items.value = readCatalog().shuffled().take(SHOWN)
+		if (_items.value.isEmpty()) _items.value = pick(readCatalog())
 		if (sameSource && upToDate && now - fetchedAt < CATALOG_TTL_MS && _items.value.isNotEmpty()) {
 			if (now - pickedAt > REPICK_MS) {
-				_items.value = readCatalog().shuffled().take(SHOWN)
+				_items.value = pick(readCatalog())
 				pickedAt = now
 			}
 			enrich() // artwork/text for the titles on screen (cached ones apply at once)
 			return@withLock
 		}
 		runCatching {
-			val items = fetchCatalogs(manifest, config.catalogNames)
+			val items = fetchAll(manifest, installed)
 			catalogFile.writeText(Http.json.encodeToString(ListSerializer(HeroItem.serializer()), items))
 			prefs.edit {
 				putLong(KEY_FETCHED_AT, now)
 				putString(KEY_SOURCE, source)
 			}
-			_items.value = items.shuffled().take(SHOWN)
+			_items.value = pick(items)
 			pickedAt = now
 		}.onFailure { Timber.w(it, "Catalog refresh failed; keeping the last good one") }
 		enrich()
+	}
+
+	/** Simkl's lists changed (watchlist, watched): rebuild the pool. */
+	fun simklChanged() {
+		pendingRefresh?.cancel()
+		pendingRefresh = scope.launch { kotlinx.coroutines.delay(400); runCatching { refreshNow() } }
+	}
+
+	/**
+	 * The slides Home shows from the pool: titles already watched on Simkl left out (setting),
+	 * then a random pick that leans toward what's played at this time of day (setting).
+	 */
+	private fun pick(pool: List<HeroItem>): List<HeroItem> {
+		val seen = if (config.hideSeen) app.thelauncher.progress.SimklLists.seen(appContext) else emptySet()
+		val fresh = pool.filter { it.id.substringBefore(":").let { id -> id !in seen } && it.id !in seen }.ifEmpty { pool }
+		return if (config.timeOfDay) HeroTaste.pick(appContext, fresh, SHOWN) else fresh.shuffled().take(SHOWN)
+	}
+
+	/**
+	 * Every source mixed: the main addon, more addons, "Popular on <service>" for streaming apps
+	 * installed here, the Simkl watchlist and provider lists (MDBList, TMDB, Trakt). Titles are
+	 * interleaved (one from each list in turn), deduplicated, and marked "Watch on <app>" when a
+	 * service list on this TV has them.
+	 */
+	private suspend fun fetchAll(manifest: String, installed: List<String>): List<HeroItem> = coroutineScope {
+		val main = async { runCatching { fetchCatalogs(manifest, config.catalogNames, primary = true) }.onFailure { Timber.w(it, "Main addon failed") }.getOrDefault(emptyList()) }
+		val extra = config.extraAddons.map { line ->
+			async {
+				val url = line.substringBefore('|').trim()
+				val names = line.substringAfter('|', "").split(',').map { it.trim() }.filter { it.isNotEmpty() }
+				runCatching { fetchCatalogs(url, names, primary = false) }.onFailure { Timber.w(it, "Addon %s failed", url) }.getOrDefault(emptyList())
+			}
+		}
+		// Streaming Catalogs (public): trending per installed service, also used for "Watch on".
+		val services = app.thelauncher.sources.StreamingServices.ALL
+			.mapNotNull { s -> s.catalog?.let { code -> s.packages.firstOrNull { it in installed }?.let { pkg -> Triple(s, code, pkg) } } }
+			.map { (s, code, pkg) ->
+				async {
+					val label = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.hero_popular_on, s.name)
+					listOf("movie", "series").flatMap { type ->
+						runCatching {
+							fetchCatalog(app.thelauncher.sources.StreamingServices.CATALOGS_ADDON, kotlinx.serialization.json.buildJsonObject {
+								put("id", JsonPrimitive(code)); put("type", JsonPrimitive(type)); put("name", JsonPrimitive(label))
+							})
+						}.getOrDefault(emptyList()).take(20)
+					}.map { it.copy(watchOn = pkg) }
+				}
+			}
+		val providers = async { app.thelauncher.sources.Providers.lists(appContext) }
+		val serviceLists = services.map { it.await() }
+		val watchOn = serviceLists.flatten().associate { it.id to it.watchOn }
+		val lists = buildList {
+			add(main.await())
+			extra.forEach { add(it.await()) }
+			if (config.serviceSlides) addAll(serviceLists)
+			if (config.watchlistInHero) add(app.thelauncher.progress.SimklLists.watchlist(appContext).shuffled().take(30))
+			addAll(providers.await())
+		}.filter { it.isNotEmpty() }
+		check(lists.isNotEmpty()) { "No hero source returned titles" }
+		val mixed = LinkedHashMap<String, HeroItem>()
+		for (i in 0 until (lists.maxOfOrNull { it.size } ?: 0)) {
+			for (list in lists) list.getOrNull(i)?.let { mixed.putIfAbsent(it.id, it) }
+		}
+		mixed.values.map { if (it.watchOn == null && config.watchOn) it.copy(watchOn = watchOn[it.id]) else it }.take(POOL_MAX)
 	}
 
 	private fun readCatalog(): List<HeroItem> = runCatching {
@@ -146,7 +219,7 @@ class HeroRepository(context: Context) {
 	// --- Stremio addon protocol: manifest.json → catalogs[], then /catalog/{type}/{id}.json
 
 	/** Several catalogs mixed: their titles interleaved (1st of each, 2nd of each…), no duplicates. */
-	private suspend fun fetchCatalogs(manifestUrl: String, wantedNames: List<String>): List<HeroItem> {
+	private suspend fun fetchCatalogs(manifestUrl: String, wantedNames: List<String>, primary: Boolean): List<HeroItem> {
 		val base = manifestUrl.substringBeforeLast("/manifest.json").trimEnd('/')
 		val manifest = Http.json.parseToJsonElement(Http.get(manifestUrl)).jsonObject
 		// Catalogs that need a search term (or another required extra) can't be listed: skip them.
@@ -161,8 +234,9 @@ class HeroRepository(context: Context) {
 			}.distinct().ifEmpty { catalogs }
 		}
 		check(chosen.isNotEmpty()) { "Addon has no listable catalogs" }
+		// Without a TMDB key, a missing addon background falls back to Cinemeta's by IMDb id below.
 		val names = chosen.mapNotNull { it.str("name") }.distinct()
-		prefs.edit { putString(KEY_LABEL, if (names.size == 1) names[0] else wantedNames.singleOrNull().orEmpty()) }
+		if (primary) prefs.edit { putString(KEY_LABEL, if (names.size == 1) names[0] else wantedNames.singleOrNull().orEmpty()) }
 
 		val lists = chosen.map { catalog -> runCatching { fetchCatalog(base, catalog) }.getOrDefault(emptyList()) }
 		val mixed = LinkedHashMap<String, HeroItem>()
@@ -222,6 +296,8 @@ class HeroRepository(context: Context) {
 		val runtime: String? = null,
 		/** IMDb rating (from Cinemeta, Stremio's public metadata service; TMDB has none). */
 		val rating: String? = null,
+		/** TMDB watch providers (flat-rate) in this TV's country. */
+		val providers: List<Int> = emptyList(),
 		val at: Long = 0,
 		/** Cache format; older entries (with TMDB scores) are refetched. */
 		val v: Int = 0,
@@ -267,6 +343,7 @@ class HeroRepository(context: Context) {
 				ratingSource = "imdb",
 				backdropUrl = art.backdrop ?: item.backdropUrl,
 				logoUrl = art.logo ?: item.logoUrl,
+				watchOn = item.watchOn ?: if (config.watchOn) watchOnFor(art.providers) else null,
 			)
 		}
 	}
@@ -303,7 +380,7 @@ class HeroRepository(context: Context) {
 		// a Serbian description is missing. Logos stay English (title artwork).
 		val serbian = app.thelauncher.designsystem.L10n.serbian
 		val details = Http.json.parseToJsonElement(
-			Http.get("$TMDB/$tmdbType/$tmdbId?api_key=$key&language=${if (serbian) "sr-RS" else "en-US"}&append_to_response=images,external_ids&include_image_language=en,null"),
+			Http.get("$TMDB/$tmdbType/$tmdbId?api_key=$key&language=${if (serbian) "sr-RS" else "en-US"}&append_to_response=images,external_ids,watch/providers&include_image_language=en,null"),
 		).jsonObject
 		val english = if (serbian && details.str("overview") == null) runCatching {
 			Http.json.parseToJsonElement(Http.get("$TMDB/$tmdbType/$tmdbId?api_key=$key&language=en-US")).jsonObject
@@ -330,7 +407,12 @@ class HeroRepository(context: Context) {
 					?.str("imdbRating")
 			}.getOrNull()
 		}
+		// Where it streams in this country (TMDB × JustWatch): flat-rate provider ids.
+		val providers = ((((details["watch/providers"] as? JsonObject)?.get("results") as? JsonObject)
+			?.get(app.thelauncher.sources.StreamingServices.region()) as? JsonObject)?.get("flatrate") as? JsonArray).orEmpty()
+			.mapNotNull { ((it as? JsonObject)?.get("provider_id") as? JsonPrimitive)?.contentOrNull?.toIntOrNull() }
 		return Art(
+			providers = providers,
 			backdrop = backdrop?.let { "$IMG/w780$it" },
 			logo = logo?.let { "$IMG/w500$it" },
 			title = (details.str("title") ?: details.str("name"))?.let(::latin),
@@ -340,6 +422,13 @@ class HeroRepository(context: Context) {
 			runtime = minutes?.let { app.thelauncher.designsystem.Durations.minutes(it) },
 			rating = imdbRating,
 		)
+	}
+
+	/** First installed streaming app among a title's TMDB watch providers. */
+	private fun watchOnFor(providers: List<Int>): String? {
+		if (providers.isEmpty()) return null
+		return app.thelauncher.sources.StreamingServices.installed(appContext)
+			.firstOrNull { (service, _) -> providers.any { it in service.tmdbProviders } }?.second
 	}
 
 	private fun latin(text: String) = app.thelauncher.designsystem.L10n.toLatin(text)
@@ -369,7 +458,7 @@ class HeroRepository(context: Context) {
 
 	companion object {
 		private const val TMDB = "https://api.themoviedb.org/3"
-		private const val ART_VERSION = 3 // 3: Serbian metadata + translated descriptions
+		private const val ART_VERSION = 4 // 3: Serbian metadata + translated descriptions; 4: watch providers
 
 		private const val IMG = "https://image.tmdb.org/t/p"
 		private const val CATALOG_TTL_MS = 6 * 60 * 60 * 1000L

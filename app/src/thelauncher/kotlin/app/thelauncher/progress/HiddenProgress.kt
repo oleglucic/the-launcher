@@ -28,6 +28,8 @@ object HiddenProgress {
 
 	fun hideShow(context: Context, item: ProgressItem) = editShows(context) { it + item.title.lowercase() }
 
+	fun hideTitle(context: Context, title: String) = editShows(context) { it + title.lowercase() }
+
 	fun showAgain(context: Context, title: String) = editShows(context) { it - title.lowercase() }
 
 	/** Hidden show titles (lowercase, as stored). */

@@ -17,6 +17,26 @@ object HiddenApps {
 
 	fun canHide(key: String) = key != AppCatalog.SETTINGS_KEY
 
+	/**
+	 * Sensible defaults: system tools nobody opens from a launcher (updaters, factory and test
+	 * menus, screen-mirroring sinks, vendor media players) start hidden. Each app is considered
+	 * once, so one the user shows again stays shown.
+	 */
+	fun applyDefaults(context: Context, items: List<LauncherItem>) {
+		val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+		val seen = prefs.getStringSet("defaults_seen", emptySet()).orEmpty()
+		val fresh = items.filter { it.isSystemApp && !it.isInput && it.key !in seen }
+		if (fresh.isEmpty()) return
+		val hide = fresh.filter { SYSTEM_TOOLS.containsMatchIn(it.label) || SYSTEM_PACKAGES.containsMatchIn(it.key) }.map { it.key }
+		prefs.edit {
+			putStringSet("defaults_seen", seen + fresh.map { it.key })
+			if (hide.isNotEmpty()) putStringSet(KEY, keys(context) + hide)
+		}
+	}
+
+	private val SYSTEM_TOOLS = Regex("""system ?update|software ?update|factory|\btest\b|diagnos|wi-?fi display|miracast|screen ?mirror|multimedia ?player|mediacenter|dtv ?test|aging""", RegexOption.IGNORE_CASE)
+	private val SYSTEM_PACKAGES = Regex("""systemupdate|\.factory|\.ota\b|otaupdate|wfdsink|wifidisplay|miracast""", RegexOption.IGNORE_CASE)
+
 	fun hide(context: Context, key: String) {
 		if (!canHide(key)) return
 		edit(context) { it + key }

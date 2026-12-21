@@ -46,6 +46,7 @@ sealed interface SimklState {
  * - Refresh: on resume, at most once a minute (so it's fresh after leaving Nuvio); cached on disk.
  */
 class SimklRepository(context: Context, private val hero: HeroRepository) {
+	private val appContext = context.applicationContext
 	private val config = LauncherConfig(context)
 	private val prefs = context.getSharedPreferences("simkl", Context.MODE_PRIVATE)
 	private val cacheFile = File(context.filesDir, "simkl_progress.json")
@@ -135,7 +136,8 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 	}
 
 	fun signOut() {
-		prefs.edit { remove(KEY_TOKEN); remove(KEY_REFRESH); remove(KEY_EXPIRES) }
+		prefs.edit { remove(KEY_TOKEN); remove(KEY_REFRESH); remove(KEY_EXPIRES); remove(KEY_ACTIVITY) }
+		SimklLists.clear(appContext)
 		_state.value = currentState()
 	}
 
@@ -156,7 +158,8 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 			val activities = Http.json.parseToJsonElement(Http.get("$API/sync/activities?client_id=$clientId&$APP", headers = headers)).jsonObject
 			val all = activities.str("all")
 			// Cards saved by an older version (old link format) are refetched once.
-			val upToDate = _items.value.all { it.intentUri == null || it.intentUri.contains("launchMode") }
+			val upToDate = _items.value.all { it.intentUri == null || it.intentUri.contains("launchMode") } &&
+				java.io.File(appContext.filesDir, "simkl_seen.json").exists() // lists not fetched yet (new version)
 			if (!force && upToDate && all != null && all == prefs.getString(KEY_ACTIVITY, null) && _items.value.isNotEmpty()) {
 				prefs.edit { putLong(KEY_AT, now) }
 				// Nothing new on Simkl, but fill in TMDB art for cached cards that lack it.
@@ -165,6 +168,9 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 				}
 				return@runCatching
 			}
+			// Watchlist and watched titles for the hero (only when Simkl reports a change).
+			SimklLists.fetch(appContext, clientId, APP, headers, app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.hero_from_watchlist))
+			hero.simklChanged()
 			val paused = (Http.json.parseToJsonElement(Http.get("$API/sync/playback?client_id=$clientId&$APP", headers = headers)) as? JsonArray).orEmpty()
 				.mapNotNull { it as? JsonObject }
 				.mapNotNull { paused(it) }
@@ -189,6 +195,8 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 			Timber.w(e, "Simkl refresh failed")
 			if (e.message?.contains("HTTP 401") == true) signOut() // revoked: show "Connect Simkl" again
 		}
+		// "New episode" from Simkl's public calendar (cached 6 h), also when nothing else changed.
+		runCatching { SimklLists.markNew(appContext, _items.value) }.getOrNull()?.let { if (it != _items.value) _items.value = it }
 	}
 
 	// --- mapping (pair.first = show/movie key, to dedupe paused vs next up)

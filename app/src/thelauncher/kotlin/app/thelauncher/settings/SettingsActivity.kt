@@ -82,6 +82,12 @@ import nl.ndat.tvlauncher.BuildConfig
  * Launcher settings on the TV: a QR code + address for the phone setup page (served by the TV
  * itself while this screen is open), Simkl connect / sign out, current sources, About.
  */
+/** On/off switches the phone page can change (validated in /api/save). */
+private val PAGE_SWITCHES = setOf("service_slides", "watch_on", "watchlist_hero", "hide_seen", "time_of_day", "ps_nudge")
+
+/** PIN being set from the PIN lock row: null = not setting, "" = first entry, else the first entry to confirm. */
+private val pinFlow = androidx.compose.runtime.mutableStateOf<String?>(null)
+
 class SettingsActivity : ComponentActivity() {
 	private val config by lazy { LauncherConfig(applicationContext) }
 	private val simkl by lazy { app.thelauncher.home.Repos.simkl(applicationContext) }
@@ -140,6 +146,17 @@ class SettingsActivity : ComponentActivity() {
 			val simklState by simkl.state.collectAsState()
 			val spotifyConnected by spotify.connected.collectAsState()
 			LauncherTheme {
+				// PIN lock: ask before showing anything (Back leaves).
+				var unlocked by remember { mutableStateOf(!app.thelauncher.lock.PinLock.isSet(this@SettingsActivity)) }
+				if (!unlocked) {
+					app.thelauncher.lock.PinPad(
+						title = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.pin_enter),
+						onPin = { pin -> app.thelauncher.lock.PinLock.check(this@SettingsActivity, pin).also { if (it) unlocked = true } },
+						onCancel = { finish(); noWindowAnimation(open = false) },
+					)
+					return@LauncherTheme
+				}
+				androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
 				SettingsScreen(
 					setupUrl = spotifyLogin.value ?: setupUrl.value,
 					qrCaption = if (spotifyLogin.value != null) "Scan to sign in to Spotify" else null,
@@ -174,6 +191,21 @@ class SettingsActivity : ComponentActivity() {
 						noWindowAnimation(open = false)
 					},
 				)
+				// Setting a PIN: enter it, then once more to confirm.
+				pinFlow.value?.let { first ->
+					app.thelauncher.lock.PinPad(
+						title = if (first.isEmpty()) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.pin_choose) else app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.pin_confirm),
+						onPin = { pin ->
+							when {
+								first.isEmpty() -> { pinFlow.value = pin; true }
+								pin == first -> { app.thelauncher.lock.PinLock.set(this@SettingsActivity, pin); pinFlow.value = null; revision.value++; true }
+								else -> { pinFlow.value = ""; false }
+							}
+						},
+						onCancel = { pinFlow.value = null },
+					)
+				}
+				}
 			}
 		}
 	}
@@ -221,6 +253,12 @@ class SettingsActivity : ComponentActivity() {
 				200, "application/json; charset=utf-8",
 				app.thelauncher.diag.Diagnostics.export(applicationContext, nl.ndat.tvlauncher.BuildConfig.VERSION_NAME),
 			)
+			req.path == "/api/setup" -> SetupServer.Response(200, "application/json; charset=utf-8", app.thelauncher.config.SetupBackup.export(applicationContext))
+			req.method == "POST" && req.path == "/api/setup" -> {
+				val n = runCatching { app.thelauncher.config.SetupBackup.import(applicationContext, req.body) }.getOrElse { return err(it.message ?: "Not a setup file") }
+				kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { revision.value++ }
+				json(buildJsonObject { put("ok", true); put("count", n) })
+			}
 			req.path == "/api/state" -> json(
 				buildJsonObject {
 					put("catalog_url", config.catalogManifestUrl.orEmpty())
@@ -236,6 +274,14 @@ class SettingsActivity : ComponentActivity() {
 					loc.auto()?.let { put("location_auto", it.name + (if (it.source == "ip") " (by internet address)" else " (by Wi-Fi)")) }
 					loc.manual()?.let { put("location_manual", it.name) }
 					put("unsplash_set", config.unsplashKey != null)
+					put("extra_addons", config.raw("extra_addons").orEmpty())
+					put("extras", buildJsonObject {
+						put("hero_layout", if (config.fullScreenHero) "full" else "classic")
+						put("dock_position", if (config.dockBelowHero) "below" else "top")
+						put("settings_button", if (config.settingsButtonPanel) "panel" else "settings")
+						put("spoiler_free", if (config.spoilerFree) "on" else "off")
+						PAGE_SWITCHES.forEach { k -> put(k, if (config.raw(k) == "off") "off" else "on") }
+					})
 				},
 			)
 			req.method == "POST" && req.path == "/api/catalogs" -> {
@@ -289,6 +335,20 @@ class SettingsActivity : ComponentActivity() {
 				config.save(url, body["catalog_names"].str().orEmpty(), body["tmdb_key"].str())
 				body["translator_key"].str()?.let { config.set("translator_key", it) }
 				body["translator_region"].str()?.let { config.set("translator_region", it) }
+				body["extra_addons"].str()?.let { text ->
+					val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+					if (lines.any { !it.startsWith("https://") }) return err("Addon URLs must start with https://")
+					config.set("extra_addons", lines.take(5).joinToString("\n"))
+				} ?: run { if (body.containsKey("extra_addons")) config.set("extra_addons", "") }
+				(body["extras"] as? JsonObject)?.forEach { (k, v) ->
+					val value = (v as? JsonPrimitive)?.contentOrNull ?: return@forEach
+					val allowed = k in PAGE_SWITCHES && value in setOf("on", "off") ||
+						k == "spoiler_free" && value in setOf("on", "off") ||
+						k == "hero_layout" && value in setOf("full", "classic") ||
+						k == "dock_position" && value in setOf("top", "below") ||
+						k == "settings_button" && value in setOf("panel", "settings")
+					if (allowed) config.set(k, value)
+				}
 				body["screensaver_sources"].str()?.let { sources ->
 					val picked = sources.split(',').map { it.trim() }.filter { it in app.thelauncher.screensaver.PhotoRepository.ALL }
 					config.saveScreensaver(picked, body["screensaver_mix"].str() ?: "photos", body["unsplash_key"].str(), body["screensaver_seconds"].str(), body["screensaver_caption"].str())
@@ -451,6 +511,22 @@ private fun SettingsScreen(
 					SettingRow(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_dock), if (config.dockBelowHero) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_below_the_hero) else app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_top_bar)) {
 						config.set("dock_position", if (config.dockBelowHero) "top" else "below"); tick++
 					}
+					// On/off rows for the Home extras (off = no requests, nothing drawn).
+					@Composable fun onOff(key: String, title: Int, hint: Int? = null) {
+						val on = config.raw(key) != "off"
+						SettingRow(app.thelauncher.designsystem.L10n.tr(title), if (on) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_on) else app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_off), hint = hint?.let { app.thelauncher.designsystem.L10n.tr(it) }) {
+							config.set(key, if (on) "off" else "on"); tick++
+						}
+					}
+					onOff("service_slides", nl.ndat.tvlauncher.R.string.settings_service_slides, nl.ndat.tvlauncher.R.string.settings_service_slides_hint)
+					onOff("watch_on", nl.ndat.tvlauncher.R.string.settings_watch_on)
+					onOff("watchlist_hero", nl.ndat.tvlauncher.R.string.settings_watchlist_hero)
+					onOff("hide_seen", nl.ndat.tvlauncher.R.string.settings_hide_seen)
+					onOff("time_of_day", nl.ndat.tvlauncher.R.string.settings_time_of_day, nl.ndat.tvlauncher.R.string.settings_time_of_day_hint)
+					onOff("ps_nudge", nl.ndat.tvlauncher.R.string.settings_ps_nudge)
+					SettingRow(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_settings_button), if (config.settingsButtonPanel) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.quick_title) else app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.apps_tv_settings)) {
+						config.set("settings_button", if (config.settingsButtonPanel) "settings" else "panel"); tick++
+					}
 
 					Header(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_weather))
 					SettingRow(
@@ -484,6 +560,10 @@ private fun SettingsScreen(
 						}
 					}
 
+					Header(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.progress_continue_watching))
+					SettingRow(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_spoiler_free), if (config.spoilerFree) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_on) else app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_off), hint = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_spoiler_free_hint)) {
+						config.set(app.thelauncher.config.LauncherConfig.KEY_SPOILER_FREE, if (config.spoilerFree) "off" else "on"); tick++
+					}
 					// Shows hidden from Continue watching (hold OK on a card → Hide this show).
 					val hiddenShows = remember(tick) { app.thelauncher.progress.HiddenProgress.hiddenShows(context) }
 					if (hiddenShows.isNotEmpty()) {
@@ -531,6 +611,16 @@ private fun SettingsScreen(
 						hint = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_crashes_and_a_daily_summary),
 					) {
 						if (app.thelauncher.diag.Reports.available) { app.thelauncher.diag.Reports.setEnabled(context, !reportsOn); tick++ }
+					}
+
+					// Optional PIN for this screen (guest / kids TVs); also hides Hide and Uninstall in All apps.
+					val pinOn = remember(tick, revision) { app.thelauncher.lock.PinLock.isSet(context) }
+					SettingRow(
+						app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.pin_lock),
+						if (pinOn) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_on) else app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_off),
+						hint = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.pin_hint),
+					) {
+						if (pinOn) { app.thelauncher.lock.PinLock.clear(context); tick++ } else pinFlow.value = ""
 					}
 
 					// TizenTube as YouTube: name, logo, banner, and the remote's YouTube button.
@@ -700,9 +790,9 @@ private class Glide(private val scroll: androidx.compose.foundation.ScrollState,
 	}
 }
 
-/** QR code drawn as squares (no bitmap). */
+/** QR code drawn as squares (no bitmap). Also used by the hero's "Open on your phone". */
 @Composable
-private fun QrCode(text: String, modifier: Modifier) {
+fun QrCode(text: String, modifier: Modifier) {
 	val matrix: BitMatrix = remember(text) {
 		QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 0))
 	}

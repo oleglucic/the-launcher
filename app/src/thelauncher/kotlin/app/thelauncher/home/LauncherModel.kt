@@ -67,7 +67,9 @@ class LauncherModel(private val context: Context, private val scope: CoroutineSc
 		.stateIn(scope, SharingStarted.Eagerly, emptySet())
 
 	fun refresh() = scope.launch(Dispatchers.Default) {
+		dockStore.load()?.let { if (it != dockKeys.value) dockKeys.value = it } // a setup loaded from the phone
 		val all = AppCatalog.load(context, playStation)
+		app.thelauncher.apps.HiddenApps.applyDefaults(context, all)
 		val hidden = app.thelauncher.apps.HiddenApps.keys(context)
 		val loaded = all.filter { it.key !in hidden }
 		_items.value = loaded
