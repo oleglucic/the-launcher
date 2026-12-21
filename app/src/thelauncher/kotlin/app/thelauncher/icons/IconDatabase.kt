@@ -97,7 +97,7 @@ object IconDatabase {
 		),
 		app.thelauncher.apps.AppCatalog.SETTINGS_KEY to IconEntry(Glyph.Vector(LauncherIcons.Settings), glyphSize = DpSize(17.3.dp, 17.3.dp), dockLabel = "Launcher"),
 		SETTINGS to IconEntry(Glyph.Vector(LauncherIcons.Settings), glyphSize = DpSize(17.3.dp, 17.3.dp), dockLabel = "Settings"),
-		app.thelauncher.apps.AppCatalog.QUICK_KEY to IconEntry(Glyph.Vector(LauncherIcons.Settings), glyphSize = DpSize(17.3.dp, 17.3.dp)),
+		app.thelauncher.apps.AppCatalog.QUICK_KEY to IconEntry(Glyph.Vector(LauncherIcons.Settings), glyphSize = DpSize(17.3.dp, 17.3.dp), dockLabel = "Settings"),
 		// Popular TV apps (Simple Icons, CC0): glyph only, same-area sizing; the pill shows the app's name.
 		"com.netflix.ninja" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_netflix), glyphSize = DpSize(11.1.dp, 20.2.dp)),
 		"com.amazon.amazonvideo.livingroom" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_primevideo), glyphSize = DpSize(27.1.dp, 8.3.dp)),

@@ -37,44 +37,22 @@ object AppCatalog {
 			Banners.forget(IconDatabase.TIZENTUBE)
 		}
 		val apps = apps(context).let { if (camouflage) foldYouTubeShortcut(it) else it }
-		val tvSettings = tvSettings(context, apps)
-		return (apps + listOfNotNull(tvSettings)).sortedBy { it.label.lowercase() } + inputs(context, playStation) + quick(context) + settings(context)
-	}
-
-	/**
-	 * The TV's own Settings, when it has no app-list entry (e.g. the family Tesla TV: Google's Home
-	 * reached it through its gear icon, so with that Home disabled it had vanished). Null when the
-	 * Settings app already shows up as a normal app.
-	 */
-	private fun tvSettings(context: Context, apps: List<LauncherItem>): LauncherItem? {
-		val intent = Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-		val pkg = runCatching { intent.resolveActivity(context.packageManager)?.packageName }.getOrNull() ?: return null
-		if (apps.any { it.packageName == pkg }) return null
-		return LauncherItem(
-			key = pkg,
-			label = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.apps_tv_settings),
-			launchIntent = intent,
-			packageName = pkg,
-			isSystemApp = true,
-		)
+		// One "Settings" tile (Quick settings), which reaches TV settings and Launcher settings too.
+		return apps.sortedBy { it.label.lowercase() } + inputs(context, playStation) + quick(context)
 	}
 
 	const val SETTINGS_KEY = "launcher:settings"
 	const val QUICK_KEY = "launcher:quick"
 
-	/** "Quick settings" (Wi-Fi, inputs, picture…) as a tile in All apps. */
+	/**
+	 * "Settings": Quick settings (Wi-Fi, Bluetooth, picture, sound, inputs) with TV settings and
+	 * Launcher settings inside, as the one settings tile in All apps (since 2026-12-21; it
+	 * replaced separate Launcher settings and TV settings tiles). Can't be hidden.
+	 */
 	private fun quick(context: Context) = LauncherItem(
 		key = QUICK_KEY,
-		label = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.quick_title),
+		label = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.apps_settings),
 		launchIntent = Intent(context, app.thelauncher.settings.QuickPanelActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-		isSystemApp = true,
-	)
-
-	/** "Launcher settings" as a tile in All apps (can be added to the dock too). */
-	private fun settings(context: Context) = LauncherItem(
-		key = SETTINGS_KEY,
-		label = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.apps_launcher_settings),
-		launchIntent = Intent(context, app.thelauncher.settings.SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
 		isSystemApp = true,
 	)
 
@@ -150,6 +128,9 @@ object AppCatalog {
 			app.thelauncher.designsystem.L10n.toLatin((info.loadCustomLabel(context) ?: info.loadLabel(context)).toString())
 		}.getOrDefault("HDMI")
 
+		// The Move box's port, or the HDMI-CEC device input Android puts under that port while the
+		// box is awake (the plain port input is then hidden; that made the Move tile vanish).
+		fun isMove(info: TvInputInfo) = moveInput != null && (info.id == moveInput || info.parentId == moveInput)
 		return hdmi
 			.filter { it.id !in parentsWithDevice }
 			.map { info ->
@@ -157,10 +138,10 @@ object AppCatalog {
 				LauncherItem(
 					key = when {
 						info.id == playStationId -> IconDatabase.PLAYSTATION_INPUT
-						moveInput != null && info.id == moveInput -> IconDatabase.MOVE_INPUT
+						isMove(info) -> IconDatabase.MOVE_INPUT
 						else -> "input:${info.id}"
 					},
-					label = if (moveInput != null && info.id == moveInput) "MOVE" else parent?.let { "${label(info)} (${label(it)})" } ?: label(info),
+					label = if (isMove(info)) "MOVE" else parent?.let { "${label(info)} (${label(it)})" } ?: label(info),
 					launchIntent = playStation.switchIntent(info),
 					isInput = true,
 				)

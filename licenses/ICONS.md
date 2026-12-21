@@ -13,3 +13,7 @@ Generated into `app/src/thelauncher/res/drawable*/dock_*` by `scripts/icons/buil
 | Settings | Drawn for The Launcher (`LauncherIcons.Settings`) | none: name in the launcher font |
 
 Brand names and logos are trademarks of their owners; they're used only to label the apps they open.
+
+## Material Design icons
+
+Quick settings tile icons (Wi-Fi, Bluetooth, picture, sound, input, screensaver, accessibility, home) use path data from Google's Material Design icons, Apache License 2.0 (https://github.com/google/material-design-icons).

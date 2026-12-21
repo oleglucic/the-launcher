@@ -92,7 +92,21 @@ class MediaSessions(private val context: Context) {
 		val attached = mutableMapOf<String, Pair<MediaController, MediaController.Callback>>()
 		val lastPlayingAt = mutableMapOf<String, Long>()
 
-		fun emit() = trySend(compute(attached.values.map { it.first }, lastPlayingAt))
+		var showingPlaying = false
+		fun emit() {
+			val now = compute(attached.values.map { it.first }, lastPlayingAt)
+			showingPlaying = now is NowPlaying.Music && now.playing
+			trySend(now)
+		}
+		// An app that froze while "playing" sends no more updates: re-check once a minute while
+		// music shows as playing, so a stuck session (see [isReallyPlaying]) leaves Home.
+		val recheck = object : Runnable {
+			override fun run() {
+				if (showingPlaying) emit()
+				handler.postDelayed(this, RECHECK_MS)
+			}
+		}
+		handler.postDelayed(recheck, RECHECK_MS)
 
 		fun attach(list: List<MediaController>?) {
 			val relevant = list.orEmpty().filter { it.packageName == SPOTIFY || it.packageName == NUVIO }
@@ -121,6 +135,7 @@ class MediaSessions(private val context: Context) {
 		if (!granted) trySend(NowPlaying.None)
 
 		awaitClose {
+			handler.removeCallbacks(recheck)
 			runCatching { manager?.removeOnActiveSessionsChangedListener(listener) }
 			attached.values.forEach { (c, cb) -> c.unregisterCallback(cb) }
 		}
@@ -129,7 +144,7 @@ class MediaSessions(private val context: Context) {
 	private fun compute(controllers: List<MediaController>, lastPlayingAt: MutableMap<String, Long>): NowPlaying {
 		val now = SystemClock.elapsedRealtime()
 		controllers.forEach { c ->
-			if (c.playbackState?.state in PLAYING_STATES) lastPlayingAt[c.packageName] = now
+			if (c.isReallyPlaying(now)) lastPlayingAt[c.packageName] = now
 		}
 		controllers.firstOrNull { it.packageName == NUVIO && it.playbackState?.state == PlaybackState.STATE_PAUSED }?.let { c ->
 			val m = c.metadata
@@ -146,7 +161,7 @@ class MediaSessions(private val context: Context) {
 			}
 		}
 		controllers.firstOrNull { c ->
-			c.packageName == SPOTIFY && (c.playbackState?.state in PLAYING_STATES ||
+			c.packageName == SPOTIFY && (c.isReallyPlaying(now) ||
 				(c.playbackState?.state == PlaybackState.STATE_PAUSED && now - (lastPlayingAt[c.packageName] ?: 0L) < PAUSE_GRACE_MS))
 		}?.let { c ->
 			val m = c.metadata ?: return@let
@@ -159,7 +174,7 @@ class MediaSessions(private val context: Context) {
 				artist = m.text(MediaMetadata.METADATA_KEY_ARTIST),
 				album = m.text(MediaMetadata.METADATA_KEY_ALBUM),
 				art = m.art(),
-				playing = state?.state in PLAYING_STATES,
+				playing = c.isReallyPlaying(now),
 				positionMs = state?.position ?: 0L,
 				positionAt = state?.lastPositionUpdateTime?.takeIf { it > 0 } ?: now,
 				speed = state?.playbackSpeed?.takeIf { it > 0f } ?: 1f,
@@ -178,6 +193,22 @@ class MediaSessions(private val context: Context) {
 		return NowPlaying.None
 	}
 
+	/**
+	 * "Playing" that is believable: Spotify's TV app can leave its session at PLAYING after the
+	 * last track ended (seen on the family TV: frozen at 4:45 of 4:45 since the day before, no
+	 * sound). A playing position that runs more than [STALE_MS] past the track's end = stopped.
+	 */
+	private fun MediaController.isReallyPlaying(now: Long): Boolean {
+		val s = playbackState ?: return false
+		if (s.state !in PLAYING_STATES) return false
+		if (s.state != PlaybackState.STATE_PLAYING) return true
+		val duration = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
+		val at = s.lastPositionUpdateTime.takeIf { it > 0 } ?: return true
+		if (duration <= 0) return true
+		val position = s.position + ((now - at) * s.playbackSpeed.coerceAtLeast(0f)).toLong()
+		return (position <= duration + STALE_MS).also { ok -> if (!ok) app.thelauncher.diag.Diagnostics.count("media_stale:$packageName") }
+	}
+
 	private fun MediaMetadata.text(key: String): String? = getString(key)?.takeIf { it.isNotBlank() }
 	private fun MediaMetadata.art(): Bitmap? =
 		getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: getBitmap(MediaMetadata.METADATA_KEY_ART) ?: getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
@@ -187,5 +218,7 @@ class MediaSessions(private val context: Context) {
 		const val NUVIO = "com.nuvio.tv"
 		private val PLAYING_STATES = setOf(PlaybackState.STATE_PLAYING, PlaybackState.STATE_BUFFERING)
 		private const val PAUSE_GRACE_MS = 10 * 60 * 1000L
+		private const val STALE_MS = 30_000L
+		private const val RECHECK_MS = 60_000L
 	}
 }

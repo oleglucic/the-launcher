@@ -7,6 +7,16 @@
 	<uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
 	<!-- Weather: approximate location from Wi-Fi (granted once over adb, see THE-LAUNCHER.md). -->
+	<!-- Quick settings: network type, Wi-Fi name (needs fine location, asked only from Launcher
+	     settings), Bluetooth on/off and connected device name (nearby devices on Android 12+). -->
+	<uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+	<uses-feature android:name="android.hardware.location" android:required="false" />
+	<uses-feature android:name="android.hardware.wifi" android:required="false" />
+	<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+	<uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+	<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+	<uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+	<uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 	<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
 	<!-- Self-updater: install new releases of itself, without a prompt once allowed. -->

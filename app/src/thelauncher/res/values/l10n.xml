@@ -168,4 +168,11 @@
 	<string name="settings_ps_nudge">PlayStation card</string>
 	<string name="settings_settings_button">Remote\'s Settings button</string>
 	<string name="quick_more">More</string>
+	<string name="apps_settings">Settings</string>
+	<string name="quick_ethernet">Ethernet</string>
+	<string name="quick_connected">Connected</string>
+	<string name="quick_not_connected">Not connected</string>
+	<string name="quick_accessibility">Accessibility</string>
+	<string name="settings_quick_names">Wi-Fi and Bluetooth names</string>
+	<string name="settings_quick_names_hint">Quick settings shows which network and device are connected. Android asks for location (needed for the Wi-Fi name) and nearby devices; nothing leaves this TV. On: OK opens app permissions to turn it off.</string>
 </resources>

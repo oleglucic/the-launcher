@@ -381,6 +381,12 @@ work via config (adb / setup file), Trakt public lists wait for a TRAKT_CLIENT_I
 when connecting: phone-page fields, Trakt device-code sign-in, Trakt watchlist/history for the
 seen filter, MDBList "Top 10 on <service>" lists for the service slides.
 
+## Custom icons (asked 2026-12-21)
+Our own icon set instead of borrowed glyphs: Quick settings tiles, hero buttons, dock/All apps
+system tiles (Settings, inputs, HDMI, PlayStation), weather. One consistent style (stroke weight,
+corner radius matching the small-corners rule), drawn as vectors, light and dark. Today: Material
+Design paths (Quick settings) and Simple Icons brand glyphs (dock).
+
 ## Other open items
 - Baseline profiles in CI; All apps slide (~43 fps) to 60 fps (hero now holds still underneath; measure per screen in the reports, then next maintenance).
 - Tests for Simkl/Spotify parsing and Nuvio links.

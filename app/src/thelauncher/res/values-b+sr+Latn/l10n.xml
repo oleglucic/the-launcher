@@ -168,4 +168,11 @@
 	<string name="settings_ps_nudge">PlayStation kartica</string>
 	<string name="settings_settings_button">Dugme Podešavanja na daljinskom</string>
 	<string name="quick_more">Više</string>
+	<string name="apps_settings">Podešavanja</string>
+	<string name="quick_ethernet">Ethernet</string>
+	<string name="quick_connected">Povezano</string>
+	<string name="quick_not_connected">Nije povezano</string>
+	<string name="quick_accessibility">Pristupačnost</string>
+	<string name="settings_quick_names">Nazivi Wi-Fi i Bluetooth uređaja</string>
+	<string name="settings_quick_names_hint">Brza podešavanja prikazuju na koju mrežu i uređaj je TV povezan. Android traži lokaciju (potrebna za naziv Wi-Fi mreže) i uređaje u blizini; ništa ne napušta ovaj TV. Uključeno: OK otvara dozvole aplikacije da se isključi.</string>
 </resources>

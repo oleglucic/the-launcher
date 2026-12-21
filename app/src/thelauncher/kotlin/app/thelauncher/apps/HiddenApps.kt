@@ -15,7 +15,7 @@ object HiddenApps {
 	fun keys(context: Context): Set<String> =
 		context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(KEY, emptySet()).orEmpty()
 
-	fun canHide(key: String) = key != AppCatalog.SETTINGS_KEY
+	fun canHide(key: String) = key != AppCatalog.SETTINGS_KEY && key != AppCatalog.QUICK_KEY
 
 	/**
 	 * Sensible defaults: system tools nobody opens from a launcher (updaters, factory and test
@@ -23,6 +23,7 @@ object HiddenApps {
 	 * once, so one the user shows again stays shown.
 	 */
 	fun applyDefaults(context: Context, items: List<LauncherItem>) {
+		applyLaterRules(context, items)
 		val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 		val seen = prefs.getStringSet("defaults_seen", emptySet()).orEmpty()
 		val fresh = items.filter { it.isSystemApp && !it.isInput && it.key !in seen }
@@ -37,6 +38,23 @@ object HiddenApps {
 
 	private val SYSTEM_TOOLS = Regex("""system ?update|software ?update|factory|\btest\b|diagnos|wi-?fi display|miracast|screen ?mirror|multimedia ?player|mediacenter|dtv ?test|aging""", RegexOption.IGNORE_CASE)
 	private val SYSTEM_PACKAGES = Regex("""systemupdate|\.factory|\.ota\b|otaupdate|wfdsink|wifidisplay|miracast""", RegexOption.IGNORE_CASE)
+
+	/**
+	 * Rules added later, checked once against every app (also ones already seen): firmware
+	 * tools named like "Airoha_BT_Data_OTA" (Bluetooth chip updater, family TV).
+	 */
+	private val LATER_TOOLS = Regex("""(^|[_ ])ota($|[_ ])|_ota_|firmware|bt_data""", RegexOption.IGNORE_CASE)
+
+	private fun applyLaterRules(context: Context, items: List<LauncherItem>) {
+		val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+		if (prefs.getBoolean("defaults_v2", false)) return
+		val hide = items.filter { it.isSystemApp && !it.isInput && (LATER_TOOLS.containsMatchIn(it.label) || LATER_TOOLS.containsMatchIn(it.key)) }.map { it.key }
+		prefs.edit {
+			putBoolean("defaults_v2", true)
+			if (hide.isNotEmpty()) putStringSet(KEY, keys(context) + hide)
+		}
+		if (hide.isNotEmpty()) app.thelauncher.diag.Diagnostics.count("apps_hidden_by_default", hide.size.toLong())
+	}
 
 	fun hide(context: Context, key: String) {
 		if (!canHide(key)) return

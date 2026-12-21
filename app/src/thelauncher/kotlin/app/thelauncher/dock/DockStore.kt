@@ -10,7 +10,9 @@ import androidx.core.content.edit
 class DockStore(context: Context) {
 	private val prefs = context.getSharedPreferences("dock", Context.MODE_PRIVATE)
 
+	/** Docks that had the old Launcher settings tile get the Settings (Quick settings) tile. */
 	fun load(): List<String>? = prefs.getString(KEY, null)?.split(SEPARATOR)?.filter { it.isNotBlank() }
+		?.map { if (it == app.thelauncher.apps.AppCatalog.SETTINGS_KEY) app.thelauncher.apps.AppCatalog.QUICK_KEY else it }?.distinct()
 
 	fun save(keys: List<String>) = prefs.edit { putString(KEY, keys.joinToString(SEPARATOR)) }
 

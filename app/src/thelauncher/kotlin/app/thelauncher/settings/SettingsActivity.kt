@@ -198,6 +198,13 @@ class SettingsActivity : ComponentActivity() {
 	}
 
 
+	@Suppress("OVERRIDE_DEPRECATION") // one request here; the result API would be heavier
+	override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+		super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+		if (requestCode == 21) app.thelauncher.diag.Diagnostics.count(if (QuickStatus.namesAllowed(this)) "quick_names_granted" else "quick_names_denied")
+		revision.value++
+	}
+
 	override fun onStart() {
 		super.onStart()
 		val s = SetupServer(::handle)
@@ -573,6 +580,20 @@ private fun SettingsScreen(
 						if (pinOn) { app.thelauncher.lock.PinLock.clear(context); tick++ } else pinFlow.value = ""
 					}
 
+					// Quick settings shows which Wi-Fi / Bluetooth device: needs Android permissions, asked here only.
+					val names = remember(tick, revision) { QuickStatus.namesAllowed(context) }
+					SettingRow(
+						app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_quick_names),
+						if (names) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_on) else app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_off),
+						hint = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_quick_names_hint),
+					) {
+						val activity = context as? android.app.Activity
+						if (!names) activity?.requestPermissions(QuickStatus.NAME_PERMISSIONS, 21)
+						else runCatching {
+							context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null)))
+						}
+					}
+
 					// TizenTube as YouTube: name, logo, banner, and the remote's YouTube button.
 					val tizenTube = remember { runCatching { context.packageManager.getPackageInfo(app.thelauncher.icons.IconDatabase.TIZENTUBE, 0) }.isSuccess }
 					if (tizenTube) {
@@ -771,7 +792,7 @@ private val NoAutoScroll = object : androidx.compose.foundation.gestures.BringIn
 	override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = 0f
 }
 
-private val LocalGlide = androidx.compose.runtime.staticCompositionLocalOf<Glide?> { null }
+internal val LocalGlide = androidx.compose.runtime.staticCompositionLocalOf<Glide?> { null }
 
 /**
  * Smooth, predictable scrolling for the settings panel (Apple TV style): the focused row glides
