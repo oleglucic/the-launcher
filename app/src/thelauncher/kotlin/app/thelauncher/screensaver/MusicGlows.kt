@@ -26,7 +26,11 @@ class MusicGlows(private val host: FrameLayout) {
 	private var current: FrameLayout? = null
 
 	fun show(art: Bitmap?) {
-		val colors = art?.let(::coverColors).orEmpty().ifEmpty { FALLBACK }
+		val fromCover = art?.let(::coverColors).orEmpty()
+		// Reports: how often the glows come from the cover vs the fixed fallback (no cover sent).
+		app.thelauncher.diag.Diagnostics.count(if (fromCover.isNotEmpty()) "glows_cover" else if (art == null) "glows_no_art" else "glows_dark_art")
+		if (fromCover.isNotEmpty()) app.thelauncher.diag.Diagnostics.gauge("glows_colors", fromCover.size.toLong())
+		val colors = fromCover.ifEmpty { FALLBACK }
 		val set = FrameLayout(host.context).apply { alpha = 0f }
 		host.addView(set, 0, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
 		val w = host.width.takeIf { it > 0 } ?: host.resources.displayMetrics.widthPixels

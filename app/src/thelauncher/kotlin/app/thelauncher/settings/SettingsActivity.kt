@@ -199,7 +199,7 @@ class SettingsActivity : ComponentActivity() {
 
 
 	@Suppress("OVERRIDE_DEPRECATION") // one request here; the result API would be heavier
-	override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+	override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
 		super.onRequestPermissionsResult(requestCode, permissions, grantResults)
 		if (requestCode == 21) app.thelauncher.diag.Diagnostics.count(if (QuickStatus.namesAllowed(this)) "quick_names_granted" else "quick_names_denied")
 		revision.value++
