@@ -407,7 +407,14 @@ class HeroRepository(context: Context) {
 		// Textless and full-HD or bigger first (some top-voted backdrops are only 1280 px, soft on 4K).
 		val backdrop = best("backdrops", 1920) { it == null } ?: best("backdrops") { it == null }
 			?: best("backdrops", 1920) { true } ?: best("backdrops") { true }
-		val logo = best("logos") { it == "en" }?.takeIf { it.endsWith(".png") } ?: best("logos") { it == "en" }
+		// PNG only: some titles' top logos are SVG, which the TV can't draw (American Horror Story
+		// showed plain text). English first, then logos without a language; else the addon's logo.
+		fun bestPng(language: (String?) -> Boolean) = images["logos"]?.jsonArray.orEmpty()
+			.map { it.jsonObject }
+			.filter { language(it.str("iso_639_1")) && it.str("file_path").orEmpty().endsWith(".png") }
+			.maxByOrNull { it.str("vote_average")?.toDoubleOrNull() ?: 0.0 }
+			?.str("file_path")
+		val logo = bestPng { it == "en" } ?: bestPng { it == null }
 		val minutes = details.str("runtime")?.toIntOrNull()
 			?: (details["episode_run_time"] as? JsonArray)?.firstOrNull()?.let { (it as? JsonPrimitive)?.contentOrNull?.toIntOrNull() }
 		// IMDb rating by IMDb id from Cinemeta (public, no key). TMDB's own score isn't used.
@@ -471,7 +478,7 @@ class HeroRepository(context: Context) {
 
 	companion object {
 		private const val TMDB = "https://api.themoviedb.org/3"
-		private const val ART_VERSION = 4 // 3: Serbian metadata + translated descriptions; 4: watch providers
+		private const val ART_VERSION = 5 // 3: Serbian metadata + translated descriptions; 4: watch providers; 5: PNG-only logos
 
 		private const val IMG = "https://image.tmdb.org/t/p"
 		private const val CATALOG_TTL_MS = 6 * 60 * 60 * 1000L

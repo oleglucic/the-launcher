@@ -228,6 +228,9 @@ works: cheaply, natively, automatically. Replaces Nuvio with a built-in, unclutt
   well) and pick what makes it smoothest and lightest on the real TVs.
 - **One search for everything:** launcher search over catalogs (TMDB/Cinemeta) and the user's
   Stremio-protocol addons; results open a clean details page with one "Play" button.
+- **Hero info button → our details page** (noted 2026-12-21): today the hero's ⓘ opens Nuvio's page
+  when Nuvio is installed, else a stopgap info card (details + QR for the phone). With the player,
+  wire ⓘ to our own details page (cast, seasons, where to watch, Play) for every title and source.
 - **Debrid, connect once:** user connects Real-Debrid / AllDebrid / Premiumize / TorBox on the phone
   page (OAuth/device-code where the service offers it, else API key); the TV stores it only locally.
   From then on everything is automatic: instant-availability (cached) check, add, unrestrict, play.

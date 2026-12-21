@@ -458,7 +458,8 @@ private fun SettingsScreen(
 						"The Launcher ${BuildConfig.VERSION_NAME}" +
 							(app.thelauncher.update.Updater(LocalContextAsApp.current).readyVersion?.let { app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_update_installs_when_you_open, it) } ?: app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_updates_itself)) +
 							"\nBased on tv-launcher by Niels van Velzen (GPL-3.0)\n" +
-							"This product uses the TMDB API but is not endorsed or certified by TMDB.",
+							"This product uses the TMDB API but is not endorsed or certified by TMDB.\n" +
+							"Streaming availability by JustWatch.",
 					) {}
 
 				// ---- Everything else, changed right here (OK steps through the values) ----
