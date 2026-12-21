@@ -386,6 +386,7 @@ private fun InfoCard(item: HeroItem, onClose: () -> Unit) {
 							color = { app.thelauncher.designsystem.LauncherColors.TextSecondary },
 						)
 					}
+				}
 			}
 		}
 	}
