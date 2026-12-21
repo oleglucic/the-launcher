@@ -235,50 +235,54 @@ fun HeroContent(
 					else -> false
 				}
 			}
-			// Without Nuvio (guest TVs) both buttons would do nothing: the main one plays the
-			// trailer on YouTube (TizenTube) instead, and the Nuvio info button is left out.
+			// Two buttons only. Play: one app, picked by the "Play button" setting (installed
+			// streaming app that has the title, or Nuvio; the trailer when neither). Info: the
+			// title's page in Nuvio when it's installed, else our own info card (with a QR to
+			// the title's page for the phone). Streaming apps can't open a title's page from
+			// outside, so the info button never goes to them.
 			val context = LocalContext.current
 			val nuvio = remember(items) { Trailers.nuvioInstalled(context) }
-			// "Watch on Netflix": an installed streaming app has this title (setting, on by default).
-			val watchOnSetting = remember(items) { app.thelauncher.config.LauncherConfig(context).watchOn }
-			val watchOn = item?.watchOn?.takeIf { watchOnSetting }
-			val watchOnName = app.thelauncher.sources.StreamingServices.nameOf(watchOn)
-			var phoneFor by remember { mutableStateOf<HeroItem?>(null) }
+			val playButton = remember(items) { app.thelauncher.config.LauncherConfig(context).playButton }
+			val service = item?.watchOn?.takeIf { playButton != "nuvio_only" }
+			val serviceName = app.thelauncher.sources.StreamingServices.nameOf(service)
+			val useService = service != null && serviceName != null && (playButton == "service" || !nuvio)
+			var infoFor by remember { mutableStateOf<HeroItem?>(null) }
 			PillButton(
-				text = if (nuvio) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.hero_play_in_nuvio) else app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.hero_trailer),
-				onClick = { item?.let { if (nuvio) onPlay(it) else Trailers.open(context, it) } },
+				text = when {
+					useService -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.hero_watch_on, serviceName!!)
+					nuvio -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.hero_play_in_nuvio)
+					else -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.hero_trailer)
+				},
+				onClick = {
+					item?.let {
+						when {
+							useService -> {
+								app.thelauncher.diag.Diagnostics.count("hero_watch_on")
+								HeroTaste.record(context, it)
+								app.thelauncher.sources.StreamingServices.open(context, service!!, it.title)
+							}
+							nuvio -> onPlay(it)
+							else -> Trailers.open(context, it)
+						}
+					}
+				},
 				icon = LauncherIcons.Play,
 				modifier = Modifier.focusRequester(mainButtonFocus).carouselKeys(isFirst = true, isLast = false),
 			)
-			if (nuvio) {
-				IconSquareButton(
-					icon = LauncherIcons.Info,
-					contentDescription = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.hero_more_info_in_nuvio),
-					onClick = { item?.let(onInfo) },
-					modifier = Modifier.carouselKeys(isFirst = false, isLast = false),
-				)
-			}
-			if (watchOn != null && watchOnName != null) {
-				PillButton(
-					text = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.hero_watch_on, watchOnName),
-					onClick = {
-						item?.let {
-							app.thelauncher.diag.Diagnostics.count("hero_watch_on")
-							HeroTaste.record(context, it)
-							app.thelauncher.sources.StreamingServices.open(context, watchOn, it.title)
-						}
-					},
-					modifier = Modifier.carouselKeys(isFirst = false, isLast = false),
-				)
-			}
-			// Send to phone: a QR to the title's IMDb / TMDB page (details, cast, reviews).
 			IconSquareButton(
-				icon = LauncherIcons.Phone,
-				contentDescription = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.hero_send_to_phone),
-				onClick = { phoneFor = item; app.thelauncher.diag.Diagnostics.count("hero_phone") },
+				icon = LauncherIcons.Info,
+				contentDescription = app.thelauncher.designsystem.L10n.tr(if (nuvio) nl.ndat.tvlauncher.R.string.hero_more_info_in_nuvio else nl.ndat.tvlauncher.R.string.hero_more_info),
+				onClick = {
+					item?.let {
+						if (nuvio) onInfo(it) else {
+							infoFor = it
+							app.thelauncher.diag.Diagnostics.count("hero_info_card")
+						}
+					}
+				},
 				modifier = Modifier.carouselKeys(isFirst = false, isLast = true),
 			)
-			phoneFor?.let { shown -> PhoneQr(shown) { phoneFor = null } }
+			infoFor?.let { shown -> InfoCard(shown) { infoFor = null } }
 			Spacer(Modifier.weight(1f))
 			if (items.size > 1) {
 				// The catalog the current title comes from (mixed catalogs: changes per slide).
@@ -342,9 +346,9 @@ private fun phoneUrl(item: HeroItem): String = when {
 	else -> "https://www.themoviedb.org/search?query=" + java.net.URLEncoder.encode(item.title, "UTF-8")
 }
 
-/** Frosted card with a QR code; Back or OK closes it. */
+/** Frosted card with the title's details and a QR to its page for the phone; Back or OK closes it. */
 @Composable
-private fun PhoneQr(item: HeroItem, onClose: () -> Unit) {
+private fun InfoCard(item: HeroItem, onClose: () -> Unit) {
 	androidx.compose.ui.window.Popup(
 		alignment = Alignment.Center,
 		onDismissRequest = onClose,
@@ -358,15 +362,30 @@ private fun PhoneQr(item: HeroItem, onClose: () -> Unit) {
 					.onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyUp && (e.key == Key.DirectionCenter || e.key == Key.Enter)) { onClose(); true } else false },
 				horizontalAlignment = Alignment.CenterHorizontally,
 			) {
-				androidx.compose.foundation.layout.Box(Modifier.size(200.dp).background(app.thelauncher.designsystem.LauncherColors.White).padding(12.dp)) {
-					app.thelauncher.settings.QrCode(phoneUrl(item), Modifier.fillMaxSize())
-				}
-				Spacer(Modifier.height(12.dp))
-				BasicText(
-					app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.hero_scan_to_open, item.title),
-					style = LauncherType.Label,
-					color = { app.thelauncher.designsystem.LauncherColors.TextSecondary },
-				)
+				Row(verticalAlignment = Alignment.CenterVertically) {
+					Column(Modifier.width(420.dp)) {
+						BasicText(item.title, style = LauncherType.SectionTitle, color = { app.thelauncher.designsystem.LauncherColors.TextPrimary })
+						Spacer(Modifier.height(6.dp))
+						val meta = listOfNotNull(item.year, item.genres.take(3).joinToString(", ").takeIf { it.isNotBlank() }, item.runtime, item.rating?.let { "★ $it" }).joinToString("   ")
+						if (meta.isNotBlank()) BasicText(meta, style = LauncherType.Label, color = { app.thelauncher.designsystem.LauncherColors.TextSecondary })
+						item.description?.let {
+							Spacer(Modifier.height(12.dp))
+							BasicText(it, style = LauncherType.Label, maxLines = 9, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, color = { app.thelauncher.designsystem.LauncherColors.TextPrimary })
+						}
+					}
+					Spacer(Modifier.width(24.dp))
+					Column(horizontalAlignment = Alignment.CenterHorizontally) {
+						androidx.compose.foundation.layout.Box(Modifier.size(160.dp).background(app.thelauncher.designsystem.LauncherColors.White).padding(10.dp)) {
+							app.thelauncher.settings.QrCode(phoneUrl(item), Modifier.fillMaxSize())
+						}
+						Spacer(Modifier.height(8.dp))
+						BasicText(
+							app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.hero_scan_for_more),
+							Modifier.width(160.dp),
+							style = LauncherType.Label,
+							color = { app.thelauncher.designsystem.LauncherColors.TextSecondary },
+						)
+					}
 			}
 		}
 	}

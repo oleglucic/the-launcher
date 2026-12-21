@@ -83,7 +83,7 @@ import nl.ndat.tvlauncher.BuildConfig
  * itself while this screen is open), Simkl connect / sign out, current sources, About.
  */
 /** On/off switches the phone page can change (validated in /api/save). */
-private val PAGE_SWITCHES = setOf("service_slides", "watch_on", "watchlist_hero", "hide_seen", "time_of_day", "ps_nudge")
+private val PAGE_SWITCHES = setOf("service_slides", "watchlist_hero", "hide_seen", "time_of_day", "ps_nudge")
 
 /** PIN being set from the PIN lock row: null = not setting, "" = first entry, else the first entry to confirm. */
 private val pinFlow = androidx.compose.runtime.mutableStateOf<String?>(null)
@@ -268,6 +268,7 @@ class SettingsActivity : ComponentActivity() {
 						put("hero_layout", if (config.fullScreenHero) "full" else "classic")
 						put("dock_position", if (config.dockBelowHero) "below" else "top")
 						put("settings_button", if (config.settingsButtonPanel) "panel" else "settings")
+						put("play_button", config.playButton)
 						put("spoiler_free", if (config.spoilerFree) "on" else "off")
 						PAGE_SWITCHES.forEach { k -> put(k, if (config.raw(k) == "off") "off" else "on") }
 					})
@@ -335,7 +336,8 @@ class SettingsActivity : ComponentActivity() {
 						k == "spoiler_free" && value in setOf("on", "off") ||
 						k == "hero_layout" && value in setOf("full", "classic") ||
 						k == "dock_position" && value in setOf("top", "below") ||
-						k == "settings_button" && value in setOf("panel", "settings")
+						k == "settings_button" && value in setOf("panel", "settings") ||
+						k == "play_button" && value in app.thelauncher.config.LauncherConfig.PLAY_BUTTON
 					if (allowed) config.set(k, value)
 				}
 				body["screensaver_sources"].str()?.let { sources ->
@@ -476,7 +478,19 @@ private fun SettingsScreen(
 						}
 					}
 					onOff("service_slides", nl.ndat.tvlauncher.R.string.settings_service_slides, nl.ndat.tvlauncher.R.string.settings_service_slides_hint)
-					onOff("watch_on", nl.ndat.tvlauncher.R.string.settings_watch_on)
+					// The hero's play button: which app it opens first (OK steps through the three).
+					run {
+						val order = app.thelauncher.config.LauncherConfig.PLAY_BUTTON
+						val current = config.playButton
+						val label = when (current) {
+							"nuvio" -> nl.ndat.tvlauncher.R.string.settings_play_nuvio_first
+							"nuvio_only" -> nl.ndat.tvlauncher.R.string.settings_play_nuvio_only
+							else -> nl.ndat.tvlauncher.R.string.settings_play_service_first
+						}
+						SettingRow(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_play_button), app.thelauncher.designsystem.L10n.tr(label), hint = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_play_button_hint)) {
+							config.set("play_button", order[(order.indexOf(current) + 1) % order.size]); tick++
+						}
+					}
 					onOff("watchlist_hero", nl.ndat.tvlauncher.R.string.settings_watchlist_hero)
 					onOff("hide_seen", nl.ndat.tvlauncher.R.string.settings_hide_seen)
 					onOff("time_of_day", nl.ndat.tvlauncher.R.string.settings_time_of_day, nl.ndat.tvlauncher.R.string.settings_time_of_day_hint)

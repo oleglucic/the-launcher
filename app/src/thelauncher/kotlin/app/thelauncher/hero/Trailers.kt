@@ -9,7 +9,7 @@ import timber.log.Timber
 /** Hero without Nuvio: "Trailer" searches YouTube for the title's trailer. */
 object Trailers {
 	fun nuvioInstalled(context: Context): Boolean =
-		runCatching { context.packageManager.getPackageInfo(IconDatabase.NUVIO, 0) }.isSuccess
+		runCatching { context.packageManager.getApplicationInfo(IconDatabase.NUVIO, 0).enabled }.getOrDefault(false)
 
 	fun open(context: Context, item: HeroItem) {
 		val query = listOfNotNull(item.title, item.year, "trailer").joinToString(" ")

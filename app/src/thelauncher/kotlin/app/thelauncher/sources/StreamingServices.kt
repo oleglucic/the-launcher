@@ -69,5 +69,6 @@ object StreamingServices {
 	/** TV's country for TMDB watch providers (JustWatch data is per country). */
 	fun region(): String = java.util.Locale.getDefault().country.takeIf { it.length == 2 } ?: "US"
 
-	private fun PackageManager.isInstalled(pkg: String) = runCatching { getPackageInfo(pkg, 0) }.isSuccess
+	/** Installed and not disabled (a debloated TV keeps disabled apps around: family TV's Netflix). */
+	private fun PackageManager.isInstalled(pkg: String) = runCatching { getApplicationInfo(pkg, 0).enabled }.getOrDefault(false)
 }

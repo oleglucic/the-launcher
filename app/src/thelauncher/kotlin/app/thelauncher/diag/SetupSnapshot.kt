@@ -25,7 +25,7 @@ object SetupSnapshot {
 			put("tmdb_key", c.hasOwnTmdbKey)
 			put("simkl", context.getSharedPreferences("simkl", Context.MODE_PRIVATE).getString("token", null) != null)
 			put("service_slides", c.serviceSlides)
-			put("watch_on", c.watchOn)
+			put("play_button", c.playButton)
 			put("watchlist_hero", c.watchlistInHero)
 			put("hide_seen", c.hideSeen)
 			put("time_of_day", c.timeOfDay)

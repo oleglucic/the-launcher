@@ -67,8 +67,16 @@ class LauncherConfig(context: Context) {
 	/** "Popular on Netflix / HBO Max / …" slides for streaming apps installed on this TV. */
 	val serviceSlides: Boolean get() = on("service_slides")
 
-	/** "Watch on <app>" button when a hero title is on a streaming app installed here. */
-	val watchOn: Boolean get() = on("watch_on")
+	/**
+	 * What the hero's one play button opens: "service" (default: an installed streaming app that
+	 * has the title, else Nuvio), "nuvio" (Nuvio, else the streaming app) or "nuvio_only".
+	 * The old "Watch on" switch set to off carries over as "nuvio_only".
+	 */
+	val playButton: String get() = prefs.getString("play_button", null)?.takeIf { it in PLAY_BUTTON }
+		?: if (prefs.getString("watch_on", null) == "off") "nuvio_only" else "service"
+
+	/** Look up which installed streaming app has each hero title (needed unless "nuvio_only"). */
+	val watchOn: Boolean get() = playButton != "nuvio_only"
 
 	/** Simkl: titles from your watchlist mixed into the hero. */
 	val watchlistInHero: Boolean get() = on("watchlist_hero")
@@ -149,10 +157,11 @@ class LauncherConfig(context: Context) {
 		private const val KEY_SS_CAPTION = "screensaver_caption"
 		const val KEY_YT_CAMOUFLAGE = "youtube_camouflage"
 		const val KEY_SPOILER_FREE = "spoiler_free"
+		val PLAY_BUTTON = listOf("service", "nuvio", "nuvio_only")
 		/** Keys whose change means the hero must be fetched / enriched again. */
 		val HERO_KEYS = setOf(
 			KEY_CATALOG_URL, KEY_CATALOG_NAME, KEY_TMDB, "translator_key", "translator_region",
-			"extra_addons", "service_slides", "watch_on", "watchlist_hero", "hide_seen", "time_of_day",
+			"extra_addons", "service_slides", "watch_on", "play_button", "watchlist_hero", "hide_seen", "time_of_day",
 			"mdblist_key", "mdblist_lists", "trakt_lists", "tmdb_lists",
 		)
 		/** Stored config keys (for SetupBackup; it leaves out keys and per-TV values itself). */
@@ -171,6 +180,8 @@ class LauncherConfig(context: Context) {
 			"extra_addons" to "extra_addons",
 			"service_slides" to "service_slides",
 			"watch_on" to "watch_on",
+			// "service" (default), "nuvio" or "nuvio_only".
+			"play_button" to "play_button",
 			"watchlist_hero" to "watchlist_hero",
 			"hide_seen" to "hide_seen",
 			"time_of_day" to "time_of_day",

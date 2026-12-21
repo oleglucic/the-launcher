@@ -161,6 +161,13 @@
 	<string name="settings_service_slides">Popularno na tvojim servisima</string>
 	<string name="settings_service_slides_hint">U trendu na Netflixu, HBO Maxu, Disney+, Prime Videu i Apple TV-u, za aplikacije na ovom TV-u</string>
 	<string name="settings_watch_on">Dugme „Gledaj na”</string>
+	<string name="settings_play_button">Dugme za puštanje</string>
+	<string name="settings_play_button_hint">Koju aplikaciju dugme za puštanje otvara kad naslov ima u više njih</string>
+	<string name="settings_play_service_first">Prvo striming aplikacija</string>
+	<string name="settings_play_nuvio_first">Prvo Nuvio</string>
+	<string name="settings_play_nuvio_only">Samo Nuvio</string>
+	<string name="hero_more_info">Više informacija</string>
+	<string name="hero_scan_for_more">Skeniraj za glumce, recenzije i više na telefonu</string>
 	<string name="settings_watchlist_hero">Simkl lista za gledanje u glavnom delu</string>
 	<string name="settings_hide_seen">Sakrij odgledano (Simkl)</string>
 	<string name="settings_time_of_day">Izbor po dobu dana</string>

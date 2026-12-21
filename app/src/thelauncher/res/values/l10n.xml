@@ -161,6 +161,13 @@
 	<string name="settings_service_slides">Popular on your services</string>
 	<string name="settings_service_slides_hint">Trending on Netflix, HBO Max, Disney+, Prime Video and Apple TV, for the apps on this TV</string>
 	<string name="settings_watch_on">\"Watch on\" button</string>
+	<string name="settings_play_button">Play button</string>
+	<string name="settings_play_button_hint">Which app the hero\'s play button opens when more than one has the title</string>
+	<string name="settings_play_service_first">Streaming app first</string>
+	<string name="settings_play_nuvio_first">Nuvio first</string>
+	<string name="settings_play_nuvio_only">Nuvio only</string>
+	<string name="hero_more_info">More info</string>
+	<string name="hero_scan_for_more">Scan for cast, reviews and more on your phone</string>
 	<string name="settings_watchlist_hero">Simkl watchlist in the hero</string>
 	<string name="settings_hide_seen">Hide what you\'ve watched (Simkl)</string>
 	<string name="settings_time_of_day">Time-of-day mix</string>

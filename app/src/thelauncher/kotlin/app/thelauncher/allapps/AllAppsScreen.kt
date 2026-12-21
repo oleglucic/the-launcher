@@ -98,7 +98,8 @@ fun AllAppsScreen(
 	val dockKeys = remember(dock) { dock.map { it.key } }
 	val ordered = remember(items, dockKeys) {
 		val byKey = items.associateBy { it.key }
-		dockKeys.mapNotNull { byKey[it] } + items.filter { it.key !in dockKeys }.sortedBy { it.label.lowercase() }
+		// HDMI inputs live in Quick settings; here only the ones pinned to the dock (Move).
+		dockKeys.mapNotNull { byKey[it] } + items.filter { it.key !in dockKeys && !it.isInput }.sortedBy { it.label.lowercase() }
 	}
 	var menuFor by remember { mutableStateOf<String?>(null) }
 	val context = LocalContext.current

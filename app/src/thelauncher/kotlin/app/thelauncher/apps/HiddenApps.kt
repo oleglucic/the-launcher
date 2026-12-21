@@ -47,6 +47,15 @@ object HiddenApps {
 
 	private fun applyLaterRules(context: Context, items: List<LauncherItem>) {
 		val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+		if (!prefs.getBoolean("defaults_v3", false)) {
+			// The stock Clock app: no use on a TV (it shows the time itself). Hidden once, can be shown again.
+			val clock = items.filter { it.isSystemApp && it.key == "com.android.deskclock" }.map { it.key }
+			prefs.edit {
+				putBoolean("defaults_v3", true)
+				if (clock.isNotEmpty()) putStringSet(KEY, keys(context) + clock)
+			}
+			if (clock.isNotEmpty()) app.thelauncher.diag.Diagnostics.count("apps_hidden_by_default", clock.size.toLong())
+		}
 		if (prefs.getBoolean("defaults_v2", false)) return
 		val hide = items.filter { it.isSystemApp && !it.isInput && (LATER_TOOLS.containsMatchIn(it.label) || LATER_TOOLS.containsMatchIn(it.key)) }.map { it.key }
 		prefs.edit {
