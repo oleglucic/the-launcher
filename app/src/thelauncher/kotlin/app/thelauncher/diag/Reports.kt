@@ -60,12 +60,16 @@ object Reports {
 				send(target, crashEvent(context, crash.readText()))
 				crash.delete()
 			}
-			val yesterday = LocalDate.now().minusDays(1).toString()
+			// Every finished day not sent yet, up to a week back (Home may not have opened every day).
 			val p = prefs(context)
-			if (p.getString("summary_sent", null) != yesterday) {
-				val day = File(context.filesDir, "diagnostics/day-$yesterday.json")
-				if (day.exists()) send(target, summaryEvent(context, yesterday, day.readText()))
-				p.edit { putString("summary_sent", yesterday) }
+			val today = LocalDate.now()
+			val lastSent = p.getString("summary_sent", null)
+			for (back in 7 downTo 1) {
+				val d = today.minusDays(back.toLong()).toString()
+				if (lastSent != null && d <= lastSent) continue
+				val day = File(context.filesDir, "diagnostics/day-$d.json")
+				if (day.exists()) send(target, summaryEvent(context, d, day.readText()))
+				p.edit { putString("summary_sent", d) }
 			}
 		}.onFailure { Timber.w(it, "Reports not sent; next time") }
 	}

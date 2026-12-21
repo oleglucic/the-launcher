@@ -15,7 +15,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +54,8 @@ fun ContinueWatchingRow(
 	items: List<ProgressItem>,
 	simkl: SimklState,
 	onOpen: (ProgressItem) -> Unit,
+	onRemove: (ProgressItem) -> Unit,
+	onHideShow: (ProgressItem) -> Unit,
 	onConnectSimkl: () -> Unit,
 	onDown: () -> Unit,
 	modifier: Modifier = Modifier,
@@ -75,7 +79,7 @@ fun ContinueWatchingRow(
 					if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) { onDown(); true } else false
 				},
 		) {
-			items(items, key = { it.key }, contentType = { "cw" }) { item -> Card(item, onOpen) }
+			items(items, key = { it.key }, contentType = { "cw" }) { item -> Card(item, onOpen, onRemove, onHideShow) }
 			// Offer Simkl after what's already there (Android's own list works without it).
 			if (simkl is SimklState.SignedOut || simkl is SimklState.Pin) {
 				item(key = "simkl", contentType = "simkl") { ConnectSimklCard(simkl, onConnectSimkl) }
@@ -85,15 +89,32 @@ fun ContinueWatchingRow(
 }
 
 @Composable
-private fun Card(item: ProgressItem, onOpen: (ProgressItem) -> Unit) {
+private fun Card(item: ProgressItem, onOpen: (ProgressItem) -> Unit, onRemove: (ProgressItem) -> Unit, onHideShow: (ProgressItem) -> Unit) {
 	val context = LocalContext.current
 	val interaction = remember { MutableInteractionSource() }
+	var menu by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
 	Box(
 		Modifier
 			.launcherFocus(interaction, cornerRadius = LauncherRadius.Card)
 			.size(CardWidth, CardHeight)
-			.tvClickable(interaction) { onOpen(item) },
+			.onPreviewKeyEvent { e ->
+				val n = e.nativeKeyEvent
+				if (n.keyCode == android.view.KeyEvent.KEYCODE_MENU && n.action == android.view.KeyEvent.ACTION_DOWN && n.repeatCount == 0) { menu = true; true } else false
+			}
+			.tvClickable(interaction, onLongClick = { menu = true }) { onOpen(item) },
 	) {
+		// Hold OK: take it off the row, or hide the whole show.
+		if (menu) {
+			val close = { menu = false }
+			app.thelauncher.allapps.AppMenu(
+				title = null,
+				entries = listOf(
+					app.thelauncher.allapps.MenuEntry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.progress_remove_from_row)) { close(); onRemove(item) },
+					app.thelauncher.allapps.MenuEntry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.progress_hide_this_show)) { close(); onHideShow(item) },
+				),
+				onDismiss = close,
+			)
+		}
 		Tile(Modifier.fillMaxSize()) {}
 		if (item.artUri != null) {
 			AsyncImage(

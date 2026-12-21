@@ -52,10 +52,14 @@ object Images {
 		(am?.isLowRamDevice != true && info.totalMem >= 1_500L * 1024 * 1024).also { highRes = it }
 	}
 
-	/** TMDB image URL at the size this TV should load ("original" on high-res TVs). */
+	/**
+	 * Image URL at the size this TV should load. High-res TVs: TMDB "original", and the addon's
+	 * Cinemeta/MetaHub background in "large" (its "medium" is ~1000 px, soft on 4K panels).
+	 */
 	fun tmdbSized(context: Context, url: String?): String? {
 		if (url == null || !highRes(context)) return url
 		return url.replace(Regex("""image\.tmdb\.org/t/p/w\d+/"""), "image.tmdb.org/t/p/original/")
+			.replace(Regex("""(images\.metahub\.space/background)/(small|medium)/"""), "$1/large/")
 	}
 
 	fun trim() {

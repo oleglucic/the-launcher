@@ -147,30 +147,41 @@ class PhotoRepository(private val context: Context) {
 		.replace(Regex("\\s{2,}"), " ")
 		.trim(' ', '-', '|', ',', '.')
 
-	/** Wikimedia Commons picture of the day, last 14 days, landscape only. */
-	private suspend fun wikimedia(): List<Photo> = coroutineScope {
+	/**
+	 * Wikimedia Commons picture of the day, last 14 days, landscape only. One request at a time
+	 * (14 at once got "too many requests"); on a 429 it stops and keeps the Wikimedia photos from
+	 * the last refresh, so the pool never shrinks.
+	 */
+	private suspend fun wikimedia(): List<Photo> {
 		val today = LocalDate.now()
-		(0L until 14L).map { back ->
-			async {
-				runCatching {
-					val d = today.minusDays(back)
-					val url = "https://api.wikimedia.org/feed/v1/wikipedia/en/featured/%d/%02d/%02d".format(d.year, d.monthValue, d.dayOfMonth)
-					val image = Http.json.parseToJsonElement(Http.get(url)).jsonObject["image"]?.jsonObject ?: return@runCatching null
-					val original = image["image"]?.jsonObject ?: return@runCatching null
-					val w = original.int("width") ?: 0
-					val h = original.int("height") ?: 0
-					if (w < h * 1.3) return@runCatching null
-					val title = image.str("title") ?: return@runCatching null
-					val name = title.removePrefix("File:")
-					Photo(
-						url = "https://commons.wikimedia.org/wiki/Special:FilePath/" + URLEncoder.encode(name, "UTF-8").replace("+", "%20") + "?width=1920",
-						caption = plain(image["description"]?.jsonObject?.str("text")).take(120).ifEmpty { name.substringBeforeLast('.') },
-						credit = plain(image["artist"]?.jsonObject?.str("text")).takeIf { it.isNotEmpty() }?.let { "$it, Wikimedia Commons" },
-						source = WIKIMEDIA,
-					)
-				}.getOrNull()
+		val fresh = mutableListOf<Photo>()
+		for (back in 0L until 14L) {
+			if (back > 0) kotlinx.coroutines.delay(400)
+			val result = runCatching { wikimediaDay(today.minusDays(back)) }
+			result.getOrNull()?.let(fresh::add)
+			if (result.exceptionOrNull()?.message == "HTTP 429") {
+				Timber.i("Wikimedia asked to slow down; keeping the last set")
+				break
 			}
-		}.mapNotNull { it.await() }
+		}
+		val previous = cached().filter { it.source == WIKIMEDIA && it.url !in fresh.map { p -> p.url } }
+		return (fresh + previous).take(14)
+	}
+
+	private suspend fun wikimediaDay(d: LocalDate): Photo? {
+		val url = "https://api.wikimedia.org/feed/v1/wikipedia/en/featured/%d/%02d/%02d".format(d.year, d.monthValue, d.dayOfMonth)
+		val image = Http.json.parseToJsonElement(Http.get(url)).jsonObject["image"]?.jsonObject ?: return null
+		val original = image["image"]?.jsonObject ?: return null
+		val w = original.int("width") ?: 0
+		val h = original.int("height") ?: 0
+		if (w < h * 1.3) return null
+		val name = (image.str("title") ?: return null).removePrefix("File:")
+		return Photo(
+			url = "https://commons.wikimedia.org/wiki/Special:FilePath/" + URLEncoder.encode(name, "UTF-8").replace("+", "%20") + "?width=1920",
+			caption = plain(image["description"]?.jsonObject?.str("text")).take(120).ifEmpty { name.substringBeforeLast('.') },
+			credit = plain(image["artist"]?.jsonObject?.str("text")).takeIf { it.isNotEmpty() }?.let { "$it, Wikimedia Commons" },
+			source = WIKIMEDIA,
+		)
 	}
 
 	/** Unsplash with the user's own key: landscape nature and city photos. */

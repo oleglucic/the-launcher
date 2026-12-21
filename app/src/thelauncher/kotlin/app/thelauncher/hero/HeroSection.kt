@@ -73,6 +73,9 @@ class Idle {
 	var lastSlideAt: Long = System.currentTimeMillis()
 	/** True while focus is below the hero (Continue watching): the carousel holds still. */
 	var paused: Boolean = false
+	/** True while All apps or the weather panel covers Home: no slide changes or pill animation underneath. */
+	@Volatile var hidden: Boolean = false
+	val holding: Boolean get() = paused || hidden
 }
 
 /**
@@ -144,7 +147,7 @@ fun HeroContent(
 			while (true) {
 				delay(1_000)
 				val now = System.currentTimeMillis()
-				if (!idle.paused && now - idle.lastInputAt >= LauncherMotion.CarouselInterval && now - idle.lastSlideAt >= LauncherMotion.CarouselInterval) {
+				if (!idle.holding && now - idle.lastInputAt >= LauncherMotion.CarouselInterval && now - idle.lastSlideAt >= LauncherMotion.CarouselInterval) {
 					idle.lastSlideAt = now
 					currentOnIndexChange((currentIndex + 1) % items.size)
 				}
@@ -164,12 +167,12 @@ fun HeroContent(
 			var run: kotlinx.coroutines.Job? = null
 			while (true) {
 				val start = maxOf(idle.lastSlideAt, idle.lastInputAt)
-				val now = start to idle.paused
+				val now = start to idle.holding
 				if (now != shown) {
 					shown = now
 					run?.cancel()
 					run = launch {
-						if (idle.paused) { slideProgress.snapTo(0f); return@launch }
+						if (idle.holding) { slideProgress.snapTo(0f); return@launch }
 						val elapsed = (System.currentTimeMillis() - start).coerceAtLeast(0L)
 						slideProgress.snapTo((elapsed.toFloat() / LauncherMotion.CarouselInterval).coerceIn(0f, 1f))
 						val left = (LauncherMotion.CarouselInterval - elapsed).coerceAtLeast(0L)

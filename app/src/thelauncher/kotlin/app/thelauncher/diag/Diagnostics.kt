@@ -43,6 +43,14 @@ object Diagnostics {
 	@Volatile private var day: String = LocalDate.now().toString()
 	private var frames = 0L
 	private var jankyFrames = 0L
+	/** Per screen: [frames, janky] (Home, All apps, weather, settings…). */
+	private val screenFrames = HashMap<String, LongArray>()
+
+	/** What Home shows (home, allapps, weather); set by Home's UI. */
+	@Volatile var homeScreen: String = "home"
+	/** Launcher settings in front (its own window, tracked separately). */
+	@Volatile var inSettings: Boolean = false
+	private val screen: String get() = if (inSettings) "settings" else homeScreen
 	private var lastFlush = 0L
 
 	/** count = events; sum/max for timings and gauges (average = sum / count). */
@@ -74,6 +82,9 @@ object Diagnostics {
 		synchronized(this) {
 			frames++
 			if (isJank) jankyFrames++
+			val s = screenFrames.getOrPut(screen) { LongArray(2) }
+			s[0]++
+			if (isJank) s[1]++
 		}
 	}
 
@@ -104,6 +115,17 @@ object Diagnostics {
 	private fun load(d: String) {
 		val f = dayFile(d) ?: return
 		runCatching { today.putAll(Http.json.decodeFromString(serializer, f.readText())) }
+		// Carry today's frame totals across a restart (flush rewrites them from these counters).
+		synchronized(this) {
+			frames += today["frames"]?.count ?: 0
+			jankyFrames += today["frames_janky"]?.count ?: 0
+			today.keys.filter { it.startsWith("frames:") }.forEach { k ->
+				val name = k.removePrefix("frames:")
+				val s = screenFrames.getOrPut(name) { LongArray(2) }
+				s[0] += today[k]?.count ?: 0
+				s[1] += today["frames_janky:$name"]?.count ?: 0
+			}
+		}
 	}
 
 	private fun rollDayIfNeeded() {
@@ -112,7 +134,7 @@ object Diagnostics {
 		flush(force = true)
 		today.clear()
 		day = now
-		synchronized(this) { frames = 0; jankyFrames = 0 }
+		synchronized(this) { frames = 0; jankyFrames = 0; screenFrames.clear() }
 		prune()
 	}
 
@@ -126,6 +148,10 @@ object Diagnostics {
 			if (frames > 0) {
 				today["frames"] = Stat(count = frames, sum = frames)
 				today["frames_janky"] = Stat(count = jankyFrames, sum = jankyFrames)
+				screenFrames.forEach { (name, s) ->
+					today["frames:$name"] = Stat(count = s[0], sum = s[0])
+					today["frames_janky:$name"] = Stat(count = s[1], sum = s[1])
+				}
 			}
 		}
 		runCatching { f.writeText(Http.json.encodeToString(serializer, today)) }
@@ -161,7 +187,13 @@ object Diagnostics {
 				append('\n')
 			}
 			io.execute { append(line) }
-			if (priority >= Log.WARN && t != null) count("warn:" + (t.javaClass.simpleName))
+			if (priority >= Log.WARN && t != null) count("warn:" + t.javaClass.simpleName + where(t))
+		}
+
+		/** "@HeroRepository.kt:120": the first frame in our own code, so a warning says where it came from. */
+		private fun where(t: Throwable): String {
+			val f = t.stackTrace.firstOrNull { it.className.startsWith("app.thelauncher.") } ?: return ""
+			return "@" + (f.fileName ?: f.className.substringAfterLast('.')) + ":" + f.lineNumber
 		}
 
 		private fun append(line: String) {

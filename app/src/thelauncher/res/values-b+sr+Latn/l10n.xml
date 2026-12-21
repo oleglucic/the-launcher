@@ -127,4 +127,10 @@
 	<string name="update_card_body">The Launcher %1$s je spreman. Kad pritisneš Instaliraj, TV će još jednom tražiti potvrdu.</string>
 	<string name="update_card_install">Instaliraj sada</string>
 	<string name="update_card_later">Kasnije</string>
+	<string name="allapps_hide">Sakrij</string>
+	<string name="settings_hidden_apps">Skrivene aplikacije</string>
+	<string name="settings_show_again">Prikaži ponovo</string>
+	<string name="settings_hidden_shows">Skrivene serije i filmovi</string>
+	<string name="progress_remove_from_row">Ukloni iz reda</string>
+	<string name="progress_hide_this_show">Sakrij ovaj naslov</string>
 </resources>

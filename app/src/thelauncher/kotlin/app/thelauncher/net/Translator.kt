@@ -53,7 +53,7 @@ class Translator(context: Context) {
 			val map = cache ?: load().also { cache = it }
 			map[key]?.let { return it }
 		}
-		val translated = (microsoft(text) ?: google(text))?.let(L10n::toLatin) ?: return null
+		val translated = (guarded("microsoft") { microsoft(text) } ?: guarded("google") { google(text) })?.let(L10n::toLatin) ?: return null
 		mutex.withLock {
 			val map = cache ?: load().also { cache = it }
 			map[key] = translated
@@ -61,6 +61,23 @@ class Translator(context: Context) {
 			runCatching { file.writeText(Http.json.encodeToString(serializer, map)) }
 		}
 		return translated
+	}
+
+	/**
+	 * After an engine fails it rests (15 min, doubling up to 6 h; reset on success) instead of
+	 * being asked again for every caption. Meanwhile the English text shows.
+	 */
+	private suspend fun guarded(engine: String, call: suspend () -> String?): String? {
+		val now = android.os.SystemClock.elapsedRealtime()
+		val rest = rests[engine]
+		if (rest != null && now < rest.until) return null
+		val result = call()
+		if (result != null) rests.remove(engine)
+		else if (engine != "microsoft" || config.translatorKey != null) {
+			val pause = ((rest?.pause ?: (FIRST_REST_MS / 2)) * 2).coerceAtMost(MAX_REST_MS)
+			rests[engine] = Rest(now + pause, pause)
+		}
+		return result
 	}
 
 	private fun load(): MutableMap<String, String> =
@@ -105,5 +122,11 @@ class Translator(context: Context) {
 
 	private companion object {
 		const val MAX_ENTRIES = 3000
+		const val FIRST_REST_MS = 15 * 60_000L
+		const val MAX_REST_MS = 6 * 60 * 60_000L
+		/** Shared by every Translator (Home and the screensaver each make one). */
+		val rests = java.util.concurrent.ConcurrentHashMap<String, Rest>()
+
+		class Rest(val until: Long, val pause: Long)
 	}
 }

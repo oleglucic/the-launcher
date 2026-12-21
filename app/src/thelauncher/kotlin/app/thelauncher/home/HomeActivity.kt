@@ -90,6 +90,9 @@ class HomeActivity : ComponentActivity() {
 		}
 		override fun addToDock(key: String, replacing: String?) = model.addToDock(key, replacing)
 		override fun removeFromDock(key: String) = model.removeFromDock(key)
+		override fun hide(key: String) = model.hide(key)
+		override fun removeProgress(item: app.thelauncher.progress.ProgressItem) = model.removeProgress(item)
+		override fun hideShow(item: app.thelauncher.progress.ProgressItem) = model.hideShow(item)
 		override fun setDockOrder(keys: List<String>) = model.setDockOrder(keys)
 		override fun playHero(item: HeroItem) {
 			app.thelauncher.diag.Diagnostics.count("hero_play")
@@ -127,12 +130,17 @@ class HomeActivity : ComponentActivity() {
 		app.thelauncher.diag.Diagnostics.init(applicationContext)
 		super.onCreate(savedInstanceState)
 		app.thelauncher.update.QuietInstall.init(this, updater)
-		// Start time: from the process starting to Home's first frame (cold starts only).
-		if (coldStart) {
-			coldStart = false
-			window.decorView.post {
-				app.thelauncher.diag.Diagnostics.timing("start_cold_ms", android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis())
-			}
+		// Start time. Cold: the process started for Home (it may also have been started hours
+		// earlier by the screensaver or the remote-button service; that's not a cold start).
+		// Open: from Home being created to its first frame, every time.
+		val createdAt = android.os.SystemClock.uptimeMillis()
+		val processAge = createdAt - android.os.Process.getStartUptimeMillis()
+		val cold = coldStart && processAge < 5_000
+		coldStart = false
+		window.decorView.post {
+			val now = android.os.SystemClock.uptimeMillis()
+			if (cold) app.thelauncher.diag.Diagnostics.timing("start_cold_ms", now - android.os.Process.getStartUptimeMillis())
+			app.thelauncher.diag.Diagnostics.timing("home_open_ms", now - createdAt)
 		}
 		// Smoothness: Google's JankStats marks each frame that missed its deadline (cheap, local).
 		jankStats = runCatching { androidx.metrics.performance.JankStats.createAndTrack(window) { app.thelauncher.diag.Diagnostics.frame(it.isJank) } }.getOrNull()
@@ -158,6 +166,9 @@ class HomeActivity : ComponentActivity() {
 		// catalogs > 6 h, so new picks at least daily). Only while Home is in front.
 		lifecycleScope.launch {
 			repeatOnLifecycle(Lifecycle.State.RESUMED) {
+				// Memory: once Home has settled after coming back (it rarely stays up a full hour).
+				delay(30_000L)
+				app.thelauncher.diag.Diagnostics.sample(applicationContext)
 				while (true) {
 					delay(60 * 60 * 1000L)
 					app.thelauncher.diag.Diagnostics.sample(applicationContext)
@@ -236,6 +247,7 @@ class HomeActivity : ComponentActivity() {
 		}
 		// Cheap, local: re-read apps and inputs. Weather only refetches when stale.
 		model.refresh()
+		model.refreshProgress() // a show may have been brought back in Launcher settings
 		lifecycleScope.launch { model.weather.refreshIfStale() }
 		lifecycleScope.launch { model.hero.refreshIfStale() }
 		lifecycleScope.launch { model.simkl.refresh() }

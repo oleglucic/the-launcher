@@ -74,6 +74,7 @@ interface AllAppsActions {
 	fun moveInDock(key: String)
 	fun appInfo(item: LauncherItem)
 	fun uninstall(item: LauncherItem)
+	fun hide(item: LauncherItem)
 	fun close()
 }
 
@@ -179,6 +180,7 @@ private fun menuEntries(
 		add(MenuEntry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.allapps_add_to_dock)) { if (dockSize >= DockStore.MAX_APPS) askReplace() else { actions.addToDock(item.key); dismiss() } })
 	}
 	if (item.packageName != null) add(MenuEntry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.allapps_app_info)) { dismiss(); actions.appInfo(item) })
+	if (app.thelauncher.apps.HiddenApps.canHide(item.key)) add(MenuEntry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.allapps_hide)) { dismiss(); actions.hide(item) })
 	if (!item.isInput && !item.isSystemApp) add(MenuEntry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.allapps_uninstall)) { dismiss(); actions.uninstall(item) })
 }
 

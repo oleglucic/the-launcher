@@ -99,12 +99,28 @@ class SettingsActivity : ComponentActivity() {
 	/** Our frosted glass fallback: the picture Home is showing, blurred. */
 	private val frost = mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
 
+	private var jankStats: androidx.metrics.performance.JankStats? = null
+
+	override fun onResume() {
+		super.onResume()
+		app.thelauncher.diag.Diagnostics.inSettings = true
+		jankStats?.isTrackingEnabled = true
+	}
+
+	override fun onPause() {
+		jankStats?.isTrackingEnabled = false
+		app.thelauncher.diag.Diagnostics.inSettings = false
+		super.onPause()
+	}
+
 	override fun onCreate(savedInstanceState: Bundle?) {
 		app.thelauncher.designsystem.L10n.init(this) // before anything reads the UI language
 		super.onCreate(savedInstanceState)
 		noWindowAnimation(open = true) // the panel slides in by itself
 		app.thelauncher.diag.Diagnostics.init(applicationContext)
 		app.thelauncher.diag.Diagnostics.count("settings_open")
+		// Smoothness of this screen too (its own window), counted as "settings".
+		jankStats = runCatching { androidx.metrics.performance.JankStats.createAndTrack(window) { app.thelauncher.diag.Diagnostics.frame(it.isJank) } }.getOrNull()
 		hero.items // creates the shared hero repository, which refetches when settings change here
 		// System blur behind this window where the TV supports it (Android 12+; many TVs don't).
 		// Google's guidance: listen for changes (battery saver, video modes can turn it off) and keep
@@ -454,6 +470,28 @@ private fun SettingsScreen(
 								weatherRepo.refreshIfStale(force = true)
 							}
 							detecting = false
+						}
+					}
+
+					// Apps hidden from All apps (hold OK on an app → Hide). OK shows one again.
+					val hidden = remember(tick) { app.thelauncher.apps.HiddenApps.keys(context).sortedBy { app.thelauncher.apps.HiddenApps.label(context, it).lowercase() } }
+					if (hidden.isNotEmpty()) {
+						Header(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_hidden_apps))
+						hidden.forEach { key ->
+							SettingRow(app.thelauncher.apps.HiddenApps.label(context, key), app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_show_again)) {
+								app.thelauncher.apps.HiddenApps.show(context, key); tick++
+							}
+						}
+					}
+
+					// Shows hidden from Continue watching (hold OK on a card → Hide this show).
+					val hiddenShows = remember(tick) { app.thelauncher.progress.HiddenProgress.hiddenShows(context) }
+					if (hiddenShows.isNotEmpty()) {
+						Header(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_hidden_shows))
+						hiddenShows.forEach { title ->
+							SettingRow(title.replaceFirstChar { it.titlecase() }, app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_show_again)) {
+								app.thelauncher.progress.HiddenProgress.showAgain(context, title); tick++
+							}
 						}
 					}
 

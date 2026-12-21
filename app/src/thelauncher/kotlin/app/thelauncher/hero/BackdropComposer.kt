@@ -36,10 +36,15 @@ object BackdropComposer {
 			val request = ImageRequest.Builder(context).data(Images.tmdbSized(context, url))
 				.size(if (Images.highRes(context)) w else 780, if (Images.highRes(context)) h else 439)
 				.allowHardware(false) // we draw it into our own canvas
+				.precision(coil.size.Precision.INEXACT) // never enlarged here: our canvas scales it, and we can see its real size
 				.memoryCachePolicy(CachePolicy.DISABLED) // the composite is what we keep
 				.build()
 			((Images.loader(context).execute(request) as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap
 		} ?: return null
+		// Soft-slide check for the reports: the picture is much smaller than what it fills.
+		if (Images.highRes(context) && source.width < w * 3 / 4) {
+			app.thelauncher.diag.Diagnostics.count("hero_soft:" + (runCatching { java.net.URI(url).host }.getOrNull() ?: "?"))
+		}
 
 		val composed = withContext(Dispatchers.Default) {
 			val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)

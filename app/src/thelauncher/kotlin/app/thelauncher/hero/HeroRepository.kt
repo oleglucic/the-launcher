@@ -309,12 +309,14 @@ class HeroRepository(context: Context) {
 			Http.json.parseToJsonElement(Http.get("$TMDB/$tmdbType/$tmdbId?api_key=$key&language=en-US")).jsonObject
 		}.getOrNull() else null
 		val images = details["images"] as? JsonObject ?: JsonObject(emptyMap())
-		fun best(list: String, language: (String?) -> Boolean) = images[list]?.jsonArray.orEmpty()
+		fun best(list: String, minWidth: Int = 0, language: (String?) -> Boolean) = images[list]?.jsonArray.orEmpty()
 			.map { it.jsonObject }
-			.filter { language(it.str("iso_639_1")) }
+			.filter { language(it.str("iso_639_1")) && (it.str("width")?.toIntOrNull() ?: 0) >= minWidth }
 			.maxByOrNull { it.str("vote_average")?.toDoubleOrNull() ?: 0.0 }
 			?.str("file_path")
-		val backdrop = best("backdrops") { it == null } ?: best("backdrops") { true }
+		// Textless and full-HD or bigger first (some top-voted backdrops are only 1280 px, soft on 4K).
+		val backdrop = best("backdrops", 1920) { it == null } ?: best("backdrops") { it == null }
+			?: best("backdrops", 1920) { true } ?: best("backdrops") { true }
 		val logo = best("logos") { it == "en" }?.takeIf { it.endsWith(".png") } ?: best("logos") { it == "en" }
 		val minutes = details.str("runtime")?.toIntOrNull()
 			?: (details["episode_run_time"] as? JsonArray)?.firstOrNull()?.let { (it as? JsonPrimitive)?.contentOrNull?.toIntOrNull() }

@@ -40,11 +40,15 @@ class LauncherModel(private val context: Context, private val scope: CoroutineSc
 	 * Continue watching: Nuvio's own Watch Next rows if Android lets us read them (live via
 	 * ContentObserver), otherwise Simkl, which Nuvio syncs to.
 	 */
-	val progress: StateFlow<List<ProgressItem>> = combine(continueWatching.items(), simkl.items, simkl.state) { watchNext, fromSimkl, simklState ->
+	/** Bumped when a card is removed or a show hidden, so the row updates at once. */
+	private val progressEdits = MutableStateFlow(0)
+
+	val progress: StateFlow<List<ProgressItem>> = combine(continueWatching.items(), simkl.items, simkl.state, progressEdits) { watchNext, fromSimkl, simklState, _ ->
 		// Simkl connected: Nuvio's rows, else Simkl. Not connected: Android's own Continue watching,
 		// every app that publishes to it (Nuvio, Netflix, Prime Video…).
-		if (simklState is app.thelauncher.progress.SimklState.SignedIn) watchNext.filter { it.fromNuvio }.ifEmpty { fromSimkl }
+		val all = if (simklState is app.thelauncher.progress.SimklState.SignedIn) watchNext.filter { it.fromNuvio }.ifEmpty { fromSimkl }
 		else watchNext
+		app.thelauncher.progress.HiddenProgress.filter(context, all)
 	}.stateIn(scope, SharingStarted.Eagerly, emptyList())
 	private val dockStore = DockStore(context)
 
@@ -63,7 +67,9 @@ class LauncherModel(private val context: Context, private val scope: CoroutineSc
 		.stateIn(scope, SharingStarted.Eagerly, emptySet())
 
 	fun refresh() = scope.launch(Dispatchers.Default) {
-		val loaded = AppCatalog.load(context, playStation)
+		val all = AppCatalog.load(context, playStation)
+		val hidden = app.thelauncher.apps.HiddenApps.keys(context)
+		val loaded = all.filter { it.key !in hidden }
 		_items.value = loaded
 		if (dockKeys.value == null) saveDock(DockDefaults.keys(loaded.map { it.key }.toSet()))
 	}
@@ -89,6 +95,17 @@ class LauncherModel(private val context: Context, private val scope: CoroutineSc
 	}
 
 	fun removeFromDock(key: String) = saveDock(dock.value.map { it.key } - key)
+
+	fun removeProgress(item: ProgressItem) { app.thelauncher.progress.HiddenProgress.remove(context, item); progressEdits.value++ }
+	fun hideShow(item: ProgressItem) { app.thelauncher.progress.HiddenProgress.hideShow(context, item); progressEdits.value++ }
+	/** Settings may have shown a hidden show again: re-filter on Home resume. */
+	fun refreshProgress() { progressEdits.value++ }
+
+	/** Hide from All apps and the dock (its dock place comes back with it). */
+	fun hide(key: String) {
+		app.thelauncher.apps.HiddenApps.hide(context, key)
+		_items.value = _items.value.filter { it.key != key }
+	}
 
 	fun setDockOrder(keys: List<String>) = saveDock(keys)
 

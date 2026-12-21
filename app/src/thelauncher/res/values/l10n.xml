@@ -127,4 +127,10 @@
 	<string name="update_card_body">The Launcher %1$s is ready. After you press Install, the TV asks once more to confirm.</string>
 	<string name="update_card_install">Install now</string>
 	<string name="update_card_later">Later</string>
+	<string name="allapps_hide">Hide</string>
+	<string name="settings_hidden_apps">Hidden apps</string>
+	<string name="settings_show_again">Show again</string>
+	<string name="settings_hidden_shows">Hidden shows</string>
+	<string name="progress_remove_from_row">Remove from row</string>
+	<string name="progress_hide_this_show">Hide this show</string>
 </resources>

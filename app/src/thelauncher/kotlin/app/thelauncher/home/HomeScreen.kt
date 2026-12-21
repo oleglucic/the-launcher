@@ -70,6 +70,9 @@ interface HomeActions {
 	fun uninstall(item: LauncherItem)
 	fun addToDock(key: String, replacing: String?)
 	fun removeFromDock(key: String)
+	fun hide(key: String)
+	fun removeProgress(item: ProgressItem)
+	fun hideShow(item: ProgressItem)
 	fun setDockOrder(keys: List<String>)
 	fun playHero(item: HeroItem)
 	fun infoHero(item: HeroItem)
@@ -165,6 +168,11 @@ fun HomeRoot(
 
 	// Weather panel: select the weather in the top bar; Back or OK closes and focus returns there.
 	var weatherOpen by remember { mutableStateOf(false) }
+	// Which screen the frames belong to (per-screen smoothness in the daily summary).
+	LaunchedEffect(allAppsOpen, weatherOpen) {
+		idle.hidden = allAppsOpen || weatherOpen // hero holds still under them (saves frames)
+		app.thelauncher.diag.Diagnostics.homeScreen = when { allAppsOpen -> "allapps"; weatherOpen -> "weather"; else -> "home" }
+	}
 	val weatherFocus = remember { FocusRequester() }
 	fun closeWeather() {
 		weatherOpen = false
@@ -226,6 +234,8 @@ fun HomeRoot(
 				onPlayHero = actions::playHero,
 				onInfoHero = actions::infoHero,
 				onOpenProgress = actions::openProgress,
+				onRemoveProgress = actions::removeProgress,
+				onHideShow = actions::hideShow,
 				onConnectSimkl = actions::connectSimkl,
 				actions = actions,
 				dock = moveOrder ?: dock,
@@ -272,6 +282,7 @@ fun HomeRoot(
 					override fun removeFromDock(key: String) = actions.removeFromDock(key)
 					override fun appInfo(item: LauncherItem) = actions.appInfo(item)
 					override fun uninstall(item: LauncherItem) = actions.uninstall(item)
+					override fun hide(item: LauncherItem) = actions.hide(item.key)
 					override fun close() { allAppsOpen = false }
 					override fun moveInDock(key: String) {
 						dockFocus = DockFocusRequest(key, ++focusNonce)
@@ -323,6 +334,8 @@ private fun HomeContent(
 	onPlayHero: (HeroItem) -> Unit,
 	onInfoHero: (HeroItem) -> Unit,
 	onOpenProgress: (ProgressItem) -> Unit,
+	onRemoveProgress: (ProgressItem) -> Unit,
+	onHideShow: (ProgressItem) -> Unit,
 	onConnectSimkl: () -> Unit,
 	actions: HomeActions,
 	dock: List<DockApp>,
@@ -509,6 +522,8 @@ private fun HomeContent(
 						items = media.continueWatching,
 						simkl = media.simkl,
 						onOpen = onOpenProgress,
+						onRemove = onRemoveProgress,
+						onHideShow = onHideShow,
 						onConnectSimkl = onConnectSimkl,
 						onDown = onOpenAllApps,
 						modifier = Modifier.onFocusChanged { rowFocused = it.hasFocus },
