@@ -198,18 +198,21 @@ class MediaSessions(private val context: Context) {
 
 	/**
 	 * "Playing" that is believable: Spotify's TV app can leave its session at PLAYING after the
-	 * last track ended (seen on the family TV: frozen at 4:45 of 4:45 since the day before, no
-	 * sound). A playing position that runs more than [STALE_MS] past the track's end = stopped.
+	 * last track ended (family TV: "Born to Die" frozen at 4:45 for hours, no sound). Stopped when
+	 * no music is coming out of the TV (AudioManager, no permission needed) and the app hasn't
+	 * updated its state for [STALE_MS], or when the position runs well past the track's end.
 	 */
 	private fun MediaController.isReallyPlaying(now: Long): Boolean {
 		val s = playbackState ?: return false
 		if (s.state !in PLAYING_STATES) return false
 		if (s.state != PlaybackState.STATE_PLAYING) return true
+		val at = s.lastPositionUpdateTime.takeIf { it > 0 } ?: now
+		val silent = runCatching { context.getSystemService(android.media.AudioManager::class.java)?.isMusicActive == false }.getOrDefault(false)
 		val duration = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
-		val at = s.lastPositionUpdateTime.takeIf { it > 0 } ?: return true
-		if (duration <= 0) return true
 		val position = s.position + ((now - at) * s.playbackSpeed.coerceAtLeast(0f)).toLong()
-		return (position <= duration + STALE_MS).also { ok -> if (!ok) app.thelauncher.diag.Diagnostics.count("media_stale:$packageName") }
+		val stale = (silent && now - at > STALE_MS) || (duration > 0 && position > duration + STALE_MS)
+		if (stale) app.thelauncher.diag.Diagnostics.count("media_stale:" + (if (silent) "silent" else "past_end"))
+		return !stale
 	}
 
 	private fun MediaMetadata.text(key: String): String? = getString(key)?.takeIf { it.isNotBlank() }
@@ -221,7 +224,7 @@ class MediaSessions(private val context: Context) {
 		const val NUVIO = "com.nuvio.tv"
 		private val PLAYING_STATES = setOf(PlaybackState.STATE_PLAYING, PlaybackState.STATE_BUFFERING)
 		private const val PAUSE_GRACE_MS = 10 * 60 * 1000L
-		private const val STALE_MS = 30_000L
+		private const val STALE_MS = 10_000L
 		private const val RECHECK_MS = 60_000L
 	}
 }
