@@ -104,7 +104,11 @@ class MediaSessions(private val context: Context) {
 		// music shows as playing, so a stuck session (see [isReallyPlaying]) leaves Home.
 		val recheck = object : Runnable {
 			override fun run() {
-				if (showingPlaying) emit()
+				if (showingPlaying) {
+					// Only tell Home when it actually changed (a stuck session ran out): no redraw otherwise.
+					val now = compute(attached.values.map { it.first }, lastPlayingAt)
+					if (!(now is NowPlaying.Music && now.playing)) emit()
+				}
 				handler.postDelayed(this, RECHECK_MS)
 			}
 		}
@@ -202,30 +206,36 @@ class MediaSessions(private val context: Context) {
 	 * no music is coming out of the TV (AudioManager, no permission needed) and the app hasn't
 	 * updated its state for [STALE_MS], or when the position runs well past the track's end.
 	 */
-	private var lastLogged = 0L
+	/** Per app: when its "playing" session was first seen parked at the end of its song. */
+	private val atEndSince = mutableMapOf<String, Long>()
+	private var lastLogged = ""
 
+	/*
+	 * Note: Android doesn't give apps the session's own timestamp. For a playing session it
+	 * extrapolates the position to "now", capped at the song's length, and stamps it with the
+	 * current time. A frozen session therefore looks like "updated just now, at 4:45 of 4:45".
+	 * Real playback moves to the next song (or pauses) within a second or two of the end, so a
+	 * session that stays at the end for [STALE_MS] isn't playing.
+	 */
 	private fun MediaController.isReallyPlaying(now: Long): Boolean {
 		val s = playbackState ?: return false
 		if (s.state !in PLAYING_STATES) return false
 		if (s.state != PlaybackState.STATE_PLAYING) return true
-		val at = s.lastPositionUpdateTime.takeIf { it > 0 } ?: now
-		val age = now - at
-		val silent = runCatching { context.getSystemService(android.media.AudioManager::class.java)?.isMusicActive == false }.getOrDefault(false)
 		val duration = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
-		// Apps update the state at every song change: no update for longer than the rest of the
-		// song (or 15 min when the length is unknown) means nothing is really playing.
-		val left = if (duration > 0) (duration - s.position).coerceAtLeast(0) else UNKNOWN_LENGTH_MS
-		val reason = when {
-			age > left + STALE_MS -> "no_update"
-			silent && age > STALE_MS -> "silent"
-			else -> null
+		val atEnd = duration > 0 && s.position >= duration - END_SLACK_MS
+		if (!atEnd) {
+			atEndSince.remove(packageName)
+			return true
 		}
-		if (age > 60_000 && lastLogged != at) {
-			lastLogged = at
-			timber.log.Timber.i("Media %s: playing, last update %d s ago, position %d of %d, music active %s -> %s", packageName, age / 1000, s.position / 1000, duration / 1000, !silent, reason ?: "trusted")
+		val since = atEndSince.getOrPut(packageName) { now }
+		val stale = now - since > STALE_MS
+		val line = "$packageName ${s.position / 1000}/${duration / 1000} stale=$stale"
+		if (stale && lastLogged != line) {
+			lastLogged = line
+			timber.log.Timber.i("Media %s: \"playing\" but parked at the end of the song (%d of %d s) for %d s: treated as stopped", packageName, s.position / 1000, duration / 1000, (now - since) / 1000)
+			app.thelauncher.diag.Diagnostics.count("media_stale:at_end")
 		}
-		if (reason != null) app.thelauncher.diag.Diagnostics.count("media_stale:$reason")
-		return reason == null
+		return !stale
 	}
 
 	private fun MediaMetadata.text(key: String): String? = getString(key)?.takeIf { it.isNotBlank() }
@@ -238,7 +248,7 @@ class MediaSessions(private val context: Context) {
 		private val PLAYING_STATES = setOf(PlaybackState.STATE_PLAYING, PlaybackState.STATE_BUFFERING)
 		private const val PAUSE_GRACE_MS = 10 * 60 * 1000L
 		private const val STALE_MS = 10_000L
-		private const val UNKNOWN_LENGTH_MS = 15 * 60_000L
-		private const val RECHECK_MS = 60_000L
+		private const val END_SLACK_MS = 1_500L
+		private const val RECHECK_MS = 15_000L
 	}
 }
