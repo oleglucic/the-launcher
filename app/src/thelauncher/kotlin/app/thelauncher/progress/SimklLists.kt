@@ -45,6 +45,7 @@ object SimklLists {
 	fun clear(context: Context) {
 		watchlistFile(context).delete()
 		seenFile(context).delete()
+		Ratings.clear(context)
 	}
 
 	/** Called by SimklRepository when /sync/activities changed. */
@@ -64,19 +65,28 @@ object SimklLists {
 		}.onFailure { Diagnostics.count("simkl_watchlist_fail"); Timber.w(it, "Simkl watchlist failed") }
 		runCatching {
 			val seen = mutableSetOf<String>()
+			val rated = mutableMapOf<String, Int?>()
 			for (kind in listOf("movies", "shows", "anime")) {
 				val root = Http.json.parseToJsonElement(Http.get("$API/sync/all-items/$kind/completed?client_id=$clientId&$app", headers = headers)) as? JsonObject
 				(root?.get(kind) as? JsonArray).orEmpty().forEach { entry ->
-					val obj = ((entry as? JsonObject)?.get(if (kind == "movies") "movie" else "show") as? JsonObject) ?: return@forEach
+					val word = if (kind == "movies") "movie" else "show"
+					if (entry !is JsonObject) return@forEach
+					val obj = (entry[word] as? JsonObject) ?: return@forEach
+					rating(entry, word)?.let { rated += it }
 					val ids = obj["ids"] as? JsonObject
 					ids?.str("imdb")?.let(seen::add)
 					ids?.str("tmdb")?.let { seen += "tmdb:$it" }
 				}
 			}
 			seenFile(context).writeText(Http.json.encodeToString(SetSerializer(String.serializer()), seen))
+			Ratings.learn(context, rated)
 			Diagnostics.gauge("simkl_seen", seen.size.toLong())
 		}.onFailure { Diagnostics.count("simkl_seen_fail"); Timber.w(it, "Simkl watched list failed") }
 	}
+
+	/** IMDb id and the user's own rating (null: none) of one entry of a Simkl list. */
+	internal fun rating(entry: JsonObject, word: String): Pair<String, Int?>? =
+		((entry[word] as? JsonObject)?.get("ids") as? JsonObject)?.str("imdb")?.let { it to entry.str("user_rating")?.toIntOrNull() }
 
 	private fun heroItem(obj: JsonObject, type: String, label: String): HeroItem? {
 		val ids = obj["ids"] as? JsonObject

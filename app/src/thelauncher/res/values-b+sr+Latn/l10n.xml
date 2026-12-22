@@ -298,4 +298,9 @@
 	<string name="search_speak_prompt">Izgovori ime filma ili serije</string>
 	<string name="settings_voice_search">Glasovna pretraga</string>
 	<string name="settings_voice_search_hint">Dugme za govor iznad slova. Google-ov servis na ovom TV-u sluša preko daljinskog.</string>
+	<string name="title_rate">Oceni na Simkl-u</string>
+	<string name="title_your_rating">Tvoja ocena</string>
+	<string name="title_rating_none">Bez ocene</string>
+	<string name="title_rating_hint">Levo i desno biraju, OK čuva</string>
+	<string name="title_rating_failed">Simkl nije sačuvao. OK pokušava ponovo</string>
 </resources>

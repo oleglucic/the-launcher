@@ -36,6 +36,7 @@ Opening an info page already does steps 1-3. Nothing is added to the TorBox acco
 | 4K | Used when the TV says it can decode it and the speed is at least twice what the file needs. Dropped frames in the first minute: 1080p at the same spot, for this film only |
 | Internet drops | Play what's buffered, show "Reconnecting", continue by itself. After 2 min offer Try again, position kept |
 | Memory | During a film Home drops its artwork and background work pauses |
+| Own rating | A star on the details page while signed in to Simkl: ten stars, OK saves, "No rating" removes. Simkl marks a rated film as watched if it was on no list |
 | Voice search | A Speak key above the letters, only on TVs with a speech service (the VOX has none: no microphone, Google's app removed). Uses the TV's own "speak now" screen, so no microphone permission |
 | Search | Lies above Home as All apps lies below: Up from the top row slides it down, Back (or Down past the letters while nothing is typed) slides it away. No icon. Capital letters on the left, posters on the right updating while typing, popular titles before typing, phone typing by QR. Remote's search button if the TV allows it. Films and series now; people, voice, YouTube and Spotify later |
 | Loading | The film's darkened picture with its logo gently breathing; fades into the film. No "resuming" text, no progress line |
@@ -47,7 +48,7 @@ Opening an info page already does steps 1-3. Nothing is added to the TorBox acco
 | Language lists | Only the language and what tells two apart (SDH, commentary, 5.1, Atmos). Release names never show; "Try another version" steps through the rest |
 | Subtitle timing | Downloaded subtitles are compared with one made for this very file (by its fingerprint or release name), else with the file's own subtitles as they go by, and moved into place. Unsure = left alone. Can be turned off |
 | Content warning | Age rating (TMDB) and "violence, nudity…" (IMDb visitors' votes through Tiffara's free API, unofficial) top left for 7 s. Fails silently, can be turned off |
-| Details page | Age rating, IMDb and Simkl scores (Rotten Tomatoes and Metacritic with an MDBList key), what Play would start (4K, Dolby Vision, Atmos, 5.1), subtitle languages, time left above the progress bar, studio, country, the other films of the same series |
+| Details page | Age rating, IMDb score (Rotten Tomatoes and Metacritic with an MDBList key), what Play would start (4K, Dolby Vision, Atmos, 5.1), subtitle languages, time left above the progress bar, studio, country, the other films of the same series |
 | Titles | Cinemeta is the base (no key). With a TMDB key, TMDB fills in what Cinemeta lacks: roles and photos of the cast, similar titles, original language, Serbian text, better pictures, episode texts |
 | Info page | Backdrop, logo, description, rating, cast, Play or Resume, trailer, watchlist, seasons and episodes, similar titles |
 

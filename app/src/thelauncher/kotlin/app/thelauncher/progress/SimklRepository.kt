@@ -186,6 +186,23 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 		return write(if (undo) "sync/history/remove" else "sync/add-to-list", "", body)?.first in 200..299
 	}
 
+	/** The user's own rating, 1 to 10; 0 takes it back. Simkl also puts a rated title on the watched list if it's on none. */
+	suspend fun rate(imdb: String, type: String, rating: Int): Boolean {
+		val body = buildJsonObject {
+			put(if (type == "movie") "movies" else "shows", buildJsonArray {
+				add(buildJsonObject {
+					if (rating > 0) put("rating", rating)
+					put("ids", buildJsonObject { put("imdb", imdb) })
+				})
+			})
+		}
+		val (code, text) = write(if (rating > 0) "sync/ratings" else "sync/ratings/remove", "", body) ?: return false
+		if (code !in 200..299) return false
+		// "Not found" is also answered with success.
+		val done = Http.json.parseToJsonElement(text).jsonObject.let { it["added"] ?: it["deleted"] } as? JsonObject
+		return listOf("movies", "shows").any { (done?.str(it)?.toIntOrNull() ?: 0) > 0 }
+	}
+
 	/** null: not signed in, or only allowed to read. */
 	private suspend fun write(path: String, query: String, body: JsonObject): Pair<Int, String>? {
 		val clientId = config.simklClientId ?: return null
@@ -216,7 +233,7 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 			val all = activities.str("all")
 			// Cards saved by an older version (old link format) are refetched once.
 			val upToDate = _items.value.all { it.intentUri == null || it.intentUri.contains("launchMode") } &&
-				java.io.File(appContext.filesDir, "simkl_seen.json").exists() // lists not fetched yet (new version)
+				java.io.File(appContext.filesDir, "simkl_seen.json").exists() && Ratings.known(appContext) // lists not fetched yet (new version)
 			if (!force && upToDate && all != null && all == prefs.getString(KEY_ACTIVITY, null) && _items.value.isNotEmpty()) {
 				prefs.edit { putLong(KEY_AT, now) }
 				// Nothing new on Simkl, but fill in TMDB art for cached cards that lack it.
@@ -234,6 +251,7 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 			val watching = (Http.json.parseToJsonElement(Http.get("$API/sync/all-items/shows/watching?client_id=$clientId&$APP", headers = headers)) as? JsonObject)
 				?.get("shows").let { it as? JsonArray }.orEmpty()
 				.mapNotNull { it as? JsonObject }
+				.also { shows -> Ratings.learn(appContext, shows.mapNotNull { SimklLists.rating(it, "show") }.toMap()) }
 				.mapNotNull { nextUp(it) }
 			// A paused episode beats "next up" for the same show.
 			val pausedShows = paused.map { it.first }.toSet()

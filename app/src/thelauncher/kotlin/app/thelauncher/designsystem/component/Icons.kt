@@ -45,6 +45,9 @@ object LauncherIcons {
 	val Accessibility: ImageVector = line("accessibility", "M4.5,9 L12,10.4 L19.5,9 M12,10.4 L12,14.2 M8.8,20.6 L12,14.2 L15.2,20.6", filled = "M12.7,4.6 A0.7,0.7 0 1 1 11.3,4.6 A0.7,0.7 0 1 1 12.7,4.6 Z")
 	val Home: ImageVector = line("home", "M4,10.8 L12,4 L20,10.8 L20,18.6 A1.9,1.9 0 0 1 18.1,20.5 L14.8,20.5 L14.8,14.6 L9.2,14.6 L9.2,20.5 L5.9,20.5 A1.9,1.9 0 0 1 4,18.6 Z")
 	val Subtitles: ImageVector = line("subtitles", "M5.6,5 L18.4,5 A2.6,2.6 0 0 1 21,7.6 L21,16.4 A2.6,2.6 0 0 1 18.4,19 L5.6,19 A2.6,2.6 0 0 1 3,16.4 L3,7.6 A2.6,2.6 0 0 1 5.6,5 Z M7,11.2 L9,11.2 M12.4,11.2 L17,11.2 M7,15 L13,15 M16.4,15 L17,15")
+	private const val STAR = "M12,3.8 L14.41,9.28 L20.37,9.88 L15.9,13.87 L17.17,19.72 L12,16.7 L6.83,19.72 L8.1,13.87 L3.63,9.88 L9.59,9.28 Z"
+	val Star: ImageVector = line("star", STAR)
+	val StarFilled: ImageVector = line("star_filled", STAR, filled = STAR)
 	val Mic: ImageVector = line("mic", "M12,3.2 A2.9,2.9 0 0 1 14.9,6.1 L14.9,11 A2.9,2.9 0 0 1 9.1,11 L9.1,6.1 A2.9,2.9 0 0 1 12,3.2 Z M5.8,11 A6.2,6.2 0 0 0 18.2,11 M12,17.2 L12,20.8 M8.8,20.8 L15.2,20.8")
 	val Replay: ImageVector = line("replay", "M4.4,4.6 L4.4,9 L8.8,9 M4.9,9 A7.9,7.9 0 1 1 4.2,13.4")
 	val Add: ImageVector = line("add", "M12,5.2 L12,18.8 M5.2,12 L18.8,12")

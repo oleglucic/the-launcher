@@ -83,6 +83,7 @@ import app.thelauncher.hero.Trailers
 import app.thelauncher.home.Repos
 import app.thelauncher.home.requestWithRetry
 import app.thelauncher.player.Playback
+import app.thelauncher.progress.Ratings
 import app.thelauncher.progress.Watchlist
 import app.thelauncher.sources.StreamingServices
 import app.thelauncher.stream.Candidate
@@ -259,6 +260,19 @@ private fun Hero(details: TitleDetails, visit: Int, openVersions: Boolean, playF
 					contentDescription = L10n.tr(if (state.listed) R.string.title_in_watchlist else R.string.title_add_to_watchlist),
 					onClick = { scope.launch { list = Watchlist.State(true, Watchlist.toggle(context, item, state.listed)) } },
 				)
+			}
+			var mine by remember { mutableStateOf<Int?>(null) }
+			var rating by remember { mutableStateOf(false) }
+			LaunchedEffect(item.id, visit) { mine = Ratings.of(context, item) }
+			mine?.let { stars ->
+				Box {
+					IconSquareButton(
+						icon = if (stars > 0) LauncherIcons.StarFilled else LauncherIcons.Star,
+						contentDescription = L10n.tr(R.string.title_rate),
+						onClick = { rating = true },
+					)
+					if (rating) RatingStars(stars, save = { new -> Ratings.rate(context, item, new).also { if (it) mine = new } }, onClose = { rating = false })
+				}
 			}
 			if (resume?.started == true && getting == null && ours) Column(Modifier.width(120.dp)) {
 				val minutes = details.episode(next?.first, next?.second)?.minutes ?: details.minutes

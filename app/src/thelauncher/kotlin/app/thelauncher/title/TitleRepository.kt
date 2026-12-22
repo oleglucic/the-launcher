@@ -159,30 +159,10 @@ class TitleRepository(context: Context) {
 			.sortedBy { it.str("release_date") ?: "9999" }
 	}
 
-	/** Other scores: Simkl's, and with the user's MDBList key "Rotten Tomatoes 83 %". */
+	/** Other scores, only with the user's MDBList key: "Rotten Tomatoes 83 %". */
 	suspend fun scores(details: TitleDetails): List<String> = withContext(Dispatchers.Default) {
-		val imdb = details.item.id.takeIf { it.startsWith("tt") } ?: return@withContext emptyList()
-		coroutineScope {
-			val simkl = async { simklScore(imdb) }
-			val others = async { mdblist(details.item.type, imdb) }
-			listOfNotNull(simkl.await()?.let { "Simkl $it" }) + others.await()
-		}
+		details.item.id.takeIf { it.startsWith("tt") }?.let { mdblist(details.item.type, it) }.orEmpty()
 	}
-
-	/** What Simkl's members give it, out of 10. Works without signing in. */
-	private suspend fun simklScore(imdb: String): String? {
-		simkl.get(imdb)?.let { return it.ifEmpty { null } }
-		val client = config.simklClientId ?: return null
-		val app = "client_id=$client&app-name=the-launcher&app-version=1.0"
-		return quietly("simkl") {
-			// Details are only given by Simkl's own number: the address it sends people to has it.
-			val page = SIMKL_PAGE.find(Http.redirect("https://api.simkl.com/redirect?to=simkl&imdb=$imdb&$app").orEmpty())
-			val rating = page?.groupValues?.get(1)?.let { path -> (get("https://api.simkl.com/$path?$app")["ratings"] as? JsonObject)?.get("simkl") as? JsonObject }
-			val score = rating?.str("rating")?.toDoubleOrNull()?.takeIf { it > 0 && (rating.str("votes")?.toIntOrNull() ?: 0) >= 10 }
-			score?.let { String.format(java.util.Locale.ROOT, "%.1f", it) }.also { simkl.put(imdb, it.orEmpty()) }
-		}
-	}
-	private val simkl = android.util.LruCache<String, String>(60)
 
 	private suspend fun mdblist(type: String, imdb: String): List<String> {
 		val key = config.raw("mdblist_key") ?: return emptyList()
@@ -390,7 +370,6 @@ class TitleRepository(context: Context) {
 	}
 
 	companion object {
-		private val SIMKL_PAGE = Regex("simkl\\.com/((?:movies|tv|anime)/\\d+)")
 		private const val CINEMETA = "https://v3-cinemeta.strem.io"
 		/** "Episode 5" says nothing the number doesn't. */
 		private val NUMBERED = Regex("(?:Episode|Epizoda|Епизода)\\s*#?\\d+(?:\\.\\d+)?\\.?", RegexOption.IGNORE_CASE)

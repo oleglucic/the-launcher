@@ -298,4 +298,9 @@
 	<string name="search_speak_prompt">Say a film or series</string>
 	<string name="settings_voice_search">Voice search</string>
 	<string name="settings_voice_search_hint">A Speak key above the letters. Google\'s speech service on this TV listens through the remote.</string>
+	<string name="title_rate">Rate on Simkl</string>
+	<string name="title_your_rating">Your rating</string>
+	<string name="title_rating_none">No rating</string>
+	<string name="title_rating_hint">Left and right choose, OK saves</string>
+	<string name="title_rating_failed">Simkl didn\'t save it. OK tries again</string>
 </resources>

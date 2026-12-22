@@ -80,23 +80,6 @@ object Http {
 		}
 	}
 
-	/** Where an address points to, without going there; null when it points nowhere. */
-	suspend fun redirect(url: String, timeoutMs: Int = 7_000): String? = withContext(Dispatchers.IO) {
-		require(url.startsWith("https://")) { "HTTPS only" }
-		val connection = URL(url).openConnection() as HttpURLConnection
-		try {
-			connection.instanceFollowRedirects = false
-			connection.connectTimeout = timeoutMs
-			connection.readTimeout = timeoutMs
-			connection.setRequestProperty("User-Agent", "TheLauncher/1.0 (Android TV)")
-			val code = answer(connection)
-			check(code in 300..399 || code == 404) { "HTTP $code" }
-			connection.getHeaderField("Location")
-		} finally {
-			connection.disconnect()
-		}
-	}
-
 	/** Any method, any status: returns (HTTP status, body). Only network trouble throws. */
 	suspend fun request(
 		method: String,
