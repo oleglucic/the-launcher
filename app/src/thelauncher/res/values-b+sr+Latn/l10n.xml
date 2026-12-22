@@ -182,4 +182,10 @@
 	<string name="quick_accessibility">Pristupačnost</string>
 	<string name="settings_quick_names">Nazivi Wi-Fi i Bluetooth uređaja</string>
 	<string name="settings_quick_names_hint">Brza podešavanja prikazuju na koju mrežu i uređaj je TV povezan. Android traži lokaciju (potrebna za naziv Wi-Fi mreže) i uređaje u blizini; ništa ne napušta ovaj TV. Uključeno: OK otvara dozvole aplikacije da se isključi.</string>
+	<string name="player_audio">Zvuk</string>
+	<string name="player_subtitles">Titlovi</string>
+	<string name="player_off">Isključeno</string>
+	<string name="player_unknown">Nepoznato</string>
+	<string name="player_unsupported">ovaj TV ne podržava</string>
+	<string name="player_failed">Ovo trenutno ne može da se pusti</string>
 </resources>

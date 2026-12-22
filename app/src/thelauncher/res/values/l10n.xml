@@ -182,4 +182,10 @@
 	<string name="quick_accessibility">Accessibility</string>
 	<string name="settings_quick_names">Wi-Fi and Bluetooth names</string>
 	<string name="settings_quick_names_hint">Quick settings shows which network and device are connected. Android asks for location (needed for the Wi-Fi name) and nearby devices; nothing leaves this TV. On: OK opens app permissions to turn it off.</string>
+	<string name="player_audio">Audio</string>
+	<string name="player_subtitles">Subtitles</string>
+	<string name="player_off">Off</string>
+	<string name="player_unknown">Unknown</string>
+	<string name="player_unsupported">not supported on this TV</string>
+	<string name="player_failed">This can\'t be played right now</string>
 </resources>

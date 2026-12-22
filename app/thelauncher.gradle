@@ -79,4 +79,7 @@ android {
 dependencies {
 	// QR code for the phone setup page (pure Java, shrunk by R8).
 	implementation "com.google.zxing:core:3.5.4"
+	// Our player: ExoPlayer on the TV's hardware decoders; -ui only for the picture and subtitles.
+	implementation "androidx.media3:media3-exoplayer:1.11.2"
+	implementation "androidx.media3:media3-ui:1.11.2"
 }
