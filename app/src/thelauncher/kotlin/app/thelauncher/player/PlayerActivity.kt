@@ -195,7 +195,7 @@ class PlayerActivity : ComponentActivity() {
 		val title = Title(item.id, s, e, details.minutes, details.original).also { this.title = it }
 		val finder = Repos.streamFinder(this)
 		val found = finder.find(title)
-		if (found.ready.isEmpty()) return prepare(item, title, found.unprepared, found.addonsAnswered)
+		if (found.ready.isEmpty()) return prepare(item, title, found.unprepared, found.addonsAnswered > 0)
 		Repos.preparer(this).remove(title.id)
 		reporter = WatchReporter(this, item, s, e, details.tmdb, following?.let { it.season to it.number })
 		play(finder.streams(found, title, intent.getStringExtra(EXTRA_PICK)), title, at, share)
