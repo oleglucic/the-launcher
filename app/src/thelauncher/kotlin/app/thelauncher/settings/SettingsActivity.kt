@@ -547,6 +547,9 @@ private fun SettingsScreen(
 						if (config.subtitleMode != "off" && config.raw("online_subtitles") != "off") choice("subtitle_sync", nl.ndat.tvlauncher.R.string.settings_subtitle_sync, listOf("on", "off"), nl.ndat.tvlauncher.R.string.settings_subtitle_sync_hint, ::onOffWord)
 						choice("content_warning", nl.ndat.tvlauncher.R.string.settings_content_warning, listOf("on", "off"), nl.ndat.tvlauncher.R.string.settings_content_warning_hint, ::onOffWord)
 						choice("seek_preview", nl.ndat.tvlauncher.R.string.settings_seek_preview, listOf("on", "off"), nl.ndat.tvlauncher.R.string.settings_seek_preview_hint, ::onOffWord)
+						choice("skip_segments", nl.ndat.tvlauncher.R.string.settings_skip, app.thelauncher.config.LauncherConfig.SKIP_MODES, nl.ndat.tvlauncher.R.string.settings_skip_hint) {
+							word(when (it) { "auto" -> nl.ndat.tvlauncher.R.string.settings_skip_auto; "off" -> nl.ndat.tvlauncher.R.string.settings_off; else -> nl.ndat.tvlauncher.R.string.settings_skip_ask })
+						}
 						choice("next_episode", nl.ndat.tvlauncher.R.string.settings_next_episode, listOf("on", "off")) { word(if (it == "on") nl.ndat.tvlauncher.R.string.settings_on else nl.ndat.tvlauncher.R.string.settings_off) }
 						if (android.os.Build.VERSION.SDK_INT >= 31) choice("frame_rate", nl.ndat.tvlauncher.R.string.settings_frame_rate, listOf("auto", "force"), nl.ndat.tvlauncher.R.string.settings_frame_rate_hint) {
 							word(if (it == "force") nl.ndat.tvlauncher.R.string.settings_always else nl.ndat.tvlauncher.R.string.settings_frame_rate_auto)
@@ -568,6 +571,7 @@ private fun SettingsScreen(
 						}
 					}
 					onOff("search", nl.ndat.tvlauncher.R.string.search_title, nl.ndat.tvlauncher.R.string.settings_search_hint)
+					if (config.search && app.thelauncher.search.VoiceInput.available(this@SettingsActivity)) onOff("voice_search", nl.ndat.tvlauncher.R.string.settings_voice_search, nl.ndat.tvlauncher.R.string.settings_voice_search_hint)
 					onOff("service_slides", nl.ndat.tvlauncher.R.string.settings_service_slides, nl.ndat.tvlauncher.R.string.settings_service_slides_hint)
 					// The hero's play button: which app it opens first (OK steps through the three).
 					if (!app.thelauncher.player.Playback.ready(context)) run {

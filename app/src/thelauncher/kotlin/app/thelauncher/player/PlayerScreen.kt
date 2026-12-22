@@ -1,5 +1,9 @@
 package app.thelauncher.player
 
+import android.graphics.Typeface
+import android.graphics.fonts.Font
+import android.graphics.fonts.FontFamily
+import android.view.accessibility.CaptioningManager
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -9,12 +13,15 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +36,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -69,6 +76,7 @@ import androidx.media3.common.C
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.text.Cue
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 import app.thelauncher.designsystem.L10n
@@ -84,17 +92,19 @@ import app.thelauncher.designsystem.component.tvClickable
 import app.thelauncher.images.Images
 import app.thelauncher.stream.Badges
 import app.thelauncher.stream.Lang
-import app.thelauncher.title.Episode
+import app.thelauncher.title.Segment
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import kotlinx.coroutines.delay
 import nl.ndat.tvlauncher.R
 import java.util.Locale
+import android.graphics.Color as AndroidColor
 
 /** What the buttons do; remote keys go through [PlayerActivity]. */
 interface PlayerActions {
 	fun startOver()
 	fun next()
+	fun skip()
 }
 
 @OptIn(UnstableApi::class)
@@ -110,6 +120,7 @@ fun PlayerScreen(session: PlayerSession?, subtitles: PlayerSubtitles?, ui: Playe
 				PlayerView(context).apply {
 					useController = false
 					isFocusable = false
+					subtitleView?.look()
 					descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
 					view = this
 				}
@@ -132,7 +143,7 @@ fun PlayerScreen(session: PlayerSession?, subtitles: PlayerSubtitles?, ui: Playe
 		if (session != null && subtitles?.shown != null) {
 			var texts by remember { mutableStateOf<SubtitleView?>(null) }
 			AndroidView(
-				factory = { SubtitleView(it).apply { setUserDefaultStyle(); texts = this } },
+				factory = { SubtitleView(it).apply { look(); texts = this } },
 				update = { it.size(scale) },
 				modifier = Modifier.fillMaxSize(),
 			)
@@ -167,12 +178,28 @@ fun PlayerScreen(session: PlayerSession?, subtitles: PlayerSubtitles?, ui: Playe
 			}
 		}
 		if (!session.opened) return@Box
-		AnimatedVisibility(!ui.visible && !session.watching && !session.ended && ui.menu == null, enter = fadeIn(tween(500)), exit = fadeOut(tween(200))) { Paused(session, ui) }
+		AnimatedVisibility(!ui.visible && session.paused && ui.menu == null, enter = fadeIn(tween(500)), exit = fadeOut(tween(200))) { Paused(session, ui) }
 		AnimatedVisibility(ui.visible, enter = fadeIn(tween(150)), exit = fadeOut(tween(250))) { Controls(session, ui, actions) }
 		ContentWarning(session, ui)
-		ui.next?.let { if (ui.menu == null) NextCard(it, ui.countdown, Modifier.align(Alignment.BottomEnd).padding(end = LauncherSpacing.SafeHorizontal, bottom = if (ui.visible) 170.dp else LauncherSpacing.SafeVertical)) }
-		ui.menu?.let { menu -> TrackPanel(session, subtitles, menu, Modifier.align(Alignment.CenterEnd)) }
+		ui.next?.let { if (ui.menu == null) NextCard(it, ui.countdown, Modifier.align(Alignment.BottomEnd).padding(end = LauncherSpacing.SafeHorizontal, bottom = if (ui.visible) 130.dp else LauncherSpacing.SafeVertical)) }
+		val offer = ui.skip.takeIf { ui.skipOffered && !ui.visible && !session.paused && ui.menu == null && ui.next == null }
+		var part by remember { mutableStateOf(offer) }
+		if (offer != null) part = offer
+		AnimatedVisibility(offer != null, Modifier.align(Alignment.BottomEnd), enter = fadeIn(tween(250)), exit = fadeOut(tween(200))) { part?.let { SkipOffer(it) } }
+		ui.menu?.let { menu -> TrackPanel(session, subtitles, menu, ui, Modifier.align(Alignment.CenterEnd)) }
 	}
+}
+
+/** White letters with a thin dark edge, as on the big services; the TV's own caption style when one is switched on. */
+@OptIn(UnstableApi::class)
+private fun SubtitleView.look() {
+	if (context.getSystemService(CaptioningManager::class.java)?.isEnabled == true) return setUserDefaultStyle()
+	val letters = runCatching {
+		val font = Font.Builder(resources, R.font.instrument_sans).setFontVariationSettings("'wght' 600").setWeight(600).build()
+		// Only Latin letters inside: the TV's own font for all others.
+		Typeface.CustomFallbackBuilder(FontFamily.Builder(font).build()).setSystemFallback("sans-serif").build()
+	}.getOrNull()
+	setStyle(CaptionStyleCompat(AndroidColor.WHITE, AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, AndroidColor.argb(210, 0, 0, 0), letters))
 }
 
 /** On top of the size set in the TV's caption settings. */
@@ -312,7 +339,7 @@ private fun Controls(session: PlayerSession, ui: PlayerUi, actions: PlayerAction
 				.fillMaxWidth()
 				.background(Brush.verticalGradient(listOf(Color.Transparent, LauncherColors.Scrim)))
 				.padding(horizontal = LauncherSpacing.SafeHorizontal)
-				.padding(top = 48.dp, bottom = 20.dp),
+				.padding(top = 48.dp, bottom = LauncherSpacing.SafeVertical),
 		) {
 			val share = if (duration > 0) (shown.toFloat() / duration).coerceIn(0f, 1f) else 0f
 			Box(Modifier.fillMaxWidth().height(34.dp)) {
@@ -346,110 +373,137 @@ private fun Controls(session: PlayerSession, ui: PlayerUi, actions: PlayerAction
 						if (!ui.onButtons) drawCircle(LauncherColors.White, 7.dp.toPx(), Offset(size.width * share, size.height / 2))
 					},
 			)
-			Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-				Row(verticalAlignment = Alignment.CenterVertically) {
-					// OK on the timeline plays and pauses; this only says which.
-					Image(
-						rememberVectorPainter(if (session.watching) LauncherIcons.Play else LauncherIcons.Pause), contentDescription = null,
-						modifier = Modifier.padding(end = 5.dp).size(12.dp), colorFilter = ColorFilter.tint(LauncherColors.TextPrimary),
-					)
-					BasicText(clock(shown), style = LauncherType.Time, color = { LauncherColors.TextPrimary })
+			// One line: where the film is, what can be changed, what is left. OK on the timeline plays and pauses.
+			Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
+				BasicText(clock(shown), Modifier.align(Alignment.CenterStart), style = LauncherType.Time, color = { LauncherColors.TextPrimary })
+				Row(horizontalArrangement = Arrangement.spacedBy(LauncherSpacing.XSmall)) {
+					if (ui.subheading.isNotBlank()) PlayerButton(LauncherIcons.Replay, R.string.player_start_over, onClick = actions::startOver)
+					PlayerButton(LauncherIcons.Sound, R.string.player_audio) { ui.menu = TrackMenu.Audio }
+					PlayerButton(LauncherIcons.Subtitles, R.string.player_subtitles, Modifier.focusRequester(buttons)) { ui.menu = TrackMenu.Subtitles }
+					ui.skip?.let { PlayerButton(LauncherIcons.Forward, it.kind.text, onClick = actions::skip) }
+					if (ui.hasNext) PlayerButton(LauncherIcons.SkipNext, if (ui.subheading.isNotBlank()) R.string.player_next else R.string.player_next_film, onClick = actions::next)
 				}
-				BasicText(if (duration > 0) "-" + clock((duration - shown).coerceAtLeast(0)) else "", style = LauncherType.Time, color = { LauncherColors.TextSecondary })
-			}
-			// In the middle, for films only these two; for series one more on either side.
-			Row(Modifier.align(Alignment.CenterHorizontally), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-				if (ui.hasNext) PlayerButton(LauncherIcons.Replay, R.string.player_start_over, onClick = actions::startOver)
-				PlayerButton(LauncherIcons.Sound, R.string.player_audio) { ui.menu = TrackMenu.Audio }
-				PlayerButton(LauncherIcons.Subtitles, R.string.player_subtitles, Modifier.focusRequester(buttons)) { ui.menu = TrackMenu.Subtitles }
-				if (ui.hasNext) PlayerButton(LauncherIcons.SkipNext, R.string.player_next, onClick = actions::next)
+				BasicText(if (duration > 0) "-" + clock((duration - shown).coerceAtLeast(0)) else "", Modifier.align(Alignment.CenterEnd), style = LauncherType.Time, color = { LauncherColors.TextSecondary })
 			}
 		}
 	}
 }
 
-/** Only an icon; its name appears below while it's focused. */
+/** Only an icon; its name slides out beside it while it's focused. */
 @Composable
 private fun PlayerButton(icon: ImageVector, name: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
 	val source = remember { MutableInteractionSource() }
 	val progress by animateFocus(source)
-	Column(Modifier.width(84.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-		Box(Modifier.height(44.dp), contentAlignment = Alignment.Center) {
-			Box(
-				modifier
-					.size(42.dp)
-					.drawBehind { drawRoundRect(LauncherColors.White.copy(alpha = progress), cornerRadius = CornerRadius(LauncherRadius.Button.toPx())) }
-					.tvClickable(source, onClick = onClick),
-				contentAlignment = Alignment.Center,
-			) {
-				Image(
-					rememberVectorPainter(icon), contentDescription = L10n.tr(name),
-					modifier = Modifier.size(24.dp),
-					colorFilter = ColorFilter.tint(lerp(LauncherColors.TextPrimary, LauncherColors.OnFocus, progress)),
-				)
-			}
+	val focused by source.collectIsFocusedAsState()
+	Row(
+		modifier
+			.height(30.dp)
+			.drawBehind { drawRoundRect(LauncherColors.White.copy(alpha = progress), cornerRadius = CornerRadius(LauncherRadius.Button.toPx())) }
+			.tvClickable(source, onClick = onClick)
+			.padding(horizontal = 8.dp),
+		verticalAlignment = Alignment.CenterVertically,
+	) {
+		val color = { lerp(LauncherColors.TextPrimary, LauncherColors.OnFocus, progress) }
+		Image(rememberVectorPainter(icon), contentDescription = L10n.tr(name), modifier = Modifier.size(17.dp), colorFilter = ColorFilter.tint(color()))
+		AnimatedVisibility(focused, enter = expandHorizontally(tween(180)) + fadeIn(tween(180)), exit = shrinkHorizontally(tween(140)) + fadeOut(tween(90))) {
+			BasicText(L10n.tr(name), Modifier.padding(start = 7.dp), style = LauncherType.Button, maxLines = 1, softWrap = false, color = { color() })
 		}
-		BasicText(L10n.tr(name), Modifier.padding(top = 3.dp).graphicsLayer { alpha = progress }, style = LauncherType.Time, maxLines = 1, color = { LauncherColors.TextPrimary })
 	}
 }
 
-/** Side list of audio or subtitle tracks: languages only. OK picks one; Back closes. */
-@OptIn(UnstableApi::class)
+/** Side list: audio tracks, or subtitle languages. Holding a language lists its versions. OK picks; Back closes. */
 @Composable
-private fun TrackPanel(session: PlayerSession, subtitles: PlayerSubtitles?, menu: TrackMenu, modifier: Modifier) {
-	val audio = menu == TrackMenu.Audio
-	val type = if (audio) C.TRACK_TYPE_AUDIO else C.TRACK_TYPE_TEXT
-	val tracks = remember(session.tracks, type) { TrackNames.list(session.tracks, type) }
-	val focus = remember(menu) { FocusRequester() }
-	LaunchedEffect(menu) { runCatching { focus.requestFocus() } }
+private fun TrackPanel(session: PlayerSession, subtitles: PlayerSubtitles?, menu: TrackMenu, ui: PlayerUi, modifier: Modifier) {
+	val focus = remember(menu, ui.versions) { FocusRequester() }
+	LaunchedEffect(menu, ui.versions) { runCatching { focus.requestFocus() } }
+	val versions = ui.versions
 	Column(
 		modifier
 			.fillMaxHeight()
 			.width(320.dp)
 			.background(LauncherColors.Tile)
-			.verticalScroll(rememberScrollState())
+			.verticalScroll(remember(menu, versions) { ScrollState(0) })
 			.padding(horizontal = LauncherSpacing.XLarge, vertical = LauncherSpacing.SafeVertical),
 		verticalArrangement = Arrangement.spacedBy(LauncherSpacing.XSmall),
 	) {
-		BasicText(L10n.tr(if (audio) R.string.player_audio else R.string.player_subtitles), Modifier.padding(bottom = 8.dp), style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
-		val downloaded = subtitles?.shown
-		// One of the file's own is on screen (not just read for its timing).
-		fun on(t: TrackChoice) = t.selected && (audio || downloaded == null && subtitles?.quiet != true)
-		val current = tracks.firstOrNull(::on)
-		if (!audio) {
-			val none = downloaded == null && current == null
-			TrackRow(L10n.tr(R.string.player_off), none, if (none) Modifier.focusRequester(focus) else Modifier) { subtitles?.turnOff(session) }
+		when {
+			menu == TrackMenu.Audio -> AudioTracks(session, focus)
+			subtitles == null -> Unit
+			versions != null -> SubtitleVersions(session, subtitles, versions, focus)
+			else -> SubtitleLanguages(session, subtitles, focus) { ui.versions = it }
 		}
-		tracks.forEach { t ->
-			val name = if (t.playable) t.name else t.name + " · " + L10n.tr(R.string.player_unsupported)
-			TrackRow(name, on(t), if (t === current) Modifier.focusRequester(focus) else Modifier, t.badges) {
-				val choice = TrackSelectionOverride(t.group.mediaTrackGroup, t.index)
-				if (!t.playable) return@TrackRow
-				if (!audio) subtitles?.pickInFile(session, choice)
-				else session.player?.let { p -> p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(type, false).setOverrideForType(choice).build() }
+	}
+}
+
+@Composable
+private fun PanelTitle(text: String) = BasicText(text, Modifier.padding(bottom = 8.dp), style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun AudioTracks(session: PlayerSession, focus: FocusRequester) {
+	val tracks = remember(session.tracks) { TrackNames.list(session.tracks, C.TRACK_TYPE_AUDIO) }
+	val start = tracks.firstOrNull { it.selected } ?: tracks.firstOrNull()
+	PanelTitle(L10n.tr(R.string.player_audio))
+	tracks.forEach { t ->
+		val name = if (t.playable) t.name else t.name + " · " + L10n.tr(R.string.player_unsupported)
+		TrackRow(name, t.selected, if (t === start) Modifier.focusRequester(focus) else Modifier, t.badges) {
+			if (t.playable) session.player?.let { p ->
+				p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+					.setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false).setOverrideForType(TrackSelectionOverride(t.group.mediaTrackGroup, t.index)).build()
 			}
 		}
-		if (audio || subtitles == null) return@Column
-		// Online ones: a line only for languages the file doesn't have, best fit first behind it.
-		val inFile = tracks.filter { it.playable }.mapNotNull { it.language }.toSet()
-		subtitles.online.map { it.language }.distinct().filter { it !in inFile || it == downloaded?.language }.forEach { language ->
-			val on = downloaded?.language == language
-			TrackRow(Lang.name(language) ?: language, on, if (on) Modifier.focusRequester(focus) else Modifier) {
-				if (!on) subtitles.online.firstOrNull { it.language == language }?.let { subtitles.pickOnline(session, it) }
-			}
+	}
+}
+
+/** One line for each language, wherever it comes from; the best version is picked and timed by itself. */
+@OptIn(UnstableApi::class)
+@Composable
+private fun SubtitleLanguages(session: PlayerSession, subtitles: PlayerSubtitles, focus: FocusRequester, onHold: (String) -> Unit) {
+	val inFile = remember(session.tracks) { TrackNames.list(session.tracks, C.TRACK_TYPE_TEXT).filter { it.playable } }
+	val current = subtitles.shown?.language ?: inFile.firstOrNull { it.selected && !subtitles.quiet }?.let { it.language.orEmpty() }
+	val all = remember(inFile, subtitles.online) {
+		val found = (inFile.map { it.language.orEmpty() } + subtitles.online.map { it.language }).distinct()
+		// The user's own languages first, the others by name.
+		found.map { it to (Lang.name(it) ?: L10n.tr(R.string.player_unknown)) }
+			.sortedWith(compareBy<Pair<String, String>>({ (l, _) -> subtitles.languages.indexOf(l).let { if (it < 0) Int.MAX_VALUE else it } }, { it.second }))
+	}
+	PanelTitle(L10n.tr(R.string.player_subtitles))
+	TrackRow(L10n.tr(R.string.player_off), current == null, if (current == null) Modifier.focusRequester(focus) else Modifier) { subtitles.turnOff(session) }
+	all.forEach { (language, name) ->
+		val on = language == current
+		TrackRow(name, on, if (on) Modifier.focusRequester(focus) else Modifier, onLongClick = { onHold(language) }) { if (!on) subtitles.pick(session, language) }
+	}
+	Spacer(Modifier.height(10.dp))
+	TrackRow(L10n.tr(R.string.player_subtitle_size, L10n.tr(SIZES.getValue(subtitles.size))), false, Modifier) { subtitles.nextSize() }
+	if (all.isNotEmpty()) Heading(R.string.player_versions_hint)
+}
+
+/** For the rare time the automatic pick is wrong. */
+@OptIn(UnstableApi::class)
+@Composable
+private fun SubtitleVersions(session: PlayerSession, subtitles: PlayerSubtitles, language: String, focus: FocusRequester) {
+	val inFile = remember(session.tracks, language) { TrackNames.list(session.tracks, C.TRACK_TYPE_TEXT).filter { it.playable && it.language.orEmpty() == language } }
+	val online = subtitles.online.filter { it.language == language }.take(12)
+	val shown = subtitles.shown
+	val picked = inFile.firstOrNull { it.selected && shown == null && !subtitles.quiet }
+	val start: Any? = online.firstOrNull { it == shown } ?: picked ?: inFile.firstOrNull() ?: online.firstOrNull()
+	PanelTitle(Lang.name(language) ?: L10n.tr(R.string.player_unknown))
+	inFile.forEach { t ->
+		TrackRow(t.name, t === picked, if (t === start) Modifier.focusRequester(focus) else Modifier, listOf(L10n.tr(R.string.player_in_file))) {
+			subtitles.pickInFile(session, TrackSelectionOverride(t.group.mediaTrackGroup, t.index), language)
 		}
-		val others = subtitles.online.filter { it.language == (downloaded?.language ?: current?.language) }
-		if (others.size > if (downloaded != null) 1 else 0) {
-			TrackRow(L10n.tr(R.string.player_subtitle_other), false, Modifier) { subtitles.pickOnline(session, others[(others.indexOf(downloaded) + 1) % others.size]) }
-		}
-		Heading(R.string.player_subtitle_look)
-		TrackRow(L10n.tr(R.string.player_subtitle_size, L10n.tr(SIZES.getValue(subtitles.size))), false, Modifier) { subtitles.nextSize() }
-		// Only downloaded ones can be off; the file's own always fit.
-		if (downloaded != null) {
-			val now = String.format(Locale.ROOT, "%+.1f s", subtitles.offsetMs / 1000.0)
-			TrackRow(L10n.tr(R.string.player_subtitles_earlier, now), false, Modifier) { subtitles.offsetMs -= 500 }
-			TrackRow(L10n.tr(R.string.player_subtitles_later, now), false, Modifier) { subtitles.offsetMs += 500 }
-		}
+	}
+	online.forEachIndexed { i, s ->
+		// Many services only give a number.
+		val name = s.release.takeIf { r -> r.any(Char::isLetter) } ?: L10n.tr(R.string.player_version, i + 1)
+		TrackRow(name, s == shown, if (s === start) Modifier.focusRequester(focus) else Modifier) { subtitles.pickOnline(session, s) }
+	}
+	// Only downloaded ones can be off; the file's own always fit.
+	if (shown?.language == language) {
+		val now = String.format(Locale.ROOT, "%+.1f s", subtitles.offsetMs / 1000.0)
+		Heading(R.string.player_subtitle_timing)
+		TrackRow(L10n.tr(R.string.player_subtitles_earlier, now), false, Modifier) { subtitles.move(-500) }
+		TrackRow(L10n.tr(R.string.player_subtitles_later, now), false, Modifier) { subtitles.move(500) }
 	}
 }
 
@@ -458,25 +512,35 @@ internal val SIZES = mapOf("small" to R.string.size_small, "normal" to R.string.
 @Composable
 private fun Heading(text: Int) = BasicText(L10n.tr(text), Modifier.padding(top = 14.dp, bottom = 4.dp), style = LauncherType.Label, color = { LauncherColors.TextTertiary })
 
-/** Bottom right, over the last seconds of an episode. OK plays now, Back stays. */
+/** On the picture for the first seconds of an intro, recap or credits. OK skips; it looks focused because it is what OK does. */
 @Composable
-private fun NextCard(next: Episode, seconds: Int, modifier: Modifier) {
+private fun SkipOffer(part: Segment) = Row(
+	Modifier.padding(end = LauncherSpacing.SafeHorizontal, bottom = LauncherSpacing.SafeVertical).background(LauncherColors.White, LauncherShapes.Button).padding(horizontal = 14.dp, vertical = 8.dp),
+	verticalAlignment = Alignment.CenterVertically,
+) {
+	BasicText(L10n.tr(part.kind.text), style = LauncherType.Button, color = { LauncherColors.OnFocus })
+	Image(rememberVectorPainter(LauncherIcons.Forward), contentDescription = null, modifier = Modifier.padding(start = 8.dp).size(16.dp), colorFilter = ColorFilter.tint(LauncherColors.OnFocus))
+}
+
+/** Bottom right, from the credits on. OK plays now, Back stays. Episodes count down; a film is a bigger decision and waits. */
+@Composable
+private fun NextCard(next: UpNext, seconds: Int, modifier: Modifier) {
 	Column(modifier.width(300.dp).background(LauncherColors.Tile, LauncherShapes.Panel).padding(18.dp)) {
-		BasicText(L10n.tr(R.string.player_next_in, seconds.coerceAtLeast(0)), style = LauncherType.Label, color = { LauncherColors.TextSecondary })
-		BasicText(listOfNotNull("S${next.season} E${next.number}", next.name).joinToString(" · "), Modifier.padding(vertical = 6.dp), style = LauncherType.SectionTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextPrimary })
+		BasicText(if (next.film != null) L10n.tr(R.string.player_next_in_series) else L10n.tr(R.string.player_next_in, seconds.coerceAtLeast(0)), style = LauncherType.Label, color = { LauncherColors.TextSecondary })
+		BasicText(next.name, Modifier.padding(vertical = 6.dp), style = LauncherType.SectionTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextPrimary })
 		BasicText(L10n.tr(R.string.player_next_hint), style = LauncherType.Label, color = { LauncherColors.TextTertiary })
 	}
 }
 
 @Composable
-private fun TrackRow(name: String, selected: Boolean, modifier: Modifier, badges: List<String> = emptyList(), onClick: () -> Unit) {
+private fun TrackRow(name: String, selected: Boolean, modifier: Modifier, badges: List<String> = emptyList(), onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
 	val source = remember { MutableInteractionSource() }
 	val progress by animateFocus(source)
 	Row(
 		modifier
 			.fillMaxWidth()
 			.drawBehind { drawRoundRect(LauncherColors.White.copy(alpha = progress), cornerRadius = CornerRadius(LauncherRadius.Button.toPx())) }
-			.tvClickable(source, onClick = onClick)
+			.tvClickable(source, onLongClick = onLongClick, onClick = onClick)
 			.padding(horizontal = 12.dp, vertical = 9.dp),
 		verticalAlignment = Alignment.CenterVertically,
 	) {

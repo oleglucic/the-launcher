@@ -24,12 +24,14 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
-import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import app.thelauncher.diag.Diagnostics
+import app.thelauncher.stream.Badges
+import app.thelauncher.stream.SoundRefusals
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -84,6 +86,9 @@ class PlayerSession(
 	/** Meant to play: true through short loading, false when paused, ended or not started yet. */
 	var watching by mutableStateOf(false)
 		private set
+	/** Stopped by the user (loading, or changing to another stream, is not a pause). */
+	var paused by mutableStateOf(false)
+		private set
 	/** Pictures a second; 0 when the file doesn't say. */
 	var frameRate by mutableStateOf(0f)
 		private set
@@ -118,6 +123,10 @@ class PlayerSession(
 	private var retried = false
 	private var playedMs = 0L
 	private var lastTick = 0L
+	/** Until when the next memory reading waits. */
+	private var sampleAt = 0L
+	/** A jump whose picture isn't there yet. */
+	private var jumpedAt = 0L
 	/** When playback ran dry by itself (not after a seek), for "keeps stalling". */
 	private val stalls = ArrayDeque<Long>()
 	private var lastSeekAt = 0L
@@ -150,7 +159,8 @@ class PlayerSession(
 		watching = false
 		player = null
 		p.release()
-		if (playedMs > 0) Diagnostics.timing("player_minutes", playedMs / 60_000)
+		if (playedMs > 0) Diagnostics.timing("player_minutes", (playedMs + 30_000) / 60_000)
+		Diagnostics.save()
 		playedMs = 0
 		playing = false
 	}
@@ -164,6 +174,7 @@ class PlayerSession(
 	/** "Try again" after everything failed: from the best stream, at the same position. */
 	fun retry() {
 		if (!failed) return
+		Diagnostics.count("player_retry")
 		failed = false
 		index = 0
 		retried = false
@@ -187,6 +198,15 @@ class PlayerSession(
 		p.seekTo(ms)
 	}
 
+	/** Exactly there: nothing of what comes after a skipped part is lost. */
+	fun skipTo(ms: Long) {
+		val p = player ?: return
+		p.setSeekParameters(SeekParameters.EXACT)
+		lastSeekAt = SystemClock.elapsedRealtime()
+		jumpedAt = lastSeekAt
+		p.seekTo(ms)
+	}
+
 	/**
 	 * The film's own picture follows while the user looks for a place (Media3's scrubbing mode):
 	 * no sound, and places passed before their picture was ready are skipped.
@@ -206,6 +226,8 @@ class PlayerSession(
 		val p = player ?: return
 		// Already there: asking again could land on another picture.
 		if (!scrubbing || scrubbedTo != ms) seekTo(ms)
+		Diagnostics.count("player_seek")
+		jumpedAt = SystemClock.elapsedRealtime()
 		if (scrubbing) {
 			scrubbing = false
 			p.setScrubbingModeEnabled(false)
@@ -225,7 +247,7 @@ class PlayerSession(
 			.setUserAgent("TheLauncher/1.0 (Android TV)")
 			.setConnectTimeoutMs(8_000)
 			.setReadTimeoutMs(10_000)
-		return ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true))
+		return ExoPlayer.Builder(context, PlayerRenderers(context).setEnableDecoderFallback(true))
 			.setLoadControl(load)
 			.setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http)))
 			.setAudioAttributes(
@@ -279,7 +301,10 @@ class PlayerSession(
 		remember(p)
 		if (network && !online()) {
 			// Not the stream's fault: wait for the internet, then carry on with the same one.
-			if (offlineSince == 0L) offlineSince = SystemClock.elapsedRealtime()
+			if (offlineSince == 0L) {
+				offlineSince = SystemClock.elapsedRealtime()
+				Diagnostics.count("player_offline")
+			}
 			reconnecting = true
 			bufferingSince = 0
 			return
@@ -326,6 +351,7 @@ class PlayerSession(
 
 	private fun updateWatching() {
 		val p = player
+		paused = p != null && !p.playWhenReady && p.playbackState != Player.STATE_ENDED
 		watching = p != null && firstFrame && p.playWhenReady && p.playbackState != Player.STATE_ENDED && p.playbackState != Player.STATE_IDLE
 	}
 
@@ -341,6 +367,10 @@ class PlayerSession(
 			if (p.isPlaying) {
 				playedMs += now - lastTick
 				remember(p)
+				if (now > sampleAt) {
+					if (sampleAt > 0) Diagnostics.sample(context, "player_memory_pss_kb")
+					sampleAt = now + SAMPLE_MS
+				}
 			}
 			lastTick = now
 			if (reconnecting) {
@@ -378,6 +408,12 @@ class PlayerSession(
 			frameRate = t.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }
 				?.let { g -> (0 until g.length).firstOrNull(g::isTrackSelected)?.let { g.getTrackFormat(it).frameRate } }?.takeIf { it > 0 } ?: 0f
 			onTracks?.invoke(t)
+			// Names don't always say it: a film without any sound this TV can play is not worth showing.
+			val sound = t.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+			val stream = streams.getOrNull(index)
+			if (sound.isNotEmpty() && sound.none { it.isSupported } && index + 1 < streams.size) {
+				main.post { if (streams.getOrNull(index) === stream) next("no_sound") }
+			}
 		}
 
 		override fun onPlaybackStateChanged(state: Int) {
@@ -393,7 +429,12 @@ class PlayerSession(
 				positionMs = at
 				return
 			}
-			if (state == Player.STATE_READY) retried = false
+			if (state == Player.STATE_READY) {
+				retried = false
+				// Only a jump that had to load; one inside the buffer is there at once.
+				if (jumpedAt > 0 && bufferingSince > 0 && bufferingSince - jumpedAt < 1_000) Diagnostics.timing("player_jump_ms", now - jumpedAt)
+				jumpedAt = 0
+			}
 			if (state != Player.STATE_BUFFERING) {
 				bufferingSince = 0
 				return
@@ -415,8 +456,16 @@ class PlayerSession(
 			val network = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
 				error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
 				error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && firstFrame
+			val sound = (error.cause as? AudioSink.InitializationException)?.format?.sampleMimeType
 			main.post {
-				if (player == null) return@post
+				val p = player ?: return@post
+				if (inFront && SoundRefusals.add(context, sound)) {
+					// The TV refused this kind of sound: the same film again, without offering it.
+					Diagnostics.count("player_sound_refused:$sound")
+					remember(p)
+					p.prepare()
+					return@post
+				}
 				// Live TV (or anything else) took the decoder: come back to this stream when we're in front.
 				if (!inFront) stop() else trouble("error", network)
 			}
@@ -433,6 +482,9 @@ class PlayerSession(
 			offlineSince = 0
 			updateWatching()
 			Diagnostics.timing("player_first_frame_ms", SystemClock.elapsedRealtime() - openedAt)
+			// What people really see and hear; and was it the first choice?
+			Badges.of(tracks, streamName).forEach { Diagnostics.count("player_shows:$it") }
+			Diagnostics.count("player_choice:${index + 1}")
 		}
 
 		override fun onDroppedVideoFrames(eventTime: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
@@ -460,6 +512,7 @@ class PlayerSession(
 		/** A link can need TorBox to add the release first. */
 		const val LINK_MS = 15_000L
 		const val OFFLINE_MS = 120_000L
+		const val SAMPLE_MS = 300_000L
 		/** About 2 s of a 24 fps film. */
 		const val MAX_DROPPED = 48
 	}

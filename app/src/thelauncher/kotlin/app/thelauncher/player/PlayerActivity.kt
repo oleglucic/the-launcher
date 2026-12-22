@@ -34,6 +34,8 @@ import app.thelauncher.stream.Title
 import app.thelauncher.stream.TorBox
 import app.thelauncher.stream.TorBoxException
 import app.thelauncher.title.Episode
+import app.thelauncher.title.Segment
+import app.thelauncher.title.Segments
 import app.thelauncher.title.TitleDetails
 import app.thelauncher.title.Advisory
 import app.thelauncher.title.Warning
@@ -59,12 +61,21 @@ class PlayerUi {
 	/** Focus is on the buttons under the timeline (else left/right seek and OK pauses). */
 	var onButtons by mutableStateOf(false)
 	var menu by mutableStateOf<TrackMenu?>(null)
+	/** The language whose subtitle versions are listed (held in the subtitle list). */
+	var versions by mutableStateOf<String?>(null)
 	/** Where a seek in progress will land; the film carries on from there once the keys rest. */
 	var seekTarget by mutableStateOf<Long?>(null)
-	/** "Next episode" card, with the seconds left. */
-	var next by mutableStateOf<Episode?>(null)
+	/** What the film is showing now can be skipped. */
+	var skip by mutableStateOf<Segment?>(null)
+	/** The "Skip intro" button is on the picture; after a while it's only in the controls. */
+	var skipOffered by mutableStateOf(false)
+	/** Card with what comes next. [countdown]: seconds left for an episode; a film waits for OK. */
+	var next by mutableStateOf<UpNext?>(null)
 	var countdown by mutableIntStateOf(0)
 }
+
+/** The next episode, or the next film of the same series. */
+class UpNext(val name: String, val episode: Episode? = null, val film: HeroItem? = null)
 
 enum class TrackMenu { Audio, Subtitles }
 
@@ -82,11 +93,21 @@ class PlayerActivity : ComponentActivity() {
 	private var item: HeroItem? = null
 	private var season: Int? = null
 	private var episode: Int? = null
-	private var following: Episode? = null
+	private var following: UpNext? = null
+	private var segments: List<Segment> = emptyList()
+	/** Skipped by themselves once: whoever goes back wants to see them. */
+	private val skipped = mutableSetOf<Segment>()
+	private var offerLeft = 0
+	/** When the user asked for this film, for "how long until the picture". */
+	private var askedAt = 0L
+	/** Smoothness readings, kept alive with the screen. */
+	private var frames: Any? = null
 	private var nextRefused = false
 	private var lookedAhead = false
 	private var title: Title? = null
 	private var reporter: WatchReporter? = null
+	/** Subtitles picked by hand stay for the next episode. */
+	private var subtitleChoice: String? = null
 	private var loading: Job? = null
 	/** Where this title should start, kept while nothing plays yet. */
 	private var startAt = 0L
@@ -124,10 +145,11 @@ class PlayerActivity : ComponentActivity() {
 		readIntent(savedInstanceState)
 		onBackPressedDispatcher.addCallback(this) {
 			when {
+				ui.versions != null -> ui.versions = null
 				ui.menu != null -> { ui.menu = null; keepVisible() }
 				ui.seekTarget != null -> endSeek(seekFrom)
-				ui.next != null -> { ui.next = null; nextRefused = true }
-				ui.visible && session?.watching == true -> { ui.visible = false; ui.onButtons = false }
+				ui.next != null -> { ui.next = null; nextRefused = true; Diagnostics.count("player_next_refused") }
+				ui.visible && session?.paused == false && session?.failed == false -> { ui.visible = false; ui.onButtons = false }
 				else -> finish()
 			}
 		}
@@ -149,26 +171,29 @@ class PlayerActivity : ComponentActivity() {
 				keepVisible()
 				tellSystem()
 			}
+			LaunchedEffect(now, now?.opened) { if (now?.opened == true) Diagnostics.timing("player_wait_ms", android.os.SystemClock.elapsedRealtime() - askedAt) }
 			LaunchedEffect(now, now?.ended) {
 				if (now?.ended != true) return@LaunchedEffect
 				reporter?.ended()
-				if (following != null && !nextRefused && LauncherConfig(this@PlayerActivity).nextEpisode) playNext() else finish()
+				if (following?.episode != null && !nextRefused && LauncherConfig(this@PlayerActivity).nextEpisode) playNext() else finish()
 			}
 			LaunchedEffect(ui.menu) { if (ui.menu == TrackMenu.Subtitles) now?.let { subtitles?.look(it) } }
 			PlayerScreen(now, subtitles, ui, message, buttons)
 		}
+		frames = Diagnostics.watchFrames(window)
 	}
 
 	private val buttons = object : PlayerActions {
 		override fun startOver() { session?.seekTo(0); show() }
 		override fun next() = playNext()
+		override fun skip() = this@PlayerActivity.skip()
 	}
 
 	private fun readIntent(saved: Bundle?) {
 		fun number(key: String) = (saved?.getInt(key, -1) ?: intent.getIntExtra(key, -1)).takeIf { it >= 0 }
 		season = number(EXTRA_SEASON)
 		episode = number(EXTRA_EPISODE)
-		item = intent.getStringExtra(EXTRA_ITEM)?.let { runCatching { Http.json.decodeFromString(HeroItem.serializer(), it) }.getOrNull() }
+		item = (saved?.getString(EXTRA_ITEM) ?: intent.getStringExtra(EXTRA_ITEM))?.let { runCatching { Http.json.decodeFromString(HeroItem.serializer(), it) }.getOrNull() }
 			?: intent.getStringExtra(EXTRA_IMDB)?.takeIf { IMDB.matches(it) }?.let { HeroItem(id = it, type = if (season == null) "movie" else "series", title = intent.getStringExtra(EXTRA_TITLE).orEmpty()) }
 		ui.heading = item?.title ?: intent.getStringExtra(EXTRA_TITLE).orEmpty()
 		ui.details = item?.let { TitleDetails(it) }
@@ -178,6 +203,7 @@ class PlayerActivity : ComponentActivity() {
 	private fun load(positionMs: Long, fraction: Float) {
 		startAt = positionMs
 		startShare = fraction
+		askedAt = android.os.SystemClock.elapsedRealtime()
 		message = null
 		nowReady = false
 		loading?.cancel()
@@ -215,17 +241,29 @@ class PlayerActivity : ComponentActivity() {
 		}
 		val s = season
 		val e = episode
-		following = if (s != null && e != null) details.after(s, e) else null
+		following = if (s != null && e != null) details.after(s, e)?.let { n -> UpNext(listOfNotNull("S${n.season} E${n.number}", n.name).joinToString(" · "), episode = n) } else null
 		ui.hasNext = following != null
 		ui.episode = details.episode(s, e)
 		ui.subheading = if (s != null && e != null) listOfNotNull("S$s E$e", ui.episode?.name).joinToString(" · ") else ""
 		if (LauncherConfig(this).contentWarning) lifecycleScope.launch { ui.warnings = Advisory.of(item.id) } else ui.warningsShown = true
 		val title = Title(item.id, s, e, details.minutes, details.original).also { this.title = it }
+		if (s == null) lifecycleScope.launch {
+			val film = Repos.titles(this@PlayerActivity).nextFilm(details) ?: return@launch
+			if (this@PlayerActivity.title !== title) return@launch
+			following = UpNext(listOfNotNull(film.title, film.year).joinToString(" · "), film = film)
+			ui.hasNext = true
+		}
+		if (LauncherConfig(this).let { it.skipSegments != "off" || it.nextEpisode }) lifecycleScope.launch {
+			val found = Segments.of(title)
+			if (this@PlayerActivity.title === title) segments = found
+			Diagnostics.count(if (found.isEmpty()) "segments_none" else "segments_known")
+		}
 		val finder = Repos.streamFinder(this)
 		val found = finder.find(title)
+		Diagnostics.count(when { found.ready.isNotEmpty() -> "streams_ready"; found.addonsAnswered == 0 -> "streams_no_answer"; else -> "streams_none_ready" })
 		if (found.ready.isEmpty()) return prepare(item, title, found.unprepared, found.addonsAnswered > 0)
 		Repos.preparer(this).remove(title.id)
-		reporter = WatchReporter(this, item, s, e, details.tmdb, following?.let { it.season to it.number })
+		reporter = WatchReporter(this, item, s, e, details.tmdb, following?.episode?.let { it.season to it.number })
 		play(finder.streams(found, title, intent.getStringExtra(EXTRA_PICK)), title, at, share)
 	}
 
@@ -236,7 +274,7 @@ class PlayerActivity : ComponentActivity() {
 			applicationContext, streams, positionMs, if (positionMs > 0) 0f else fraction,
 			audioLanguages = Lang.audio(config, title?.original), forceFrameRate = config.raw("frame_rate") == "force",
 		)
-		val texts = PlayerSubtitles(applicationContext, lifecycleScope, title)
+		val texts = PlayerSubtitles(applicationContext, lifecycleScope, title, subtitleChoice)
 		made.onTracks = { texts.tracksChanged(made, it) }
 		made.onCues = { texts.heard(made, it) }
 		subtitles = texts
@@ -277,33 +315,78 @@ class PlayerActivity : ComponentActivity() {
 		val position = s.position
 		val duration = s.duration
 		reporter?.second(s.watching, position, duration)
+		if (duration <= 0) return
+		val parts = Segments.plausible(segments, duration)
+		offerSkip(s, parts.firstOrNull { it.skippable(position, duration) })
 		val next = following ?: return
-		if (duration <= 0 || !s.watching) return
-		val left = duration - position
-		if (left < 180_000 && !lookedAhead) {
+		if (!s.watching) return
+		// From the credits on; without their times, late enough to be surely over.
+		val credits = parts.firstOrNull { it.kind == Segment.Kind.Credits && it.last(duration) }
+		val cardAt = credits?.startMs ?: (duration - if (next.film != null) FILM_CARD_MS else CARD_MS)
+		if (next.episode != null && cardAt - position < 180_000 && !lookedAhead) {
 			lookedAhead = true
-			title?.let { Repos.streamFinder(this).lookAhead(it.copy(season = next.season, episode = next.number, minutes = next.minutes ?: it.minutes), measure = false) }
+			title?.let { Repos.streamFinder(this).lookAhead(it.copy(season = next.episode.season, episode = next.episode.number, minutes = next.episode.minutes ?: it.minutes), measure = false) }
 		}
-		if (left > CARD_MS) { ui.next = null; return }
+		if (position < cardAt) { ui.next = null; return }
 		if (nextRefused || !LauncherConfig(this).nextEpisode) return
-		if (ui.next == null) { ui.next = next; ui.countdown = COUNTDOWN } else if (--ui.countdown <= 0) playNext()
+		if (ui.next == null) {
+			ui.next = next
+			ui.countdown = COUNTDOWN
+			Diagnostics.count("player_next_shown")
+		} else if (next.episode != null && --ui.countdown <= 0) playNext()
 	}
+
+	private fun offerSkip(session: PlayerSession, part: Segment?) {
+		val mode = skipMode
+		val here = part?.takeIf { mode != "off" && it !in skipped }
+		if (here != ui.skip) {
+			ui.skip = here
+			ui.skipOffered = here != null
+			offerLeft = OFFER_S
+			here?.let { Diagnostics.count("player_skip_offered:" + it.kind.key) }
+		} else if (ui.skipOffered && session.watching && --offerLeft <= 0) ui.skipOffered = false
+		// Credits only by hand: some people read them, and what follows may be a surprise.
+		if (here != null && mode == "auto" && here.kind != Segment.Kind.Credits && session.watching) { skipped += here; skip() }
+	}
+
+	private fun skip() {
+		val part = ui.skip ?: return
+		Diagnostics.count("player_skip:" + part.kind.key)
+		ui.skip = null
+		ui.skipOffered = false
+		ui.onButtons = false
+		ui.visible = false
+		session?.skipTo(part.endMs)
+	}
+	private val skipMode by lazy { LauncherConfig(this).skipSegments }
 
 	private fun playNext() {
 		val next = following ?: return
-		Diagnostics.count("player_next_episode")
+		Diagnostics.count(if (next.film != null) "player_next_film" else "player_next_episode")
 		reporter?.stopped()
 		reporter = null
 		session?.release()
 		session = null
+		subtitleChoice = subtitles?.choice
 		subtitles = null
-		season = next.season
-		episode = next.number
+		title = null
+		season = next.episode?.season
+		episode = next.episode?.number
+		next.film?.let { film ->
+			item = film
+			ui.heading = film.title
+			ui.details = TitleDetails(film)
+		}
+		segments = emptyList()
+		skipped.clear()
+		ui.skip = null
+		ui.skipOffered = false
 		following = null
 		nextRefused = false
 		lookedAhead = false
 		intent.removeExtra(EXTRA_PICK) // chosen for the other episode
 		ui.next = null
+		ui.versions = null
 		ui.menu = null
 		main.removeCallbacks(commitSeek)
 		ui.seekTarget = null
@@ -348,11 +431,13 @@ class PlayerActivity : ComponentActivity() {
 
 	override fun onResume() {
 		super.onResume()
+		Diagnostics.panel = "player"
 		session?.let { it.inFront = true; it.start() }
 	}
 
 	override fun onPause() {
 		session?.inFront = false
+		Diagnostics.panel = null
 		super.onPause()
 	}
 
@@ -373,6 +458,8 @@ class PlayerActivity : ComponentActivity() {
 
 	override fun onSaveInstanceState(outState: Bundle) {
 		super.onSaveInstanceState(outState)
+		// Perhaps not the film this screen was opened with.
+		item?.let { outState.putString(EXTRA_ITEM, Http.json.encodeToString(HeroItem.serializer(), it)) }
 		outState.putInt(EXTRA_SEASON, season ?: -1)
 		outState.putInt(EXTRA_EPISODE, episode ?: -1)
 		outState.putLong(EXTRA_POSITION, session?.position ?: startAt)
@@ -446,6 +533,10 @@ class PlayerActivity : ComponentActivity() {
 			if (first) playNext()
 			return true
 		}
+		if (ui.skipOffered && !ui.visible && !session.paused && event.keyCode in SelectKeys) {
+			if (first) skip()
+			return true
+		}
 		if (ui.onButtons) {
 			if (event.keyCode != KeyEvent.KEYCODE_DPAD_UP) return false
 			ui.onButtons = false
@@ -480,6 +571,10 @@ class PlayerActivity : ComponentActivity() {
 		/** The card comes this long before the end and counts down [COUNTDOWN] seconds. */
 		private const val CARD_MS = 15_000L
 		private const val COUNTDOWN = 10
+		/** Surely in the credits of any film. */
+		private const val FILM_CARD_MS = 90_000L
+		/** Seconds the skip button stays on the picture. */
+		private const val OFFER_S = 10
 
 		/** Use [Playback.intent], which knows where to continue. */
 		internal fun intent(context: Context, item: HeroItem, season: Int?, episode: Int?, positionMs: Long, fraction: Float, pick: String?): Intent =

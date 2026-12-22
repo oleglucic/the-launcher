@@ -25,6 +25,15 @@ object TrackNames {
 
 	fun forced(f: Format): Boolean = f.selectionFlags and C.SELECTION_FLAG_FORCED != 0 || f.label?.let(FORCED::containsMatchIn) == true
 
+	/** Which of a language's subtitles to take by itself, lowest first: dialogue, dialogue with sounds, commentary, single lines. */
+	fun rank(f: Format): Int = when {
+		forced(f) -> FORCED_RANK
+		f.roleFlags and C.ROLE_FLAG_COMMENTARY != 0 || COMMENTARY.containsMatchIn(f.label.orEmpty()) -> 2
+		f.roleFlags and C.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND != 0 || SDH.containsMatchIn(f.label.orEmpty()) -> 1
+		else -> 0
+	}
+	const val FORCED_RANK = 3
+
 	fun list(tracks: Tracks, type: Int): List<TrackChoice> {
 		val all = tracks.groups.filter { it.type == type }.flatMap { g ->
 			(0 until g.length).map { i ->

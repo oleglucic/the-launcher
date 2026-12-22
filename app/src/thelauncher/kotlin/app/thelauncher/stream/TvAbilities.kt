@@ -33,6 +33,10 @@ class TvAbilities internal constructor(
 	/** False only when every sound format the name mentions is one this TV can't play. */
 	fun canHear(r: Release): Boolean = r.audio.isEmpty() || r.audio.any { it in audio }
 
+	/** For reports: what this TV can do, e.g. "hevc 2160, avc 1080" and "aac, ac3". */
+	val picture: String get() = heights.filter { it.value > 0 }.map { "${it.key} ${it.value}" }.joinToString()
+	val sound: String get() = audio.sorted().joinToString()
+
 	companion object {
 		private val VIDEO = mapOf("hevc" to "video/hevc", "avc" to "video/avc", "av1" to "video/av01")
 		private val SOUND = mapOf(
@@ -62,7 +66,8 @@ class TvAbilities internal constructor(
 				?.let { @Suppress("DEPRECATION") it.hdrCapabilities?.supportedHdrTypes }?.toSet().orEmpty()
 			val output = runCatching { AudioCapabilities.getCapabilities(context, AudioAttributes.DEFAULT, null) }.getOrNull()
 			val audio = SOUND.filter { (name, mimes) ->
-				decoders.any { d -> mimes.any { it in d.supportedTypes } } || PASSED_ON[name]?.let { output?.supportsEncoding(it) } == true
+				decoders.any { d -> mimes.any { it in d.supportedTypes } } ||
+					PASSED_ON[name]?.let { output?.supportsEncoding(it) } == true && !SoundRefusals.has(context, mimes.first())
 			}.keys
 			return TvAbilities(
 				heights = heights,

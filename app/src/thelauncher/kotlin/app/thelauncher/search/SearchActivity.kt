@@ -1,9 +1,11 @@
 package app.thelauncher.search
 
+import android.content.ActivityNotFoundException
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -15,12 +17,20 @@ import app.thelauncher.settings.SetupServer
 import app.thelauncher.title.TitleActivity
 import nl.ndat.tvlauncher.R
 
-/** Search for films and series: letters on the TV, a real keyboard, or typing on a phone. */
+/** Search for films and series: letters on the TV, speaking, a real keyboard, or typing on a phone. */
 class SearchActivity : ComponentActivity() {
 	private var text by mutableStateOf("")
 	/** Address of the typing page, for the QR code; null without a network. */
 	private var phoneUrl by mutableStateOf<String?>(null)
 	private var server: SetupServer? = null
+	private var voice by mutableStateOf(false)
+	private val listening = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+		val words = VoiceInput.words(result.data)
+		Diagnostics.count(if (words != null) "search_voice_heard" else "search_voice_nothing")
+		words?.let(::type)
+	}
+	/** Smoothness readings, kept alive with the screen. */
+	private var frames: Any? = null
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		L10n.init(this)
@@ -30,9 +40,10 @@ class SearchActivity : ComponentActivity() {
 		text = savedInstanceState?.getString(STATE_TEXT).orEmpty()
 		setContent {
 			LauncherTheme {
-				SearchScreen(text, onClose = { finish() }, onText = { type(it) }, phoneUrl = phoneUrl, onOpen = { startActivity(TitleActivity.intent(this, it)) })
+				SearchScreen(text, onSpeak = if (voice) ::speak else null, onClose = { finish() }, onText = { type(it) }, phoneUrl = phoneUrl, onOpen = { startActivity(TitleActivity.intent(this, it)) })
 			}
 		}
+		frames = Diagnostics.watchFrames(window)
 	}
 
 	/** Back up, with Home following from below. */
@@ -41,6 +52,11 @@ class SearchActivity : ComponentActivity() {
 		if (android.os.Build.VERSION.SDK_INT >= 34) overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, R.anim.home_up, R.anim.search_out)
 		super.finish()
 		if (android.os.Build.VERSION.SDK_INT < 34) overridePendingTransition(R.anim.home_up, R.anim.search_out)
+	}
+
+	private fun speak() {
+		Diagnostics.count("search_voice")
+		try { listening.launch(VoiceInput.intent()) } catch (e: ActivityNotFoundException) { voice = false }
 	}
 
 	private fun type(new: String) { text = new.trimStart().take(60) }
@@ -60,7 +76,7 @@ class SearchActivity : ComponentActivity() {
 		super.onStop()
 	}
 
-	override fun onResume() { super.onResume(); Diagnostics.panel = "search" }
+	override fun onResume() { super.onResume(); Diagnostics.panel = "search"; voice = VoiceInput.on(this) }
 	override fun onPause() { Diagnostics.panel = null; super.onPause() }
 
 	override fun onSaveInstanceState(outState: Bundle) {

@@ -29,6 +29,7 @@ import java.util.UUID
  *   crash and network-failure counts, feature counts);
  * - which features are on (on/off, counts, installed streaming apps: [SetupSnapshot]);
  * - where warnings come from (exception type + our file:line, as counts; no message text);
+ * - how films played (quality, sound format, stalls, waiting times; never which film);
  * - app version, device model, Android version and a random install id (no account, no IP use).
  * Never sent: keys, tokens, addon URLs, titles, watch history, location, the log text.
  *
@@ -47,7 +48,7 @@ object Reports {
 	fun storeCrash(context: Context, error: Throwable) = runCatching {
 		File(context.filesDir, "diagnostics").mkdirs()
 		File(context.filesDir, "diagnostics/pending-crash.txt").writeText(
-			error.javaClass.name + "\n" + (error.message ?: "").take(500) + "\n" +
+			error.javaClass.name + "\n" + Diagnostics.withoutAddresses(error.message ?: "").replace('\n', ' ').take(500) + "\n" +
 				error.stackTrace.take(40).joinToString("\n") { "${it.className}|${it.methodName}|${it.fileName}|${it.lineNumber}" },
 		)
 	}

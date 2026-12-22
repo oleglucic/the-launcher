@@ -30,6 +30,10 @@
 		<intent>
 			<action android:name="android.settings.SETTINGS" />
 		</intent>
+		<!-- Is there a speech service for voice search? -->
+		<intent>
+			<action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+		</intent>
 	</queries>
 
 	<application>

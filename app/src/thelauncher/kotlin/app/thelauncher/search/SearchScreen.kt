@@ -1,5 +1,6 @@
 package app.thelauncher.search
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -33,7 +34,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -47,6 +50,7 @@ import app.thelauncher.designsystem.LauncherColors
 import app.thelauncher.designsystem.LauncherRadius
 import app.thelauncher.designsystem.LauncherSpacing
 import app.thelauncher.designsystem.LauncherType
+import app.thelauncher.designsystem.component.LauncherIcons
 import app.thelauncher.designsystem.component.animateFocus
 import app.thelauncher.designsystem.component.tvClickable
 import app.thelauncher.hero.HeroItem
@@ -57,9 +61,9 @@ import app.thelauncher.title.PosterCard
 import kotlinx.coroutines.delay
 import nl.ndat.tvlauncher.R
 
-/** Letters on the left, results on the right, changing as you type. */
+/** Letters on the left, results on the right, changing as you type. [onSpeak]: null when this TV can't listen. */
 @Composable
-fun SearchScreen(text: String, onClose: () -> Unit, onText: (String) -> Unit, phoneUrl: String?, onOpen: (HeroItem) -> Unit) {
+fun SearchScreen(text: String, onSpeak: (() -> Unit)?, onClose: () -> Unit, onText: (String) -> Unit, phoneUrl: String?, onOpen: (HeroItem) -> Unit) {
 	val context = LocalContext.current
 	val firstKey = remember { FocusRequester() }
 	val query = text.trim()
@@ -88,6 +92,7 @@ fun SearchScreen(text: String, onClose: () -> Unit, onText: (String) -> Unit, ph
 			)
 			Spacer(Modifier.height(16.dp))
 			Column(Modifier.focusRestorer(firstKey).focusGroup()) {
+				if (onSpeak != null) SpeakKey(onSpeak)
 				KEYS.chunked(6).forEach { row ->
 					Row {
 						row.forEach { c -> LetterKey(c.uppercase(), Modifier.size(40.dp, 34.dp).then(if (c == 'a') Modifier.focusRequester(firstKey) else Modifier)) { onText(text + c) } }
@@ -139,6 +144,25 @@ fun SearchScreen(text: String, onClose: () -> Unit, onText: (String) -> Unit, ph
 }
 
 private const val KEYS = "abcdefghijklmnopqrstuvwxyz1234567890"
+
+@Composable
+private fun SpeakKey(onClick: () -> Unit) {
+	val source = remember { MutableInteractionSource() }
+	val progress by animateFocus(source)
+	val shape = app.thelauncher.designsystem.LauncherShapes.Button
+	Row(
+		Modifier.padding(bottom = 8.dp).size(240.dp, 36.dp)
+			.background(LauncherColors.White.copy(alpha = 0.10f), shape)
+			.drawBehind { drawRoundRect(LauncherColors.White.copy(alpha = progress), cornerRadius = CornerRadius(LauncherRadius.Button.toPx())) }
+			.tvClickable(source, onClick = onClick),
+		horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+	) {
+		val color = lerp(LauncherColors.TextPrimary, LauncherColors.OnFocus, progress)
+		Image(rememberVectorPainter(LauncherIcons.Mic), contentDescription = null, modifier = Modifier.size(17.dp), colorFilter = ColorFilter.tint(color))
+		Spacer(Modifier.width(8.dp))
+		BasicText(L10n.tr(R.string.search_speak), style = LauncherType.Button, maxLines = 1, color = { color })
+	}
+}
 
 @Composable
 private fun LetterKey(label: String, modifier: Modifier, onClick: () -> Unit) {

@@ -1,6 +1,7 @@
 package app.thelauncher.player
 
 import android.content.Context
+import app.thelauncher.diag.Diagnostics
 import app.thelauncher.hero.HeroItem
 import app.thelauncher.home.Repos
 import app.thelauncher.progress.Watching
@@ -52,6 +53,7 @@ class WatchReporter(
 	fun stopped() {
 		if (!active) return
 		save()
+		Diagnostics.count(if (percent >= WatchHistory.DONE_PERCENT) "watch_finished" else "watch_left")
 		// A pause was already reported; only "watched to the end" says more.
 		if (going || percent >= WatchHistory.DONE_PERCENT) outbox.stopped(watching, percent)
 		active = false

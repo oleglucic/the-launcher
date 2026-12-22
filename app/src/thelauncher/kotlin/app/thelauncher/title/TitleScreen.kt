@@ -198,21 +198,20 @@ private fun Hero(details: TitleDetails, visit: Int, openVersions: Boolean, playF
 				item.genres.takeIf { it.isNotEmpty() }?.joinToString(", "),
 				item.runtime,
 				item.rating?.let { "IMDb $it" },
-				details.tmdbScore?.let { "TMDB $it" },
 			).plus(scores).forEach { BasicText(it, style = LauncherType.HeroMeta, maxLines = 1, color = { LauncherColors.TextPrimary.copy(alpha = 0.85f) }) }
 		}
 		Spacer(Modifier.height(8.dp))
 		BasicText(item.description.orEmpty(), Modifier.width(520.dp), style = LauncherType.Body, minLines = 2, maxLines = 4, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextSecondary })
 		val about = listOfNotNull(
 			details.makers.takeIf { it.isNotEmpty() }?.let { L10n.tr(if (item.type == "movie") R.string.title_directed_by else R.string.title_made_by, it.joinToString(", ")) },
-			details.studios.takeIf { it.isNotEmpty() }?.joinToString(", "),
-			details.countries.map { java.util.Locale("", it).getDisplayCountry(L10n.dateLocale) }.filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.joinToString(", "),
+			details.studios.firstOrNull(),
+			details.countries.take(2).map { java.util.Locale("", it).getDisplayCountry(L10n.dateLocale) }.filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.joinToString(", "),
 		)
 		if (about.isNotEmpty()) {
 			Spacer(Modifier.height(8.dp))
 			BasicText(about.joinToString(" · "), Modifier.width(520.dp), style = LauncherType.Label, maxLines = 1, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextTertiary })
 		}
-		if (ours) WhatPlays(title, resume?.takeIf { it.started }?.fraction ?: 0f)
+		if (ours) WhatPlays(title)
 		Spacer(Modifier.height(16.dp))
 		Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LauncherSpacing.Medium)) {
 			val service = item.watchOn?.let(StreamingServices::nameOf)
@@ -261,16 +260,22 @@ private fun Hero(details: TitleDetails, visit: Int, openVersions: Boolean, playF
 					onClick = { scope.launch { list = Watchlist.State(true, Watchlist.toggle(context, item, state.listed)) } },
 				)
 			}
-			if (resume?.started == true && getting == null && ours) app.thelauncher.designsystem.component.ProgressBar(resume.fraction, Modifier.width(120.dp))
+			if (resume?.started == true && getting == null && ours) Column(Modifier.width(120.dp)) {
+				val minutes = details.episode(next?.first, next?.second)?.minutes ?: details.minutes
+				val text = if (minutes != null) L10n.tr(R.string.media_left, Durations.minutes((minutes * (1f - resume.fraction)).toInt()))
+				else L10n.tr(R.string.progress_watched, (resume.fraction * 100).toInt().toString())
+				BasicText(text, Modifier.padding(bottom = 6.dp), style = LauncherType.Time, maxLines = 1, color = { LauncherColors.TextTertiary })
+				app.thelauncher.designsystem.component.ProgressBar(resume.fraction)
+			}
 		}
 		Spacer(Modifier.height(20.dp))
 	}
 	if (versions) Versions(title, onPick = { versions = false; actions.play(item, next?.first, next?.second, pick = it.key) }, onClose = { versions = false })
 }
 
-/** What Play would start: picture, sound, subtitles, and when it would end. Its room is kept, so nothing jumps. */
+/** What Play would start: picture, sound, and subtitles. Its room is kept, so nothing jumps. */
 @Composable
-private fun WhatPlays(title: Title, watched: Float) {
+private fun WhatPlays(title: Title) {
 	val context = LocalContext.current
 	var badges by remember(title.id) { mutableStateOf<List<String>>(emptyList()) }
 	var languages by remember(title.id) { mutableStateOf<List<String>>(emptyList()) }
@@ -287,11 +292,7 @@ private fun WhatPlays(title: Title, watched: Float) {
 	Row(Modifier.padding(top = 10.dp).height(18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
 		if (badges.isEmpty()) return@Row
 		MediaBadges(badges)
-		val end = title.minutes?.let { m ->
-			val left = (m * 60_000L * (1f - watched)).toLong()
-			L10n.tr(R.string.player_ends_at, android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(System.currentTimeMillis() + left)))
-		}
-		val text = listOfNotNull(languages.takeIf { it.isNotEmpty() }?.let { L10n.tr(R.string.title_subtitles_in, it.joinToString(", ")) }, end).joinToString(" · ")
+		val text = languages.takeIf { it.isNotEmpty() }?.let { L10n.tr(R.string.title_subtitles_in, it.joinToString(", ")) }.orEmpty()
 		BasicText(text, style = LauncherType.Label, maxLines = 1, color = { LauncherColors.TextSecondary })
 	}
 }

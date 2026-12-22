@@ -121,7 +121,7 @@ class Preparer(context: Context, private val torBox: TorBox, private val finder:
 		} catch (e: TorBoxException) {
 			when {
 				// The account is full or needs attention: another release won't help.
-				LIMITS.any { it in e.code } || e.code == "SIGNED_OUT" || e.code == "BAD_TOKEN" -> change(p.id) { it.copy(failed = true) }
+				LIMITS.any { it in e.code } || e.code == "SIGNED_OUT" || e.code == "BAD_TOKEN" -> { Diagnostics.count("prepare_failed:account"); change(p.id) { it.copy(failed = true) } }
 				p.torrent == null || e.code == "ITEM_NOT_FOUND" -> next(p, "refused")
 				else -> Unit // TorBox is briefly busy: ask again
 			}
@@ -136,6 +136,7 @@ class Preparer(context: Context, private val torBox: TorBox, private val finder:
 			try { torBox.drop(id) } catch (e: CancellationException) { throw e } catch (e: Exception) { Unit }
 		}
 		val left = p.hashes.drop(1)
+		if (left.isEmpty()) Diagnostics.count("prepare_failed:nothing_left")
 		change(p.id) { if (left.isEmpty()) it.copy(failed = true) else it.copy(hashes = left, torrent = null, progress = 0f, movedAt = System.currentTimeMillis()) }
 	}
 

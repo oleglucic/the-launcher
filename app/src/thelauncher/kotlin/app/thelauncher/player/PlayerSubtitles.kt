@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.text.Cue
@@ -41,12 +42,18 @@ import java.util.TreeSet
  * Picks subtitles: from the file first, then online, then the same in English. Only when they're
  * needed, unless the settings or the user say otherwise. Online ones are drawn by the player
  * screen from [at], which is what makes their timing adjustable.
+ * [choice]: what was picked by hand for the episode before.
  */
 @OptIn(UnstableApi::class)
-class PlayerSubtitles(private val context: Context, private val scope: CoroutineScope, private val title: Title?) {
+class PlayerSubtitles(private val context: Context, private val scope: CoroutineScope, private val title: Title?, choice: String? = null) {
 	private val config = LauncherConfig(context)
 	private val wanted = Lang.subtitles(config)
-	private var mode = config.subtitleMode
+	private var mode = if (choice == OFF) "off" else config.subtitleMode
+	/** The language picked by hand (or [OFF]); goes on for the next stream and the next episode. */
+	var choice: String? = choice
+		private set
+	/** In the order the user is likely to want them. */
+	val languages: List<String> = (Lang.withRelatives(wanted) + "en").distinct()
 
 	/** Found online, best fit first; empty until asked for. */
 	var online by mutableStateOf<List<OnlineSubtitle>>(emptyList())
@@ -56,6 +63,7 @@ class PlayerSubtitles(private val context: Context, private val scope: Coroutine
 		private set
 	/** Positive: later. */
 	var offsetMs by mutableLongStateOf(0L)
+		private set
 	var scale by mutableFloatStateOf(config.subtitleScale)
 		private set
 	/** A subtitle in the file is only read for its timing, not shown. */
@@ -88,8 +96,9 @@ class PlayerSubtitles(private val context: Context, private val scope: Coroutine
 		val audio = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
 			?.let { g -> (0 until g.length).firstOrNull(g::isTrackSelected)?.let { Lang.of(g.getTrackFormat(it).language) } }
 			?: title?.original ?: "en" // a file that doesn't say is nearly always the original
-		if (mode == "auto" && Lang.same(audio, wanted)) return file(session, null)
-		val mine = Lang.withRelatives(wanted)
+		val chosen = choice
+		if (chosen == null && mode == "auto" && Lang.same(audio, wanted)) return file(session, null)
+		val mine = if (chosen != null) listOf(chosen) else Lang.withRelatives(wanted)
 		inFile(tracks, mine)?.let { return file(session, it) }
 		// Meanwhile the file's own subtitles, unseen, show when people speak: see [align].
 		listen(session, tracks)
@@ -101,7 +110,7 @@ class PlayerSubtitles(private val context: Context, private val scope: Coroutine
 			when {
 				best != null && download(session, best) -> Unit
 				english != null -> file(session, english)
-				Lang.same(audio, "en") || list.firstOrNull { it.language == "en" }?.let { download(session, it) } != true -> file(session, null)
+				Lang.same(audio, "en") || list.firstOrNull { it.language == "en" }?.let { download(session, it) } != true -> { Diagnostics.count("subtitle_none"); file(session, null) }
 			}
 		}
 	}
@@ -109,16 +118,40 @@ class PlayerSubtitles(private val context: Context, private val scope: Coroutine
 	/** Fills [online] (the list in the subtitle panel). */
 	fun look(session: PlayerSession) { scope.launch { load(session) } }
 
-	fun turnOff(session: PlayerSession) { mode = "off"; stopWork(); shown = null; file(session, null) }
+	fun turnOff(session: PlayerSession) { mode = "off"; choice = OFF; stopWork(); shown = null; file(session, null) }
 
-	fun pickInFile(session: PlayerSession, override: TrackSelectionOverride) { stopWork(); shown = null; file(session, override) }
+	/** Only the language matters to people: the file's own first, else the online one that fits best. */
+	fun pick(session: PlayerSession, language: String) {
+		Diagnostics.count("subtitle_pick:$language")
+		chose(language)
+		inFile(session.tracks, listOf(language), single = online.none { it.language == language })?.let {
+			shown = null
+			return file(session, it)
+		}
+		working = scope.launch { online.filter { it.language == language }.take(3).any { download(session, it) } }
+	}
+
+	fun pickInFile(session: PlayerSession, override: TrackSelectionOverride, language: String) { Diagnostics.count("subtitle_pick_version"); chose(language); shown = null; file(session, override) }
+
+	private fun chose(language: String) {
+		if (mode == "off") mode = "always"
+		choice = language
+		stopWork()
+	}
 
 	fun pickOnline(session: PlayerSession, subtitle: OnlineSubtitle) {
-		stopWork()
+		Diagnostics.count("subtitle_pick_version")
+		chose(subtitle.language)
 		working = scope.launch { download(session, subtitle) }
 	}
 
 	private fun stopWork() { working?.cancel(); aligning?.cancel() }
+
+	/** By hand: the automatic timing wasn't good enough. */
+	fun move(ms: Long) {
+		if (offsetMs == 0L) Diagnostics.count("subtitle_moved_by_hand")
+		offsetMs += ms
+	}
 
 	fun nextSize() {
 		val sizes = LauncherConfig.SUBTITLE_SIZES
@@ -136,14 +169,16 @@ class PlayerSubtitles(private val context: Context, private val scope: Coroutine
 		return if (cue.endTimeUs == C.TIME_UNSET || us < cue.endTimeUs) cue.cues else emptyList()
 	}
 
-	private fun inFile(tracks: Tracks, languages: List<String>): TrackSelectionOverride? = languages.firstNotNullOfOrNull { l ->
-		tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }.firstNotNullOfOrNull { g ->
-			(0 until g.length).firstOrNull { i ->
-				val f = g.getTrackFormat(i)
-				g.isTrackSupported(i) && Lang.of(f.language) == l && !TrackNames.forced(f)
-			}?.let { TrackSelectionOverride(g.mediaTrackGroup, it) }
-		}
+	/** The best of the file's own in the first of [languages] it has. [single]: also lines only for foreign parts. */
+	private fun inFile(tracks: Tracks, languages: List<String>, single: Boolean = false): TrackSelectionOverride? = languages.firstNotNullOfOrNull { l ->
+		best(tracks) { f -> Lang.of(f.language).orEmpty() == l && (single || TrackNames.rank(f) < TrackNames.FORCED_RANK) }
 	}
+
+	private fun best(tracks: Tracks, fits: (Format) -> Boolean): TrackSelectionOverride? =
+		tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
+			.flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) && fits(g.getTrackFormat(it)) }.map { g to it } }
+			.minByOrNull { (g, i) -> TrackNames.rank(g.getTrackFormat(i)) }
+			?.let { (g, i) -> TrackSelectionOverride(g.mediaTrackGroup, i) }
 
 	/** null: nothing from the file, except "forced" lines (a foreign sentence in the film) when subtitles aren't off. */
 	private fun file(session: PlayerSession, override: TrackSelectionOverride?, unseen: Boolean = false) {
@@ -167,7 +202,6 @@ class PlayerSubtitles(private val context: Context, private val scope: Coroutine
 				Repos.subtitles(context).find(title, file)
 			} catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
 		}.also { search = it }
-		val languages = Lang.withRelatives(wanted) + "en"
 		val all = asked.await()
 		if (all.isEmpty()) search = null // ask again next time
 		everything = all
@@ -228,9 +262,7 @@ class PlayerSubtitles(private val context: Context, private val scope: Coroutine
 	/** Reads along with any subtitle in the file, without showing it. */
 	private fun listen(session: PlayerSession, tracks: Tracks) {
 		heard.clear()
-		val track = if (!syncOn) null else tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }.firstNotNullOfOrNull { g ->
-			(0 until g.length).firstOrNull { g.isTrackSupported(it) && !TrackNames.forced(g.getTrackFormat(it)) }?.let { TrackSelectionOverride(g.mediaTrackGroup, it) }
-		}
+		val track = if (!syncOn) null else best(tracks) { TrackNames.rank(it) < 2 }
 		file(session, track, unseen = track != null)
 	}
 
@@ -262,5 +294,8 @@ class PlayerSubtitles(private val context: Context, private val scope: Coroutine
 
 	private fun starts(list: List<CuesWithTiming>) = list.filter { it.cues.isNotEmpty() }.map { it.startTimeUs / 1000 }.distinct().toLongArray()
 
-	private companion object { const val HEARD_ENOUGH = 60 }
+	private companion object {
+		const val HEARD_ENOUGH = 60
+		const val OFF = "off"
+	}
 }

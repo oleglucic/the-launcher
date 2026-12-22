@@ -77,6 +77,28 @@ object Diagnostics {
 
 	fun gauge(name: String, value: Long) = timing(name, value)
 
+	/** A server that didn't answer. Only public services by name: the address of someone's own addon is theirs. */
+	fun netFail(what: String, host: String) = count("net_$what:" + publicHost(host))
+
+	internal fun publicHost(host: String): String = if (PUBLIC.any { host == it || host.endsWith(".$it") }) host else "private"
+
+	private val PUBLIC = listOf(
+		"strem.io", "simkl.com", "simkl.in", "themoviedb.org", "tmdb.org", "mdblist.com", "trakt.tv", "torbox.app", "introdb.app", "tiffara.com",
+		"metahub.space", "open-meteo.com", "bigdatacloud.net", "ipapi.co", "microsofttranslator.com", "googleapis.com", "deezer.com", "spotify.com",
+		"apple.com", "unsplash.com", "wikimedia.org", "bing.com", "npanuhin.me", "reddit.com", "github.com", "github.io", "youtube.com",
+	)
+
+	/** Error texts can quote an address, and addresses can carry keys. */
+	internal fun withoutAddresses(text: String): String = text.replace(ADDRESS, "<address>")
+	private val ADDRESS = Regex("""\S*://\S+|host "[^"]*"|(?<=connect to )\S+""")
+
+	/** Smoothness of a screen; its name is [panel]. Keep the result as long as the screen lives. */
+	fun watchFrames(window: android.view.Window): Any? =
+		runCatching { androidx.metrics.performance.JankStats.createAndTrack(window) { frame(it.isJank) } }.getOrNull()
+
+	/** Write now: a TV is often switched off at the wall. */
+	fun save() = io.execute { flush(force = true) }
+
 	/** From JankStats, per frame: cheap (no allocation), summarised into the day. */
 	fun frame(isJank: Boolean) {
 		synchronized(this) {
@@ -88,12 +110,12 @@ object Diagnostics {
 		}
 	}
 
-	/** Memory sample (PSS, KB) and frame totals; called about hourly while Home is up. */
-	fun sample(context: Context) = io.execute {
+	/** Memory sample (PSS, KB) and frame totals; called about hourly while Home is up, and during films. */
+	fun sample(context: Context, name: String = "memory_pss_kb") = io.execute {
 		runCatching {
 			val am = context.getSystemService(ActivityManager::class.java)
 			val pss = am.getProcessMemoryInfo(intArrayOf(Process.myPid())).firstOrNull()?.totalPss?.toLong() ?: return@runCatching
-			gauge("memory_pss_kb", pss)
+			gauge(name, pss)
 		}
 		flush(force = true)
 	}
@@ -182,8 +204,8 @@ object Diagnostics {
 			val level = when (priority) { Log.ERROR -> "E"; Log.WARN -> "W"; else -> "I" }
 			val line = buildString {
 				append(LocalDateTime.now().format(stamp)).append(' ').append(level).append(' ')
-				append(message.take(600))
-				t?.let { append(" | ").append(it.javaClass.simpleName).append(": ").append(it.message?.take(300)) }
+				append(withoutAddresses(message).take(600))
+				t?.let { append(" | ").append(it.javaClass.simpleName).append(": ").append(it.message?.let(::withoutAddresses)?.take(300)) }
 				append('\n')
 			}
 			io.execute { append(line) }

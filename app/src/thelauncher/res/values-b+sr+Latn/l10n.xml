@@ -235,8 +235,10 @@
 	<string name="player_getting_ready">Priprema se · %1$d%%\nOvo može da potraje nekoliko minuta. Slobodno izađi: početni ekran će ti javiti kad bude spremno</string>
 	<string name="player_next_in">Sledeća epizoda za %1$d s</string>
 	<string name="player_next_hint">OK pušta odmah · Nazad otkazuje</string>
-	<string name="player_online_subtitles">Sa interneta (OpenSubtitles i tvoji dodaci)</string>
-	<string name="player_subtitle_look">Veličina i vreme</string>
+	<string name="player_subtitle_timing">Vreme</string>
+	<string name="player_versions_hint">Drži OK na jeziku za ostale verzije</string>
+	<string name="player_version">Verzija %1$d</string>
+	<string name="player_in_file">u fajlu</string>
 	<string name="player_subtitle_size">Veličina: %1$s</string>
 	<string name="player_subtitles_earlier">Prikaži ranije (sada %1$s)</string>
 	<string name="player_subtitles_later">Prikaži kasnije (sada %1$s)</string>
@@ -268,7 +270,6 @@
 	<string name="player_ends_at">Kraj u %1$s</string>
 	<string name="player_youre_watching">Gledaš</string>
 	<string name="player_rated">Oznaka %1$s</string>
-	<string name="player_subtitle_other">Probaj drugu verziju</string>
 	<string name="track_commentary">komentar autora</string>
 	<string name="track_described">opis slike</string>
 	<string name="track_forced">samo strani delovi</string>
@@ -284,4 +285,17 @@
 	<string name="settings_content_warning_hint">Nekoliko sekundi u uglu: uzrast, nasilje, golotinja i slično.</string>
 	<string name="settings_seek_preview">Slika tokom premotavanja</string>
 	<string name="settings_seek_preview_hint">Isključi ako je premotavanje sporo na tvom internetu.</string>
+	<string name="player_skip_intro">Preskoči uvod</string>
+	<string name="player_skip_recap">Preskoči podsećanje</string>
+	<string name="player_skip_credits">Preskoči odjavnu špicu</string>
+	<string name="player_next_film">Sledeći film</string>
+	<string name="player_next_in_series">Sledeći film iz serijala</string>
+	<string name="settings_skip">Preskakanje uvoda i podsećanja</string>
+	<string name="settings_skip_hint">Vremena dolaze sa IntroDB-a, gde ih dodaju gledaoci; šalje se samo IMDb broj naslova. Nema svake epizode.</string>
+	<string name="settings_skip_ask">Prikaži dugme</string>
+	<string name="settings_skip_auto">Samo od sebe</string>
+	<string name="search_speak">Izgovori</string>
+	<string name="search_speak_prompt">Izgovori ime filma ili serije</string>
+	<string name="settings_voice_search">Glasovna pretraga</string>
+	<string name="settings_voice_search_hint">Dugme za govor iznad slova. Google-ov servis na ovom TV-u sluša preko daljinskog.</string>
 </resources>

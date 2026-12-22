@@ -75,8 +75,14 @@ class LauncherConfig(context: Context) {
 	/** Search on Home and on the remote's search button. */
 	val search: Boolean get() = on("search")
 
+	/** The "Speak" key in search, on TVs that can listen. */
+	val voiceSearch: Boolean get() = on("voice_search")
+
 	/** At the end of an episode the next one starts by itself (after a countdown). */
 	val nextEpisode: Boolean get() = on("next_episode")
+
+	/** Intros and recaps: "ask" (a button), "auto" or "off". */
+	val skipSegments: String get() = raw("skip_segments")?.takeIf { it in SKIP_MODES } ?: "ask"
 
 	/** "auto" (only when the audio is in another language), "always" or "off". */
 	val subtitleMode: String get() = raw("subtitles")?.takeIf { it in SUBTITLE_MODES } ?: "auto"
@@ -172,6 +178,7 @@ class LauncherConfig(context: Context) {
 		private const val KEY_CATALOG_URL = "catalog_url"
 		private const val KEY_CATALOG_NAME = "catalog_name"
 		private const val KEY_TMDB = "tmdb_key"
+		val SKIP_MODES = listOf("ask", "auto", "off")
 		private const val KEY_SIMKL = "simkl_client_id"
 		private const val KEY_SS_SOURCES = "screensaver_sources"
 		private const val KEY_SS_MIX = "screensaver_mix"
@@ -222,7 +229,9 @@ class LauncherConfig(context: Context) {
 			// "force": the TV switches to the film's 24 pictures a second even with a short black screen.
 			"frame_rate" to "frame_rate",
 			"next_episode" to "next_episode",
+			"skip_segments" to "skip_segments",
 			"search" to "search",
+			"voice_search" to "voice_search",
 			"service_slides" to "service_slides",
 			"watch_on" to "watch_on",
 			// "service" (default), "nuvio" or "nuvio_only".

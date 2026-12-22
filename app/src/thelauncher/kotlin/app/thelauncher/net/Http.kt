@@ -20,10 +20,10 @@ object Http {
 			connection.setRequestProperty("User-Agent", "TheLauncher/1.0 (Android TV)")
 			headers.forEach { (k, v) -> connection.setRequestProperty(k, v) }
 			val code = runCatching { connection.responseCode }.getOrElse {
-				app.thelauncher.diag.Diagnostics.count("net_fail:" + connection.url.host)
+				app.thelauncher.diag.Diagnostics.netFail("fail", connection.url.host)
 				throw it
 			}
-			if (code != 200) app.thelauncher.diag.Diagnostics.count("net_http_$code:" + connection.url.host)
+			if (code != 200) app.thelauncher.diag.Diagnostics.netFail("http_$code", connection.url.host)
 			check(code == 200) { "HTTP $code" }
 			readCapped(connection.inputStream)
 		} finally {
@@ -46,6 +46,16 @@ object Http {
 		out.toString("UTF-8")
 	}
 
+	/** The status, with trouble on the way or on their side counted (a 4xx is an answer). */
+	private fun answer(connection: HttpURLConnection): Int {
+		val code = try { connection.responseCode } catch (e: java.io.IOException) {
+			app.thelauncher.diag.Diagnostics.netFail("fail", connection.url.host)
+			throw e
+		}
+		if (code == 429 || code >= 500) app.thelauncher.diag.Diagnostics.netFail("http_$code", connection.url.host)
+		return code
+	}
+
 	/** application/x-www-form-urlencoded POST; returns (HTTP status, body) without throwing on 4xx. */
 	suspend fun postForm(url: String, form: Map<String, String>, timeoutMs: Int = 10_000): Pair<Int, String> = withContext(Dispatchers.IO) {
 		require(url.startsWith("https://")) { "HTTPS only" }
@@ -62,7 +72,7 @@ object Http {
 			connection.setRequestProperty("Accept", "application/json")
 			connection.setRequestProperty("User-Agent", "TheLauncher/1.0 (Android TV)")
 			connection.outputStream.use { it.write(body.toByteArray()) }
-			val code = connection.responseCode
+			val code = answer(connection)
 			val stream = if (code in 200..299) connection.inputStream else connection.errorStream
 			code to (stream?.let(::readCapped) ?: "")
 		} finally {
@@ -93,7 +103,7 @@ object Http {
 				contentType?.let { connection.setRequestProperty("Content-Type", it) }
 				connection.outputStream.use { it.write(body) }
 			}
-			val code = connection.responseCode
+			val code = answer(connection)
 			val stream = if (code in 200..299) connection.inputStream else connection.errorStream
 			code to (stream?.let(::readCapped) ?: "")
 		} finally {

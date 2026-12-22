@@ -29,6 +29,8 @@ class TitleActivity : ComponentActivity() {
 	private var details by mutableStateOf<TitleDetails?>(null)
 	/** Bumped when we come back, so Play knows where the film was left. */
 	private var visit by mutableIntStateOf(0)
+	/** Smoothness readings, kept alive with the screen. */
+	private var frames: Any? = null
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		L10n.init(this)
@@ -41,6 +43,7 @@ class TitleActivity : ComponentActivity() {
 		setContent {
 			LauncherTheme { TitleScreen(details ?: TitleDetails(given), loaded = details != null, visit = visit, openVersions = versions, actions = actions) }
 		}
+		frames = Diagnostics.watchFrames(window)
 	}
 
 	private fun load(given: HeroItem) {

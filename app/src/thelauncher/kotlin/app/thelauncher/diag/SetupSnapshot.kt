@@ -41,6 +41,25 @@ object SetupSnapshot {
 			put("services", buildJsonArray {
 				app.thelauncher.sources.StreamingServices.installed(context).forEach { add(kotlinx.serialization.json.JsonPrimitive(it.first.name)) }
 			})
+			// Search and player.
+			put("search", c.search)
+			put("voice_search", app.thelauncher.search.VoiceInput.on(context))
+			put("torbox", app.thelauncher.home.Repos.torBox(context).signedIn)
+			put("stream_addons", c.streamAddons.size)
+			put("subtitle_addons", c.subtitleAddons.size)
+			put("subtitles", c.subtitleMode)
+			put("skip_segments", c.skipSegments)
+			put("next_episode", c.nextEpisode)
+			put("content_warning", c.contentWarning)
+			listOf("online_subtitles", "subtitle_sync", "seek_preview").forEach { put(it, c.raw(it) != "off") }
+			put("frame_rate", if (c.raw("frame_rate") == "force") "force" else "auto")
+			put("show_all_streams", c.raw("show_all_streams") == "on")
+			runCatching { app.thelauncher.stream.TvAbilities.read(context) }.getOrNull()?.let { tv ->
+				put("tv_picture", tv.picture)
+				put("tv_sound", tv.sound)
+				put("tv_hdr", tv.hdr)
+				put("tv_dolby_vision", tv.dolbyVision)
+			}
 			put("screen", "${metrics.widthPixels}x${metrics.heightPixels}")
 			put("ram_mb", (context.getSystemService(android.app.ActivityManager::class.java)?.let { am ->
 				android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }.totalMem / (1024 * 1024)

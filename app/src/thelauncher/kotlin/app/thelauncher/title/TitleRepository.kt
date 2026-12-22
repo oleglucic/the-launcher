@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import java.net.URLEncoder
 import java.time.Instant
@@ -59,8 +60,6 @@ data class TitleDetails(
 	val countries: List<String> = emptyList(),
 	/** The series of films this one belongs to: TMDB id and name. */
 	val collection: Pair<String, String>? = null,
-	/** Out of 10. */
-	val tmdbScore: String? = null,
 ) {
 	/** Specials (season 0) last. */
 	val seasons: List<Int> get() = episodes.map { it.season }.distinct().sortedBy { if (it == 0) Int.MAX_VALUE else it }
@@ -138,25 +137,62 @@ class TitleRepository(context: Context) {
 			studios = extra?.studios.orEmpty(),
 			countries = extra?.countries.orEmpty(),
 			collection = extra?.collection,
-			tmdbScore = extra?.score,
 		)
 	}
 
 	/** The other films of the same series, oldest first. */
 	suspend fun collection(details: TitleDetails): List<HeroItem> = withContext(Dispatchers.Default) {
-		val key = config.tmdbKey ?: return@withContext emptyList()
-		val id = details.collection?.first ?: return@withContext emptyList()
-		quietly("tmdb") { get("${Tmdb.API}/collection/$id?api_key=$key&language=${language()}") }.objects("parts")
-			.filter { it.str("id") != details.tmdb }.sortedBy { it.str("release_date") ?: "9999" }.mapNotNull { tmdbItem(it, "movie") }
+		films(details).filter { it.str("id") != details.tmdb }.mapNotNull { tmdbItem(it, "movie") }
 	}
 
-	/** Other sites' scores, with the user's MDBList key: "Rotten Tomatoes 83 %". */
+	/** The film that continues this one, once it's out. */
+	suspend fun nextFilm(details: TitleDetails): HeroItem? = withContext(Dispatchers.Default) {
+		val all = films(details)
+		val mine = all.indexOfFirst { it.str("id") == details.tmdb }
+		if (mine < 0) return@withContext null
+		all.drop(mine + 1).firstOrNull { f -> date(f.str("release_date"))?.let { it <= System.currentTimeMillis() } == true }?.let { tmdbItem(it, "movie") }
+	}
+
+	private suspend fun films(details: TitleDetails): List<JsonObject> {
+		val key = config.tmdbKey ?: return emptyList()
+		val id = details.collection?.first ?: return emptyList()
+		return quietly("tmdb") { get("${Tmdb.API}/collection/$id?api_key=$key&language=${language()}") }.objects("parts")
+			.sortedBy { it.str("release_date") ?: "9999" }
+	}
+
+	/** Other scores: Simkl's, and with the user's MDBList key "Rotten Tomatoes 83 %". */
 	suspend fun scores(details: TitleDetails): List<String> = withContext(Dispatchers.Default) {
-		val key = config.raw("mdblist_key") ?: return@withContext emptyList()
 		val imdb = details.item.id.takeIf { it.startsWith("tt") } ?: return@withContext emptyList()
-		val ratings = quietly("mdblist") { get("https://api.mdblist.com/imdb/${if (details.item.type == "movie") "movie" else "show"}/$imdb?apikey=${URLEncoder.encode(key, "UTF-8")}") }.objects("ratings")
+		coroutineScope {
+			val simkl = async { simklScore(imdb) }
+			val others = async { mdblist(details.item.type, imdb) }
+			listOfNotNull(simkl.await()?.let { "Simkl $it" }) + others.await()
+		}
+	}
+
+	/** What Simkl's members give it, out of 10. Works without signing in. */
+	private suspend fun simklScore(imdb: String): String? {
+		simkl.get(imdb)?.let { return it.ifEmpty { null } }
+		val client = config.simklClientId ?: return null
+		val app = "client_id=$client&app-name=the-launcher&app-version=1.0"
+		suspend fun ask(path: String) = Http.json.parseToJsonElement(Http.get("https://api.simkl.com/$path$app", timeoutMs = 7_000, headers = mapOf("simkl-api-key" to client)))
+		return quietly("simkl") {
+			// Details are only given by Simkl's own number.
+			val found = (ask("search/id?imdb=$imdb&") as? JsonArray)?.firstOrNull() as? JsonObject
+			val id = (found?.get("ids") as? JsonObject)?.str("simkl")
+			val kind = when (found?.str("type")) { "movie" -> "movies"; "anime" -> "anime"; else -> "tv" }
+			val rating = id?.let { ((ask("$kind/$it?") as? JsonObject)?.get("ratings") as? JsonObject)?.get("simkl") as? JsonObject }
+			val score = rating?.str("rating")?.toDoubleOrNull()?.takeIf { it > 0 && (rating.str("votes")?.toIntOrNull() ?: 0) >= 10 }
+			score?.let { String.format(java.util.Locale.ROOT, "%.1f", it) }.also { simkl.put(imdb, it.orEmpty()) }
+		}
+	}
+	private val simkl = android.util.LruCache<String, String>(60)
+
+	private suspend fun mdblist(type: String, imdb: String): List<String> {
+		val key = config.raw("mdblist_key") ?: return emptyList()
+		val ratings = quietly("mdblist") { get("https://api.mdblist.com/imdb/${if (type == "movie") "movie" else "show"}/$imdb?apikey=${URLEncoder.encode(key, "UTF-8")}") }.objects("ratings")
 		fun value(source: String) = ratings.firstOrNull { it.str("source") == source }?.str("value")?.toDoubleOrNull()?.toInt()?.takeIf { it > 0 }
-		listOfNotNull(value("tomatoes")?.let { "Rotten Tomatoes $it %" }, value("metacritic")?.let { "Metacritic $it" })
+		return listOfNotNull(value("tomatoes")?.let { "Rotten Tomatoes $it %" }, value("metacritic")?.let { "Metacritic $it" })
 	}
 
 	/** A season with TMDB's names, texts and pictures where it has better ones. */
@@ -268,7 +304,6 @@ class TitleRepository(context: Context) {
 		val studios: List<String>,
 		val countries: List<String>,
 		val collection: Pair<String, String>?,
-		val score: String?,
 	)
 
 	private suspend fun tmdb(key: String, item: HeroItem): Extra {
@@ -309,7 +344,7 @@ class TitleRepository(context: Context) {
 			studios = d.objects("networks").ifEmpty { d.objects("production_companies") }.mapNotNull { it.str("name") }.take(2),
 			countries = d.objects("production_countries").mapNotNull { it.str("iso_3166_1") }.take(2),
 			collection = (d["belongs_to_collection"] as? JsonObject)?.let { c -> c.str("id")?.let { it to (c.str("name")?.let(L10n::toLatin) ?: return@let null) } },
-			score = d.str("vote_average")?.toDoubleOrNull()?.takeIf { it > 0 && (d.str("vote_count")?.toIntOrNull() ?: 0) >= 20 }?.let { String.format(java.util.Locale.ROOT, "%.1f", it) },
+
 		)
 	}
 

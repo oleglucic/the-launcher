@@ -235,8 +235,10 @@
 	<string name="player_getting_ready">Getting it ready · %1$d%%\nThis can take a few minutes. You can leave: Home tells you when it\'s done</string>
 	<string name="player_next_in">Next episode in %1$d s</string>
 	<string name="player_next_hint">OK plays it now · Back cancels</string>
-	<string name="player_online_subtitles">Online (OpenSubtitles and your addons)</string>
-	<string name="player_subtitle_look">Size and timing</string>
+	<string name="player_subtitle_timing">Timing</string>
+	<string name="player_versions_hint">Hold OK on a language for its other versions</string>
+	<string name="player_version">Version %1$d</string>
+	<string name="player_in_file">in the file</string>
 	<string name="player_subtitle_size">Size: %1$s</string>
 	<string name="player_subtitles_earlier">Show earlier (now %1$s)</string>
 	<string name="player_subtitles_later">Show later (now %1$s)</string>
@@ -268,7 +270,6 @@
 	<string name="player_ends_at">Ends at %1$s</string>
 	<string name="player_youre_watching">You\'re watching</string>
 	<string name="player_rated">Rated %1$s</string>
-	<string name="player_subtitle_other">Try another version</string>
 	<string name="track_commentary">commentary</string>
 	<string name="track_described">audio description</string>
 	<string name="track_forced">foreign parts only</string>
@@ -284,4 +285,17 @@
 	<string name="settings_content_warning_hint">For a few seconds in the corner: age rating, violence, nudity and similar.</string>
 	<string name="settings_seek_preview">Show the picture while seeking</string>
 	<string name="settings_seek_preview_hint">Turn off if seeking is slow on your internet.</string>
+	<string name="player_skip_intro">Skip intro</string>
+	<string name="player_skip_recap">Skip recap</string>
+	<string name="player_skip_credits">Skip credits</string>
+	<string name="player_next_film">Next film</string>
+	<string name="player_next_in_series">Next film in the series</string>
+	<string name="settings_skip">Skip intros and recaps</string>
+	<string name="settings_skip_hint">Times come from IntroDB, where viewers add them; only the title\'s IMDb number is sent. Not every episode is there.</string>
+	<string name="settings_skip_ask">Show a button</string>
+	<string name="settings_skip_auto">By itself</string>
+	<string name="search_speak">Speak</string>
+	<string name="search_speak_prompt">Say a film or series</string>
+	<string name="settings_voice_search">Voice search</string>
+	<string name="settings_voice_search_hint">A Speak key above the letters. Google\'s speech service on this TV listens through the remote.</string>
 </resources>
