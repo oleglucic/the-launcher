@@ -262,5 +262,26 @@
 	<string name="settings_frame_rate">Match the film\'s frame rate</string>
 	<string name="settings_frame_rate_auto">When seamless</string>
 	<string name="settings_frame_rate_hint">Always: smoother camera moves, but the screen can go black for a moment at the start.</string>
-	<string name="settings_search_hint">Magnifier at the top of Home, and the remote\'s search button where the TV allows it.</string>
+	<string name="settings_search_hint">Press Up at the top of Home, or the search button on the remote where the TV allows it.</string>
+	<string name="player_start_over">Start over</string>
+	<string name="player_next">Next episode</string>
+	<string name="player_ends_at">Ends at %1$s</string>
+	<string name="player_youre_watching">You\'re watching</string>
+	<string name="player_rated">Rated %1$s</string>
+	<string name="player_subtitle_other">Try another version</string>
+	<string name="track_commentary">commentary</string>
+	<string name="track_described">audio description</string>
+	<string name="track_forced">foreign parts only</string>
+	<string name="warning_nudity">nudity</string>
+	<string name="warning_violence">violence</string>
+	<string name="warning_language">strong language</string>
+	<string name="warning_drugs">alcohol and drugs</string>
+	<string name="warning_fear">frightening scenes</string>
+	<string name="title_subtitles_in">Subtitles: %1$s</string>
+	<string name="settings_subtitle_sync">Fix subtitle timing by itself</string>
+	<string name="settings_subtitle_sync_hint">Compares downloaded subtitles with the film and moves them into place.</string>
+	<string name="settings_content_warning">Age rating at the start</string>
+	<string name="settings_content_warning_hint">For a few seconds in the corner: age rating, violence, nudity and similar.</string>
+	<string name="settings_seek_preview">Show the picture while seeking</string>
+	<string name="settings_seek_preview_hint">Turn off if seeking is slow on your internet.</string>
 </resources>

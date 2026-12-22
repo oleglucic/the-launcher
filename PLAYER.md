@@ -35,7 +35,15 @@ Opening an info page already does steps 1-3. Nothing is added to the TorBox acco
 | 4K | Used when the TV says it can decode it and the speed is at least twice what the file needs. Dropped frames in the first minute: 1080p at the same spot, for this film only |
 | Internet drops | Play what's buffered, show "Reconnecting", continue by itself. After 2 min offer Try again, position kept |
 | Memory | During a film Home drops its artwork and background work pauses |
-| Search | Top of Home. Letters on the left, posters on the right updating while typing, popular titles before typing, phone typing by QR. Remote's search button if the TV allows it. Films and series now; people, voice, YouTube and Spotify later |
+| Search | Lies above Home as All apps lies below: Up from the top row slides it down, Back (or Down past the letters while nothing is typed) slides it away. No icon. Capital letters on the left, posters on the right updating while typing, popular titles before typing, phone typing by QR. Remote's search button if the TV allows it. Films and series now; people, voice, YouTube and Spotify later |
+| Loading | The film's darkened picture with its logo gently breathing; fades into the film. No "resuming" text, no progress line |
+| Player controls | Name top left (no logo), "Ends at" top right, timeline, below it only icons in the middle: Audio, Subtitles; for series also Start over and Next episode. OK on the timeline plays and pauses, so there's no button for it |
+| Seeking | The film's own picture follows (Media3 scrubbing mode; no online service offers preview pictures). OK takes the place at once, Back returns to where it was. Can be turned off for slow internet |
+| Pause screen | After 4 s: name, episode, picture and sound badges, short text over the dimmed picture |
+| Language lists | Only the language and what tells two apart (SDH, commentary, 5.1, Atmos). Release names never show; "Try another version" steps through the rest |
+| Subtitle timing | Downloaded subtitles are compared with one made for this very file (by its fingerprint or release name), else with the file's own subtitles as they go by, and moved into place. Unsure = left alone. Can be turned off |
+| Content warning | Age rating (TMDB) and "violence, nudity…" (IMDb visitors' votes through Tiffara's free API, unofficial) top left for 7 s. Fails silently, can be turned off |
+| Details page | Age rating, IMDb and TMDB scores (Rotten Tomatoes and Metacritic with an MDBList key), what Play would start (4K, Dolby Vision, Atmos, 5.1), subtitle languages, end time, studio, country, the other films of the same series |
 | Titles | Cinemeta is the base (no key). With a TMDB key, TMDB fills in what Cinemeta lacks: roles and photos of the cast, similar titles, original language, Serbian text, better pictures, episode texts |
 | Info page | Backdrop, logo, description, rating, cast, Play or Resume, trailer, watchlist, seasons and episodes, similar titles |
 
@@ -54,6 +62,7 @@ Everything can be turned off, and what is off costs nothing. Links and tokens ne
 
 ## Still open
 
-- Everything after 0.8.12-test1 (info page, search, subtitles, next episode, preparing, progress) is written but not built or tested yet.
+- 0.8.12-test2 checked on the VOX: search, info page, play, skip, subtitle list, resume. Not tested yet: progress reaching Simkl, series and next episode, preparing, a full film, 4K and surround.
+- 0.8.12-test3 (new player look, scrubbing, subtitle timing, content warning, fuller details page, search above Home): not tested yet.
 - 4K and HDR are untested: the VOX can't show 4K.
 - Long films, surround sound, real releases with many tracks.

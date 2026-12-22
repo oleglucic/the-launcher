@@ -81,6 +81,9 @@ class LauncherConfig(context: Context) {
 	/** "auto" (only when the audio is in another language), "always" or "off". */
 	val subtitleMode: String get() = raw("subtitles")?.takeIf { it in SUBTITLE_MODES } ?: "auto"
 
+	/** Age rating and "violence, nudity…" in the corner when a film starts. */
+	val contentWarning: Boolean get() = on("content_warning")
+
 	/** 1 = the TV's own caption size. */
 	val subtitleScale: Float get() = when (raw("subtitle_size")) { "small" -> 0.8f; "large" -> 1.25f; "huge" -> 1.5f; else -> 1f }
 
@@ -212,6 +215,10 @@ class LauncherConfig(context: Context) {
 			"subtitle_language" to "subtitle_language",
 			"subtitle_size" to "subtitle_size",
 			"online_subtitles" to "online_subtitles",
+			"subtitle_sync" to "subtitle_sync",
+			"content_warning" to "content_warning",
+			// "off": the picture stays where it was until the new place is chosen (slow connections).
+			"seek_preview" to "seek_preview",
 			// "force": the TV switches to the film's 24 pictures a second even with a short black screen.
 			"frame_rate" to "frame_rate",
 			"next_episode" to "next_episode",

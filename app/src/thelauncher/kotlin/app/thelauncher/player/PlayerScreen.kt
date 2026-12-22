@@ -2,19 +2,23 @@ package app.thelauncher.player
 
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -24,6 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
@@ -44,15 +49,23 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.C
-import androidx.media3.common.Format
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.text.Cue
 import androidx.media3.common.util.UnstableApi
@@ -64,19 +77,31 @@ import app.thelauncher.designsystem.LauncherRadius
 import app.thelauncher.designsystem.LauncherShapes
 import app.thelauncher.designsystem.LauncherSpacing
 import app.thelauncher.designsystem.LauncherType
-import app.thelauncher.designsystem.component.PillButton
+import app.thelauncher.designsystem.component.LauncherIcons
+import app.thelauncher.designsystem.component.MediaBadges
 import app.thelauncher.designsystem.component.animateFocus
 import app.thelauncher.designsystem.component.tvClickable
+import app.thelauncher.images.Images
+import app.thelauncher.stream.Badges
 import app.thelauncher.stream.Lang
 import app.thelauncher.title.Episode
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import kotlinx.coroutines.delay
 import nl.ndat.tvlauncher.R
 import java.util.Locale
 
+/** What the buttons do; remote keys go through [PlayerActivity]. */
+interface PlayerActions {
+	fun startOver()
+	fun next()
+}
+
 @OptIn(UnstableApi::class)
 @Composable
-fun PlayerScreen(session: PlayerSession?, subtitles: PlayerSubtitles?, ui: PlayerUi, title: String, message: String?) {
+fun PlayerScreen(session: PlayerSession?, subtitles: PlayerSubtitles?, ui: PlayerUi, message: String?, actions: PlayerActions) {
 	val scale = subtitles?.scale ?: 1f
+	val quiet = subtitles?.quiet == true
 	var view by remember { mutableStateOf<PlayerView?>(null) }
 	Box(Modifier.fillMaxSize().background(LauncherColors.Black)) {
 		// PlayerView only for its picture (right shape, own hardware layer) and subtitles.
@@ -92,6 +117,7 @@ fun PlayerScreen(session: PlayerSession?, subtitles: PlayerSubtitles?, ui: Playe
 			update = {
 				it.player = session?.player
 				it.subtitleView?.size(scale)
+				it.subtitleView?.visibility = if (quiet) android.view.View.INVISIBLE else android.view.View.VISIBLE
 			},
 			onRelease = { it.player = null },
 			modifier = Modifier.fillMaxSize(),
@@ -121,21 +147,30 @@ fun PlayerScreen(session: PlayerSession?, subtitles: PlayerSubtitles?, ui: Playe
 			}
 		}
 		val problem = message ?: if (session?.failed == true) L10n.tr(R.string.player_failed_retry) else null
+		// The film's picture and logo until the film itself is there; both stay behind a message.
+		AnimatedVisibility(session?.opened != true || problem != null, enter = fadeIn(tween(200)), exit = fadeOut(tween(700))) {
+			Loading(ui, calm = problem != null)
+		}
 		if (problem != null) {
-			BasicText(problem, Modifier.align(Alignment.Center).padding(horizontal = LauncherSpacing.SafeHorizontal), style = LauncherType.SectionTitle.copy(textAlign = TextAlign.Center), color = { LauncherColors.TextPrimary })
+			BasicText(
+				problem,
+				Modifier.align(Alignment.BottomCenter).padding(horizontal = LauncherSpacing.SafeHorizontal, vertical = 84.dp).widthIn(max = 560.dp),
+				style = LauncherType.SectionTitle.copy(textAlign = TextAlign.Center), color = { LauncherColors.TextPrimary },
+			)
 			return@Box
 		}
-		if (session == null || session.buffering || session.reconnecting) {
+		if (session == null) return@Box
+		if (session.opened && ui.seekTarget == null && session.buffering || session.reconnecting) {
 			Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
 				Spinner(Modifier)
-				if (session?.reconnecting == true) BasicText(L10n.tr(R.string.player_reconnecting), Modifier.padding(top = 14.dp), style = LauncherType.Button, color = { LauncherColors.TextPrimary })
+				if (session.reconnecting) BasicText(L10n.tr(R.string.player_reconnecting), Modifier.padding(top = 14.dp), style = LauncherType.Button, color = { LauncherColors.TextPrimary })
 			}
 		}
-		if (session == null) return@Box
-		AnimatedVisibility(ui.visible, Modifier.align(Alignment.BottomCenter), enter = fadeIn(tween(150)), exit = fadeOut(tween(250))) {
-			Controls(session, ui, title)
-		}
-		ui.next?.let { if (ui.menu == null) NextCard(it, ui.countdown, Modifier.align(Alignment.BottomEnd).padding(end = LauncherSpacing.SafeHorizontal, bottom = if (ui.visible) 150.dp else LauncherSpacing.SafeVertical)) }
+		if (!session.opened) return@Box
+		AnimatedVisibility(!ui.visible && !session.watching && !session.ended && ui.menu == null, enter = fadeIn(tween(500)), exit = fadeOut(tween(200))) { Paused(session, ui) }
+		AnimatedVisibility(ui.visible, enter = fadeIn(tween(150)), exit = fadeOut(tween(250))) { Controls(session, ui, actions) }
+		ContentWarning(session, ui)
+		ui.next?.let { if (ui.menu == null) NextCard(it, ui.countdown, Modifier.align(Alignment.BottomEnd).padding(end = LauncherSpacing.SafeHorizontal, bottom = if (ui.visible) 170.dp else LauncherSpacing.SafeVertical)) }
 		ui.menu?.let { menu -> TrackPanel(session, subtitles, menu, Modifier.align(Alignment.CenterEnd)) }
 	}
 }
@@ -146,8 +181,97 @@ private fun SubtitleView.size(scale: Float) {
 	if (scale == 1f) setUserDefaultTextSize() else setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * scale)
 }
 
+/** The film's own picture, dark, with its logo breathing in the middle. Still when [calm]. */
 @Composable
-private fun Controls(session: PlayerSession, ui: PlayerUi, title: String) {
+private fun Loading(ui: PlayerUi, calm: Boolean) {
+	val context = LocalContext.current
+	val item = ui.details?.item
+	Box(Modifier.fillMaxSize().background(LauncherColors.Black), contentAlignment = Alignment.Center) {
+		if (item?.backdropUrl != null) AsyncImage(
+			model = ImageRequest.Builder(context).data(item.backdropUrl).size(960, 540).crossfade(300).build(),
+			imageLoader = Images.loader(context),
+			contentDescription = null,
+			contentScale = ContentScale.Crop,
+			modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.38f },
+		)
+		val breath = if (calm) null else rememberInfiniteTransition(label = "loading").animateFloat(0f, 1f, infiniteRepeatable(tween(1_300, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breath")
+		var noLogo by remember(item?.logoUrl) { mutableStateOf(item?.logoUrl == null) }
+		Box(
+			Modifier.graphicsLayer {
+				val b = breath?.value ?: 1f
+				alpha = 0.45f + 0.55f * b
+				scaleX = 1f + 0.03f * b
+				scaleY = scaleX
+			},
+		) {
+			if (!noLogo) AsyncImage(
+				model = ImageRequest.Builder(context).data(item?.logoUrl).size(500, 200).build(),
+				imageLoader = Images.loader(context),
+				contentDescription = item?.title,
+				contentScale = ContentScale.Fit,
+				onError = { noLogo = true },
+				modifier = Modifier.size(340.dp, 130.dp),
+			) else BasicText(ui.heading, Modifier.widthIn(max = 640.dp), style = LauncherType.HeroTitle.copy(textAlign = TextAlign.Center), maxLines = 2, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextPrimary })
+		}
+	}
+}
+
+/** Paused for a while: what this is, over the still picture. Any key brings the controls back. */
+@Composable
+private fun Paused(session: PlayerSession, ui: PlayerUi) {
+	val details = ui.details
+	Box(
+		Modifier.fillMaxSize()
+			.background(LauncherColors.Black.copy(alpha = 0.45f))
+			.background(Brush.horizontalGradient(listOf(LauncherColors.Black.copy(alpha = 0.75f), Color.Transparent))),
+	) {
+		Column(Modifier.align(Alignment.CenterStart).padding(start = LauncherSpacing.SafeHorizontal).width(520.dp)) {
+			BasicText(L10n.tr(R.string.player_youre_watching), style = LauncherType.Label, color = { LauncherColors.TextSecondary })
+			BasicText(ui.heading, Modifier.padding(top = 6.dp), style = LauncherType.HeroTitle, maxLines = 2, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextPrimary })
+			if (ui.subheading.isNotBlank()) BasicText(ui.subheading, Modifier.padding(top = 4.dp), style = LauncherType.SectionTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextPrimary })
+			Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+				listOfNotNull(details?.item?.year, details?.item?.runtime).forEach { BasicText(it, style = LauncherType.HeroMeta, color = { LauncherColors.TextSecondary }) }
+				MediaBadges(listOfNotNull(details?.certificate) + Badges.of(session.tracks, session.streamName))
+			}
+			val text = ui.episode?.overview ?: details?.item?.description
+			if (!text.isNullOrBlank()) BasicText(text, Modifier.padding(top = 12.dp), style = LauncherType.Body, maxLines = 4, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextSecondary })
+		}
+	}
+}
+
+/** Readable over any picture. */
+private fun TextStyle.withShadow() = copy(shadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 1f), 6f))
+
+/** Top left for the first seconds, as on the big services: age rating and why. */
+@Composable
+private fun ContentWarning(session: PlayerSession, ui: PlayerUi) {
+	val age = ui.details?.certificate
+	if (ui.warningsShown || age == null && ui.warnings.isEmpty()) return
+	var on by remember { mutableStateOf(false) }
+	LaunchedEffect(session) {
+		delay(1_200) // the loading screen has gone
+		on = true
+		delay(7_000)
+		on = false
+		delay(600)
+		ui.warningsShown = true
+	}
+	AnimatedVisibility(on && !ui.visible, enter = fadeIn(tween(500)), exit = fadeOut(tween(500))) {
+		Row(Modifier.padding(start = LauncherSpacing.SafeHorizontal, top = LauncherSpacing.SafeVertical).height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+			Box(Modifier.width(3.dp).fillMaxHeight().background(LauncherColors.White))
+			Column(Modifier.padding(start = 10.dp, top = 2.dp, bottom = 2.dp).widthIn(max = 420.dp)) {
+				if (age != null) BasicText(L10n.tr(R.string.player_rated, age), style = LauncherType.Button.withShadow(), color = { LauncherColors.TextPrimary })
+				if (ui.warnings.isNotEmpty()) {
+					val text = ui.warnings.map { L10n.tr(it.text) }.joinToString(", ").replaceFirstChar { it.uppercase() }
+					BasicText(text, style = LauncherType.Label.withShadow(), color = { LauncherColors.TextPrimary.copy(alpha = 0.85f) })
+				}
+			}
+		}
+	}
+}
+
+@Composable
+private fun Controls(session: PlayerSession, ui: PlayerUi, actions: PlayerActions) {
 	// Read twice a second, and only while the controls are on screen.
 	var position by remember { mutableLongStateOf(session.position) }
 	var duration by remember { mutableLongStateOf(session.duration) }
@@ -166,53 +290,116 @@ private fun Controls(session: PlayerSession, ui: PlayerUi, title: String) {
 		if (ui.menu == null) runCatching { (if (ui.onButtons) buttons else timeline).requestFocus() }
 	}
 	val shown = ui.seekTarget ?: position
-	Column(
-		Modifier
-			.fillMaxWidth()
-			.background(Brush.verticalGradient(listOf(Color.Transparent, LauncherColors.Scrim)))
-			.padding(horizontal = LauncherSpacing.SafeHorizontal)
-			.padding(top = 48.dp, bottom = LauncherSpacing.SafeVertical),
-	) {
-		if (title.isNotBlank()) BasicText(title, style = LauncherType.SectionTitle, maxLines = 1, color = { LauncherColors.TextPrimary })
-		Spacer(Modifier.height(12.dp))
-		Box(
-			Modifier
-				.fillMaxWidth()
-				.height(14.dp)
-				.focusRequester(timeline)
-				.focusable()
-				.drawBehind {
-					if (duration <= 0) return@drawBehind
-					val h = 4.dp.toPx()
-					val top = (size.height - h) / 2
-					val r = CornerRadius(h / 2)
-					fun part(ms: Long, color: Color) = drawRoundRect(color, Offset(0f, top), Size(size.width * (ms.toFloat() / duration).coerceIn(0f, 1f), h), r)
-					part(duration, LauncherColors.ProgressTrack)
-					part(buffered, LauncherColors.ProgressTrack)
-					part(shown, LauncherColors.ProgressFill)
-					if (!ui.onButtons) drawCircle(LauncherColors.White, 6.dp.toPx(), Offset(size.width * (shown.toFloat() / duration).coerceIn(0f, 1f), size.height / 2))
-				},
-		)
-		Spacer(Modifier.height(4.dp))
-		Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-			BasicText(clock(shown), style = LauncherType.Time, color = { LauncherColors.TextPrimary })
-			BasicText(if (duration > 0) "-" + clock((duration - shown).coerceAtLeast(0)) else "", style = LauncherType.Time, color = { LauncherColors.TextSecondary })
+	val context = LocalContext.current
+	Box(Modifier.fillMaxSize()) {
+		Row(
+			Modifier.fillMaxWidth()
+				.background(Brush.verticalGradient(listOf(LauncherColors.Scrim, Color.Transparent)))
+				.padding(horizontal = LauncherSpacing.SafeHorizontal).padding(top = LauncherSpacing.SafeVertical, bottom = 48.dp),
+		) {
+			Column(Modifier.weight(1f)) {
+				BasicText(ui.heading, style = LauncherType.SectionTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextPrimary })
+				if (ui.subheading.isNotBlank()) BasicText(ui.subheading, Modifier.padding(top = 2.dp), style = LauncherType.Label, maxLines = 1, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextSecondary })
+			}
+			if (duration > 0) {
+				val end = android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(System.currentTimeMillis() + (duration - shown).coerceAtLeast(0)))
+				BasicText(L10n.tr(R.string.player_ends_at, end), Modifier.padding(start = 24.dp), style = LauncherType.Label, color = { LauncherColors.TextSecondary })
+			}
 		}
-		Spacer(Modifier.height(12.dp))
-		Row(horizontalArrangement = Arrangement.spacedBy(LauncherSpacing.Medium)) {
-			PillButton(L10n.tr(R.string.player_audio), { ui.menu = TrackMenu.Audio }, Modifier.focusRequester(buttons), onImagery = false)
-			PillButton(L10n.tr(R.string.player_subtitles), { ui.menu = TrackMenu.Subtitles }, onImagery = false)
+		Column(
+			Modifier
+				.align(Alignment.BottomCenter)
+				.fillMaxWidth()
+				.background(Brush.verticalGradient(listOf(Color.Transparent, LauncherColors.Scrim)))
+				.padding(horizontal = LauncherSpacing.SafeHorizontal)
+				.padding(top = 48.dp, bottom = 20.dp),
+		) {
+			val share = if (duration > 0) (shown.toFloat() / duration).coerceIn(0f, 1f) else 0f
+			Box(Modifier.fillMaxWidth().height(34.dp)) {
+				if (ui.seekTarget != null) BasicText(
+					clock(shown),
+					Modifier
+						.layout { text, limits ->
+							val t = text.measure(limits.copy(minWidth = 0, minHeight = 0))
+							layout(limits.maxWidth, t.height) { t.place((limits.maxWidth * share - t.width / 2f).toInt().coerceIn(0, (limits.maxWidth - t.width).coerceAtLeast(0)), 0) }
+						}
+						.background(LauncherColors.White, LauncherShapes.Button)
+						.padding(horizontal = 10.dp, vertical = 4.dp),
+					style = LauncherType.Button, color = { LauncherColors.OnFocus },
+				)
+			}
+			Box(
+				Modifier
+					.fillMaxWidth()
+					.height(14.dp)
+					.focusRequester(timeline)
+					.focusable()
+					.drawBehind {
+						if (duration <= 0) return@drawBehind
+						val h = (if (ui.onButtons) 3.dp else 5.dp).toPx()
+						val top = (size.height - h) / 2
+						val r = CornerRadius(h / 2)
+						fun part(part: Float, color: Color) = drawRoundRect(color, Offset(0f, top), Size(size.width * part.coerceIn(0f, 1f), h), r)
+						part(1f, LauncherColors.ProgressTrack)
+						part(buffered.toFloat() / duration, LauncherColors.ProgressTrack)
+						part(share, LauncherColors.ProgressFill)
+						if (!ui.onButtons) drawCircle(LauncherColors.White, 7.dp.toPx(), Offset(size.width * share, size.height / 2))
+					},
+			)
+			Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+				Row(verticalAlignment = Alignment.CenterVertically) {
+					// OK on the timeline plays and pauses; this only says which.
+					Image(
+						rememberVectorPainter(if (session.watching) LauncherIcons.Play else LauncherIcons.Pause), contentDescription = null,
+						modifier = Modifier.padding(end = 5.dp).size(12.dp), colorFilter = ColorFilter.tint(LauncherColors.TextPrimary),
+					)
+					BasicText(clock(shown), style = LauncherType.Time, color = { LauncherColors.TextPrimary })
+				}
+				BasicText(if (duration > 0) "-" + clock((duration - shown).coerceAtLeast(0)) else "", style = LauncherType.Time, color = { LauncherColors.TextSecondary })
+			}
+			// In the middle, for films only these two; for series one more on either side.
+			Row(Modifier.align(Alignment.CenterHorizontally), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+				if (ui.hasNext) PlayerButton(LauncherIcons.Replay, R.string.player_start_over, onClick = actions::startOver)
+				PlayerButton(LauncherIcons.Sound, R.string.player_audio) { ui.menu = TrackMenu.Audio }
+				PlayerButton(LauncherIcons.Subtitles, R.string.player_subtitles, Modifier.focusRequester(buttons)) { ui.menu = TrackMenu.Subtitles }
+				if (ui.hasNext) PlayerButton(LauncherIcons.SkipNext, R.string.player_next, onClick = actions::next)
+			}
 		}
 	}
 }
 
-/** Side list of audio or subtitle tracks. OK picks one; Back closes. */
+/** Only an icon; its name appears below while it's focused. */
+@Composable
+private fun PlayerButton(icon: ImageVector, name: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
+	val source = remember { MutableInteractionSource() }
+	val progress by animateFocus(source)
+	Column(Modifier.width(84.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+		Box(Modifier.height(44.dp), contentAlignment = Alignment.Center) {
+			Box(
+				modifier
+					.size(42.dp)
+					.drawBehind { drawRoundRect(LauncherColors.White.copy(alpha = progress), cornerRadius = CornerRadius(LauncherRadius.Button.toPx())) }
+					.tvClickable(source, onClick = onClick),
+				contentAlignment = Alignment.Center,
+			) {
+				Image(
+					rememberVectorPainter(icon), contentDescription = L10n.tr(name),
+					modifier = Modifier.size(24.dp),
+					colorFilter = ColorFilter.tint(lerp(LauncherColors.TextPrimary, LauncherColors.OnFocus, progress)),
+				)
+			}
+		}
+		BasicText(L10n.tr(name), Modifier.padding(top = 3.dp).graphicsLayer { alpha = progress }, style = LauncherType.Time, maxLines = 1, color = { LauncherColors.TextPrimary })
+	}
+}
+
+/** Side list of audio or subtitle tracks: languages only. OK picks one; Back closes. */
 @OptIn(UnstableApi::class)
 @Composable
 private fun TrackPanel(session: PlayerSession, subtitles: PlayerSubtitles?, menu: TrackMenu, modifier: Modifier) {
 	val audio = menu == TrackMenu.Audio
 	val type = if (audio) C.TRACK_TYPE_AUDIO else C.TRACK_TYPE_TEXT
-	val groups = session.tracks.groups.filter { it.type == type }
+	val tracks = remember(session.tracks, type) { TrackNames.list(session.tracks, type) }
 	val focus = remember(menu) { FocusRequester() }
 	LaunchedEffect(menu) { runCatching { focus.requestFocus() } }
 	Column(
@@ -226,29 +413,34 @@ private fun TrackPanel(session: PlayerSession, subtitles: PlayerSubtitles?, menu
 	) {
 		BasicText(L10n.tr(if (audio) R.string.player_audio else R.string.player_subtitles), Modifier.padding(bottom = 8.dp), style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
 		val downloaded = subtitles?.shown
+		// One of the file's own is on screen (not just read for its timing).
+		fun on(t: TrackChoice) = t.selected && (audio || downloaded == null && subtitles?.quiet != true)
+		val current = tracks.firstOrNull(::on)
 		if (!audio) {
-			val none = downloaded == null && groups.none { it.isSelected }
+			val none = downloaded == null && current == null
 			TrackRow(L10n.tr(R.string.player_off), none, if (none) Modifier.focusRequester(focus) else Modifier) { subtitles?.turnOff(session) }
 		}
-		groups.forEach { group ->
-			for (i in 0 until group.length) {
-				val on = group.isTrackSelected(i)
-				val playable = group.isTrackSupported(i)
-				val name = trackName(group.getTrackFormat(i)) + if (playable) "" else " · " + L10n.tr(R.string.player_unsupported)
-				TrackRow(name, on, if (on) Modifier.focusRequester(focus) else Modifier) {
-					val choice = TrackSelectionOverride(group.mediaTrackGroup, i)
-					if (!playable) return@TrackRow
-					if (!audio) subtitles?.pickInFile(session, choice)
-					else session.player?.let { p -> p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(type, false).setOverrideForType(choice).build() }
-				}
+		tracks.forEach { t ->
+			val name = if (t.playable) t.name else t.name + " · " + L10n.tr(R.string.player_unsupported)
+			TrackRow(name, on(t), if (t === current) Modifier.focusRequester(focus) else Modifier, t.badges) {
+				val choice = TrackSelectionOverride(t.group.mediaTrackGroup, t.index)
+				if (!t.playable) return@TrackRow
+				if (!audio) subtitles?.pickInFile(session, choice)
+				else session.player?.let { p -> p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(type, false).setOverrideForType(choice).build() }
 			}
 		}
 		if (audio || subtitles == null) return@Column
-		val online = subtitles.online.groupBy { it.language }.values.flatMap { it.take(6) }
-		if (online.isNotEmpty()) Heading(R.string.player_online_subtitles)
-		online.forEach { s ->
-			val on = s == downloaded
-			TrackRow(listOfNotNull(Lang.name(s.language), s.release.takeIf { it.isNotBlank() }).joinToString(" · "), on, if (on) Modifier.focusRequester(focus) else Modifier) { subtitles.pickOnline(session, s) }
+		// Online ones: a line only for languages the file doesn't have, best fit first behind it.
+		val inFile = tracks.filter { it.playable }.mapNotNull { it.language }.toSet()
+		subtitles.online.map { it.language }.distinct().filter { it !in inFile || it == downloaded?.language }.forEach { language ->
+			val on = downloaded?.language == language
+			TrackRow(Lang.name(language) ?: language, on, if (on) Modifier.focusRequester(focus) else Modifier) {
+				if (!on) subtitles.online.firstOrNull { it.language == language }?.let { subtitles.pickOnline(session, it) }
+			}
+		}
+		val others = subtitles.online.filter { it.language == (downloaded?.language ?: current?.language) }
+		if (others.size > if (downloaded != null) 1 else 0) {
+			TrackRow(L10n.tr(R.string.player_subtitle_other), false, Modifier) { subtitles.pickOnline(session, others[(others.indexOf(downloaded) + 1) % others.size]) }
 		}
 		Heading(R.string.player_subtitle_look)
 		TrackRow(L10n.tr(R.string.player_subtitle_size, L10n.tr(SIZES.getValue(subtitles.size))), false, Modifier) { subtitles.nextSize() }
@@ -277,7 +469,7 @@ private fun NextCard(next: Episode, seconds: Int, modifier: Modifier) {
 }
 
 @Composable
-private fun TrackRow(name: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun TrackRow(name: String, selected: Boolean, modifier: Modifier, badges: List<String> = emptyList(), onClick: () -> Unit) {
 	val source = remember { MutableInteractionSource() }
 	val progress by animateFocus(source)
 	Row(
@@ -294,7 +486,8 @@ private fun TrackRow(name: String, selected: Boolean, modifier: Modifier, onClic
 			},
 		)
 		Spacer(Modifier.width(10.dp))
-		BasicText(name, style = LauncherType.Button, maxLines = 2, color = { lerp(LauncherColors.TextPrimary, LauncherColors.OnFocus, progress) })
+		BasicText(name, Modifier.weight(1f), style = LauncherType.Button, maxLines = 1, overflow = TextOverflow.Ellipsis, color = { lerp(LauncherColors.TextPrimary, LauncherColors.OnFocus, progress) })
+		if (badges.isNotEmpty()) BasicText(badges.joinToString("  "), Modifier.padding(start = 8.dp), style = LauncherType.Time, maxLines = 1, color = { lerp(LauncherColors.TextTertiary, LauncherColors.OnFocus.copy(alpha = 0.6f), progress) })
 	}
 }
 
@@ -306,26 +499,6 @@ private fun Spinner(modifier: Modifier) {
 			drawArc(LauncherColors.White, angle, 270f, false, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
 		},
 	)
-}
-
-/** "English · 5.1 · EAC3": language, then what tells two tracks of one language apart. */
-@OptIn(UnstableApi::class)
-private fun trackName(format: Format): String {
-	val display = if (L10n.serbian) Locale.forLanguageTag("sr-Latn") else Locale.ENGLISH
-	val language = format.language?.takeIf { it != C.LANGUAGE_UNDETERMINED }
-		?.let { Locale.forLanguageTag(it).getDisplayLanguage(display) }
-		?.takeIf { it.isNotBlank() }
-		?.replaceFirstChar { it.titlecase(display) }
-	val channels = when (format.channelCount) {
-		Format.NO_VALUE -> null
-		1 -> "Mono"
-		2 -> "Stereo"
-		6 -> "5.1"
-		8 -> "7.1"
-		else -> "${format.channelCount} ch"
-	}
-	val codec = format.sampleMimeType?.takeIf { it.startsWith("audio/") }?.substringAfter('/')?.uppercase(Locale.ROOT)?.let { if (it == "MP4A-LATM") "AAC" else it }
-	return listOfNotNull(language ?: L10n.tr(R.string.player_unknown), format.label, channels, codec).distinct().joinToString(" · ")
 }
 
 private fun clock(ms: Long): String {

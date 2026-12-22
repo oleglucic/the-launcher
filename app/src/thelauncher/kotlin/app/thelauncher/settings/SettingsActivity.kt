@@ -543,6 +543,10 @@ private fun SettingsScreen(
 							choice("subtitle_size", nl.ndat.tvlauncher.R.string.settings_subtitle_size, listOf("normal", "large", "huge", "small")) { word(app.thelauncher.player.SIZES.getValue(it)) }
 							choice("online_subtitles", nl.ndat.tvlauncher.R.string.settings_online_subtitles, listOf("on", "off"), nl.ndat.tvlauncher.R.string.settings_online_subtitles_hint) { word(if (it == "on") nl.ndat.tvlauncher.R.string.settings_on else nl.ndat.tvlauncher.R.string.settings_off) }
 						}
+						fun onOffWord(value: String) = word(if (value == "on") nl.ndat.tvlauncher.R.string.settings_on else nl.ndat.tvlauncher.R.string.settings_off)
+						if (config.subtitleMode != "off" && config.raw("online_subtitles") != "off") choice("subtitle_sync", nl.ndat.tvlauncher.R.string.settings_subtitle_sync, listOf("on", "off"), nl.ndat.tvlauncher.R.string.settings_subtitle_sync_hint, ::onOffWord)
+						choice("content_warning", nl.ndat.tvlauncher.R.string.settings_content_warning, listOf("on", "off"), nl.ndat.tvlauncher.R.string.settings_content_warning_hint, ::onOffWord)
+						choice("seek_preview", nl.ndat.tvlauncher.R.string.settings_seek_preview, listOf("on", "off"), nl.ndat.tvlauncher.R.string.settings_seek_preview_hint, ::onOffWord)
 						choice("next_episode", nl.ndat.tvlauncher.R.string.settings_next_episode, listOf("on", "off")) { word(if (it == "on") nl.ndat.tvlauncher.R.string.settings_on else nl.ndat.tvlauncher.R.string.settings_off) }
 						if (android.os.Build.VERSION.SDK_INT >= 31) choice("frame_rate", nl.ndat.tvlauncher.R.string.settings_frame_rate, listOf("auto", "force"), nl.ndat.tvlauncher.R.string.settings_frame_rate_hint) {
 							word(if (it == "force") nl.ndat.tvlauncher.R.string.settings_always else nl.ndat.tvlauncher.R.string.settings_frame_rate_auto)

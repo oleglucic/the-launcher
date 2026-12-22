@@ -52,6 +52,15 @@ data class TitleDetails(
 	val trailer: String? = null,
 	val episodes: List<Episode> = emptyList(),
 	val similar: List<HeroItem> = emptyList(),
+	/** Age rating as printed where the user lives: "16+", "PG-13" (TMDB only, like the rest below). */
+	val certificate: String? = null,
+	val studios: List<String> = emptyList(),
+	/** Two letters each. */
+	val countries: List<String> = emptyList(),
+	/** The series of films this one belongs to: TMDB id and name. */
+	val collection: Pair<String, String>? = null,
+	/** Out of 10. */
+	val tmdbScore: String? = null,
 ) {
 	/** Specials (season 0) last. */
 	val seasons: List<Int> get() = episodes.map { it.season }.distinct().sortedBy { if (it == 0) Int.MAX_VALUE else it }
@@ -125,7 +134,29 @@ class TitleRepository(context: Context) {
 			// Without Cinemeta's list: the seasons TMDB counts, filled in when one is opened.
 			episodes = episodes.ifEmpty { extra?.episodes.orEmpty() },
 			similar = extra?.similar.orEmpty().ifEmpty { meta?.strings("genres")?.firstOrNull()?.let { quietly("cinemeta") { list(item.type, "genre", it) } }.orEmpty().filter { it.id != imdb }.take(20) }.distinctBy { it.id },
+			certificate = extra?.certificate,
+			studios = extra?.studios.orEmpty(),
+			countries = extra?.countries.orEmpty(),
+			collection = extra?.collection,
+			tmdbScore = extra?.score,
 		)
+	}
+
+	/** The other films of the same series, oldest first. */
+	suspend fun collection(details: TitleDetails): List<HeroItem> = withContext(Dispatchers.Default) {
+		val key = config.tmdbKey ?: return@withContext emptyList()
+		val id = details.collection?.first ?: return@withContext emptyList()
+		quietly("tmdb") { get("${Tmdb.API}/collection/$id?api_key=$key&language=${language()}") }.objects("parts")
+			.filter { it.str("id") != details.tmdb }.sortedBy { it.str("release_date") ?: "9999" }.mapNotNull { tmdbItem(it, "movie") }
+	}
+
+	/** Other sites' scores, with the user's MDBList key: "Rotten Tomatoes 83 %". */
+	suspend fun scores(details: TitleDetails): List<String> = withContext(Dispatchers.Default) {
+		val key = config.raw("mdblist_key") ?: return@withContext emptyList()
+		val imdb = details.item.id.takeIf { it.startsWith("tt") } ?: return@withContext emptyList()
+		val ratings = quietly("mdblist") { get("https://api.mdblist.com/imdb/${if (details.item.type == "movie") "movie" else "show"}/$imdb?apikey=${URLEncoder.encode(key, "UTF-8")}") }.objects("ratings")
+		fun value(source: String) = ratings.firstOrNull { it.str("source") == source }?.str("value")?.toDoubleOrNull()?.toInt()?.takeIf { it > 0 }
+		listOfNotNull(value("tomatoes")?.let { "Rotten Tomatoes $it %" }, value("metacritic")?.let { "Metacritic $it" })
 	}
 
 	/** A season with TMDB's names, texts and pictures where it has better ones. */
@@ -233,13 +264,18 @@ class TitleRepository(context: Context) {
 		val trailer: String?,
 		val episodes: List<Episode>,
 		val similar: List<HeroItem>,
+		val certificate: String?,
+		val studios: List<String>,
+		val countries: List<String>,
+		val collection: Pair<String, String>?,
+		val score: String?,
 	)
 
 	private suspend fun tmdb(key: String, item: HeroItem): Extra {
 		val (kind, id) = Tmdb.resolve(key, item.id, item.type)
 		// One request for everything.
 		val d = get(
-			"${Tmdb.API}/$kind/$id?api_key=$key&language=${language()}&append_to_response=images,external_ids,credits,recommendations,videos" +
+			"${Tmdb.API}/$kind/$id?api_key=$key&language=${language()}&append_to_response=images,external_ids,credits,recommendations,videos,${if (kind == "movie") "release_dates" else "content_ratings"}" +
 				"&include_image_language=en,null&include_video_language=en,null",
 		)
 		val english = if (L10n.serbian && d.str("overview") == null) quietly("tmdb") { get("${Tmdb.API}/$kind/$id?api_key=$key&language=en-US") }?.str("overview") else null
@@ -269,7 +305,23 @@ class TitleRepository(context: Context) {
 				(1..(s.str("episode_count")?.toIntOrNull() ?: 0)).map { Episode(season, it, airedAt = aired) }
 			},
 			similar = (d["recommendations"] as? JsonObject).objects("results").mapNotNull { tmdbItem(it, kind) },
+			certificate = certificate(d),
+			studios = d.objects("networks").ifEmpty { d.objects("production_companies") }.mapNotNull { it.str("name") }.take(2),
+			countries = d.objects("production_countries").mapNotNull { it.str("iso_3166_1") }.take(2),
+			collection = (d["belongs_to_collection"] as? JsonObject)?.let { c -> c.str("id")?.let { it to (c.str("name")?.let(L10n::toLatin) ?: return@let null) } },
+			score = d.str("vote_average")?.toDoubleOrNull()?.takeIf { it > 0 && (d.str("vote_count")?.toIntOrNull() ?: 0) >= 20 }?.let { String.format(java.util.Locale.ROOT, "%.1f", it) },
 		)
+	}
+
+	/** The rating of the user's country, else a neighbour that uses plain ages, else the American one. */
+	private fun certificate(d: JsonObject): String? {
+		val byCountry = ((d["release_dates"] ?: d["content_ratings"]) as? JsonObject).objects("results").mapNotNull { r ->
+			val rating = r.str("rating") ?: r.objects("release_dates").firstNotNullOfOrNull { it.str("certification") } ?: return@mapNotNull null
+			(r.str("iso_3166_1") ?: return@mapNotNull null) to rating
+		}.toMap()
+		val order = if (L10n.serbian) listOf("RS", "HR", "DE", "US") else listOf(java.util.Locale.getDefault().country, "US", "GB", "DE")
+		val found = order.firstNotNullOfOrNull { byCountry[it] }?.takeIf { it != "NR" && it != "0" } ?: return null
+		return if (found.all(Char::isDigit)) "$found+" else found
 	}
 
 	private suspend fun tmdbSearch(key: String, text: String): List<HeroItem> =

@@ -35,6 +35,8 @@ import app.thelauncher.stream.TorBox
 import app.thelauncher.stream.TorBoxException
 import app.thelauncher.title.Episode
 import app.thelauncher.title.TitleDetails
+import app.thelauncher.title.Advisory
+import app.thelauncher.title.Warning
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -44,11 +46,20 @@ import nl.ndat.tvlauncher.R
 
 /** What the controls show; the activity turns remote keys into changes here. */
 class PlayerUi {
-	var visible by mutableStateOf(true)
+	var visible by mutableStateOf(false)
+	/** Film or series name; [subheading] is the episode. */
+	var heading by mutableStateOf("")
+	var subheading by mutableStateOf("")
+	var details by mutableStateOf<TitleDetails?>(null)
+	var episode by mutableStateOf<Episode?>(null)
+	var hasNext by mutableStateOf(false)
+	var warnings by mutableStateOf<List<Warning>>(emptyList())
+	/** Once for each film or episode opened. */
+	var warningsShown by mutableStateOf(false)
 	/** Focus is on the buttons under the timeline (else left/right seek and OK pauses). */
 	var onButtons by mutableStateOf(false)
 	var menu by mutableStateOf<TrackMenu?>(null)
-	/** Where a seek in progress will land; the player moves once the keys rest. */
+	/** Where a seek in progress will land; the film carries on from there once the keys rest. */
 	var seekTarget by mutableStateOf<Long?>(null)
 	/** "Next episode" card, with the seconds left. */
 	var next by mutableStateOf<Episode?>(null)
@@ -65,7 +76,6 @@ class PlayerActivity : ComponentActivity() {
 	private var subtitles by mutableStateOf<PlayerSubtitles?>(null)
 	/** Why nothing plays, in the user's words; null while looking or playing. */
 	private var message by mutableStateOf<String?>(null)
-	private var heading by mutableStateOf("")
 	/** Keys whose press we used: their release must not reach the focused button. */
 	private val taken = mutableSetOf<Int>()
 
@@ -86,13 +96,19 @@ class PlayerActivity : ComponentActivity() {
 	private var mediaSession: MediaSession? = null
 
 	private val hide = Runnable {
-		if (session?.playing == true && ui.menu == null && ui.seekTarget == null) {
+		// Paused: the controls make way for the pause screen.
+		if (session != null && ui.menu == null && ui.seekTarget == null) {
 			ui.visible = false
 			ui.onButtons = false
 		}
 	}
-	private val commitSeek = Runnable {
-		ui.seekTarget?.let { session?.seekTo(it) }
+	/** Where the film was when seeking began: Back returns there. */
+	private var seekFrom = 0L
+	private val commitSeek = Runnable { endSeek(ui.seekTarget) }
+
+	private fun endSeek(to: Long?) {
+		main.removeCallbacks(commitSeek)
+		if (ui.seekTarget != null && to != null) session?.endScrub(to)
 		ui.seekTarget = null
 		keepVisible()
 	}
@@ -109,8 +125,9 @@ class PlayerActivity : ComponentActivity() {
 		onBackPressedDispatcher.addCallback(this) {
 			when {
 				ui.menu != null -> { ui.menu = null; keepVisible() }
+				ui.seekTarget != null -> endSeek(seekFrom)
 				ui.next != null -> { ui.next = null; nextRefused = true }
-				ui.visible && session?.playing == true -> { ui.visible = false; ui.onButtons = false }
+				ui.visible && session?.watching == true -> { ui.visible = false; ui.onButtons = false }
 				else -> finish()
 			}
 		}
@@ -138,8 +155,13 @@ class PlayerActivity : ComponentActivity() {
 				if (following != null && !nextRefused && LauncherConfig(this@PlayerActivity).nextEpisode) playNext() else finish()
 			}
 			LaunchedEffect(ui.menu) { if (ui.menu == TrackMenu.Subtitles) now?.let { subtitles?.look(it) } }
-			PlayerScreen(now, subtitles, ui, heading, message)
+			PlayerScreen(now, subtitles, ui, message, buttons)
 		}
+	}
+
+	private val buttons = object : PlayerActions {
+		override fun startOver() { session?.seekTo(0); show() }
+		override fun next() = playNext()
 	}
 
 	private fun readIntent(saved: Bundle?) {
@@ -148,7 +170,8 @@ class PlayerActivity : ComponentActivity() {
 		episode = number(EXTRA_EPISODE)
 		item = intent.getStringExtra(EXTRA_ITEM)?.let { runCatching { Http.json.decodeFromString(HeroItem.serializer(), it) }.getOrNull() }
 			?: intent.getStringExtra(EXTRA_IMDB)?.takeIf { IMDB.matches(it) }?.let { HeroItem(id = it, type = if (season == null) "movie" else "series", title = intent.getStringExtra(EXTRA_TITLE).orEmpty()) }
-		heading = item?.title ?: intent.getStringExtra(EXTRA_TITLE).orEmpty()
+		ui.heading = item?.title ?: intent.getStringExtra(EXTRA_TITLE).orEmpty()
+		ui.details = item?.let { TitleDetails(it) }
 	}
 
 	/** Finds the streams and starts playing. */
@@ -178,6 +201,8 @@ class PlayerActivity : ComponentActivity() {
 		// Length, language and what comes next; the film doesn't wait long for them.
 		val details = withTimeoutOrNull(5_000) { Repos.titles(this@PlayerActivity).details(given) } ?: TitleDetails(given)
 		val item = details.item.also { this.item = it }
+		ui.details = details
+		ui.heading = item.title
 		if (!item.id.startsWith("tt")) { message = L10n.tr(R.string.player_failed); return }
 		var at = positionMs
 		var share = fraction
@@ -191,7 +216,10 @@ class PlayerActivity : ComponentActivity() {
 		val s = season
 		val e = episode
 		following = if (s != null && e != null) details.after(s, e) else null
-		heading = if (s != null && e != null) listOfNotNull("${item.title} · S$s E$e", details.episode(s, e)?.name).joinToString(" · ") else item.title
+		ui.hasNext = following != null
+		ui.episode = details.episode(s, e)
+		ui.subheading = if (s != null && e != null) listOfNotNull("S$s E$e", ui.episode?.name).joinToString(" · ") else ""
+		if (LauncherConfig(this).contentWarning) lifecycleScope.launch { ui.warnings = Advisory.of(item.id) } else ui.warningsShown = true
 		val title = Title(item.id, s, e, details.minutes, details.original).also { this.title = it }
 		val finder = Repos.streamFinder(this)
 		val found = finder.find(title)
@@ -210,6 +238,7 @@ class PlayerActivity : ComponentActivity() {
 		)
 		val texts = PlayerSubtitles(applicationContext, lifecycleScope, title)
 		made.onTracks = { texts.tracksChanged(made, it) }
+		made.onCues = { texts.heard(made, it) }
 		subtitles = texts
 		session = made
 		if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) made.start()
@@ -244,6 +273,7 @@ class PlayerActivity : ComponentActivity() {
 
 	private fun everySecond() {
 		val s = session ?: return
+		if (ui.seekTarget != null) return // looking around isn't watching
 		val position = s.position
 		val duration = s.duration
 		reporter?.second(s.watching, position, duration)
@@ -275,7 +305,12 @@ class PlayerActivity : ComponentActivity() {
 		intent.removeExtra(EXTRA_PICK) // chosen for the other episode
 		ui.next = null
 		ui.menu = null
+		main.removeCallbacks(commitSeek)
 		ui.seekTarget = null
+		ui.visible = false
+		ui.onButtons = false
+		ui.hasNext = false
+		ui.warningsShown = false
 		load(0L, 0f)
 	}
 
@@ -294,7 +329,7 @@ class PlayerActivity : ComponentActivity() {
 			mediaSession = m
 		}
 		made.setMetadata(
-			MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, heading)
+			MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, listOf(ui.heading, ui.subheading).filter { it.isNotBlank() }.joinToString(" · "))
 				.putLong(MediaMetadata.METADATA_KEY_DURATION, s.duration).build(),
 		)
 		made.setPlaybackState(
@@ -322,8 +357,8 @@ class PlayerActivity : ComponentActivity() {
 	}
 
 	override fun onStop() {
+		if (ui.seekTarget != null) endSeek(ui.seekTarget)
 		main.removeCallbacksAndMessages(null)
-		ui.seekTarget = null
 		reporter?.stopped()
 		session?.stop()
 		mediaSession?.release()
@@ -354,6 +389,8 @@ class PlayerActivity : ComponentActivity() {
 		keepVisible()
 	}
 
+	private val seekPreview by lazy { LauncherConfig(this).raw("seek_preview") != "off" }
+
 	private fun seekBy(direction: Int, repeats: Int) {
 		val session = session ?: return
 		val length = session.duration
@@ -363,7 +400,10 @@ class PlayerActivity : ComponentActivity() {
 			repeats > 10 -> 30_000L
 			else -> 10_000L
 		}
-		ui.seekTarget = ((ui.seekTarget ?: session.position) + direction * step).coerceIn(0L, (length - 5_000).coerceAtLeast(0L))
+		if (ui.seekTarget == null) seekFrom = session.position
+		val target = ((ui.seekTarget ?: session.position) + direction * step).coerceIn(0L, (length - 5_000).coerceAtLeast(0L))
+		ui.seekTarget = target
+		if (seekPreview) session.scrubTo(target)
 		show()
 		main.removeCallbacks(commitSeek)
 		main.postDelayed(commitSeek, SEEK_REST_MS)
@@ -417,7 +457,7 @@ class PlayerActivity : ComponentActivity() {
 			KeyEvent.KEYCODE_DPAD_RIGHT -> seekBy(1, event.repeatCount)
 			KeyEvent.KEYCODE_DPAD_UP -> show()
 			KeyEvent.KEYCODE_DPAD_DOWN -> { if (ui.visible && first) ui.onButtons = true; show() }
-			in SelectKeys -> { if (first) session.togglePlay(); show() }
+			in SelectKeys -> { if (first) { if (ui.seekTarget != null) endSeek(ui.seekTarget) else session.togglePlay() }; show() }
 			else -> return false
 		}
 		return true
@@ -436,7 +476,7 @@ class PlayerActivity : ComponentActivity() {
 		private const val EXTRA_PICK = "pick"
 		private val IMDB = Regex("tt\\d{5,10}")
 		private const val HIDE_MS = 4_000L
-		private const val SEEK_REST_MS = 450L
+		private const val SEEK_REST_MS = 700L
 		/** The card comes this long before the end and counts down [COUNTDOWN] seconds. */
 		private const val CARD_MS = 15_000L
 		private const val COUNTDOWN = 10

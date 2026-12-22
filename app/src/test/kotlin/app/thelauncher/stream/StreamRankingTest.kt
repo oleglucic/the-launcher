@@ -35,6 +35,27 @@ class StreamRankingTest {
 			.forEach { assertFalse(it, Release.parse(it).junk) }
 	}
 
+	@Test fun aNumberInLinesBeatsTheWordUhd() {
+		assertEquals(1080, Release.parse("The Matrix 1999 1080p UHD BluRay DD  5 1 Atmos DV HDR x265-SQS.mkv").height)
+		assertEquals(720, Release.parse("the.matrix.720p.uhd-snyderhd.mkv").height)
+		assertEquals(1440, Release.parse("The.Matrix.1999.Uncut.1440p.HDR.TrueHD.AV1").height)
+		assertEquals(2160, Release.parse("Film.2020.UHD.BluRay.x265.mkv").height)
+		assertEquals(1080, Release.parse("The.Matrix.1999.1080p.mkv", "4K HDR").height)
+	}
+
+	/** The real list for The Matrix on the VOX, where a scan of a cinema print came first. */
+	@Test fun anOrdinaryCopyBeatsACinemaPrint() {
+		val scan = candidate("The.Matrix.1999.35mm.Blu-ray(Limited Edition).1080p.x265.10Bit.HEVC.(Eng DDP 5.1 - Hin DDP 5.1).mkv", 7_800_000_000)
+		val matte = candidate("The.Matrix.1999.HDTV.Hybrid.OPEN-MATTE.1080p.x265.10Bit.HEVC.(Eng AAC 7.1 - Hin DDP 5.1).mkv", 5_100_000_000)
+		val web = candidate("The.Matrix.1999.MULTi.1080p.WEB.H264-N3tFliX.mkv", 3_700_000_000)
+		val small720 = candidate("The.Matrix.1999.720p.10bit.BluRay.6CH.x265.HEVC-PSA.mkv", 900_000_000)
+		val sorted = Ranking.sort(listOf(scan, matte, small720, web), small, 60.0, Title("tt0133093", minutes = 136)).map { it.name }
+		assertEquals(web.name, sorted[0]); assertEquals(small720.name, sorted[1])
+		assertTrue(Release.parse("The Matrix (1999) Remastered RiffTrax sextuple audio 720p.10bit.BluRay.x265-budgetbits.mkv").junk)
+		assertTrue(Release.parse("Matrix 1 1999 Bonus - Matrix Story VOSTFR T0M.mkv").junk)
+		assertFalse(Release.parse("Film.2020.1080p.BluRay.Hybrid.x265.mkv").unusual)
+	}
+
 	@Test fun dolbyVisionWithoutHdr10NeedsADolbyVisionTv() {
 		assertFalse(big.canShow(Release.parse("Film.2022.2160p.WEB-DL.DV.H.265.mkv")))
 		assertTrue(big.canShow(Release.parse("Film.2022.2160p.WEB-DL.DV.HDR.H.265.mkv")))

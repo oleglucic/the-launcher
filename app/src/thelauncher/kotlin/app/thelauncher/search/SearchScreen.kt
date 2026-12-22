@@ -34,6 +34,12 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.nativeKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,7 +60,7 @@ import nl.ndat.tvlauncher.R
 
 /** Letters on the left, results on the right, changing as you type. */
 @Composable
-fun SearchScreen(text: String, onText: (String) -> Unit, phoneUrl: String?, onOpen: (HeroItem) -> Unit) {
+fun SearchScreen(text: String, onClose: () -> Unit, onText: (String) -> Unit, phoneUrl: String?, onOpen: (HeroItem) -> Unit) {
 	val context = LocalContext.current
 	val firstKey = remember { FocusRequester() }
 	val query = text.trim()
@@ -85,18 +91,23 @@ fun SearchScreen(text: String, onText: (String) -> Unit, phoneUrl: String?, onOp
 			Column(Modifier.focusRestorer(firstKey).focusGroup()) {
 				KEYS.chunked(6).forEach { row ->
 					Row {
-						row.forEach { c -> Key(c.toString(), Modifier.size(40.dp, 34.dp).then(if (c == 'a') Modifier.focusRequester(firstKey) else Modifier)) { onText(text + c) } }
+						row.forEach { c -> LetterKey(c.uppercase(), Modifier.size(40.dp, 34.dp).then(if (c == 'a') Modifier.focusRequester(firstKey) else Modifier)) { onText(text + c) } }
 					}
 				}
-				Row {
-					Key(L10n.tr(R.string.search_space), Modifier.size(80.dp, 34.dp)) { onText("$text ") }
-					Key(L10n.tr(R.string.search_delete), Modifier.size(80.dp, 34.dp)) { onText(text.dropLast(1)) }
-					Key(L10n.tr(R.string.search_clear), Modifier.size(80.dp, 34.dp)) { onText("") }
+				// Down past the letters goes back to Home, unless something is typed.
+				Row(
+					Modifier.onPreviewKeyEvent { e ->
+						if (text.isEmpty() && e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown && e.nativeKeyEvent.repeatCount == 0) { onClose(); true } else false
+					},
+				) {
+					LetterKey(L10n.tr(R.string.search_space), Modifier.size(80.dp, 34.dp)) { onText("$text ") }
+					LetterKey(L10n.tr(R.string.search_delete), Modifier.size(80.dp, 34.dp)) { onText(text.dropLast(1)) }
+					LetterKey(L10n.tr(R.string.search_clear), Modifier.size(80.dp, 34.dp)) { onText("") }
 				}
 			}
 			Spacer(Modifier.weight(1f))
 			if (phoneUrl != null) Row(Modifier.padding(bottom = LauncherSpacing.SafeVertical), verticalAlignment = Alignment.CenterVertically) {
-				QrCode(phoneUrl, Modifier.size(76.dp))
+				QrCode(phoneUrl, Modifier.background(LauncherColors.White, app.thelauncher.designsystem.LauncherShapes.Button).padding(6.dp).size(76.dp))
 				Spacer(Modifier.width(12.dp))
 				BasicText(L10n.tr(R.string.search_phone), style = LauncherType.Label, color = { LauncherColors.TextSecondary })
 			}
@@ -131,7 +142,7 @@ fun SearchScreen(text: String, onText: (String) -> Unit, phoneUrl: String?, onOp
 private const val KEYS = "abcdefghijklmnopqrstuvwxyz1234567890"
 
 @Composable
-private fun Key(label: String, modifier: Modifier, onClick: () -> Unit) {
+private fun LetterKey(label: String, modifier: Modifier, onClick: () -> Unit) {
 	val source = remember { MutableInteractionSource() }
 	val progress by animateFocus(source)
 	Box(

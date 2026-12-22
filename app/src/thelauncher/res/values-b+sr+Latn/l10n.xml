@@ -262,5 +262,26 @@
 	<string name="settings_frame_rate">Prilagodi ritam slike filmu</string>
 	<string name="settings_frame_rate_auto">Kad je neprimetno</string>
 	<string name="settings_frame_rate_hint">Uvek: glatkiji pokreti kamere, ali ekran na početku može kratko da se zacrni.</string>
-	<string name="settings_search_hint">Lupa na vrhu početnog ekrana i dugme za pretragu na daljinskom, gde televizor to dozvoljava.</string>
+	<string name="settings_search_hint">Pritisni gore na vrhu početnog ekrana, ili dugme za pretragu na daljinskom gde televizor to dozvoljava.</string>
+	<string name="player_start_over">Od početka</string>
+	<string name="player_next">Sledeća epizoda</string>
+	<string name="player_ends_at">Kraj u %1$s</string>
+	<string name="player_youre_watching">Gledaš</string>
+	<string name="player_rated">Oznaka %1$s</string>
+	<string name="player_subtitle_other">Probaj drugu verziju</string>
+	<string name="track_commentary">komentar autora</string>
+	<string name="track_described">opis slike</string>
+	<string name="track_forced">samo strani delovi</string>
+	<string name="warning_nudity">golotinja</string>
+	<string name="warning_violence">nasilje</string>
+	<string name="warning_language">psovke</string>
+	<string name="warning_drugs">alkohol i droge</string>
+	<string name="warning_fear">uznemirujuće scene</string>
+	<string name="title_subtitles_in">Titlovi: %1$s</string>
+	<string name="settings_subtitle_sync">Sam uskladi titlove</string>
+	<string name="settings_subtitle_sync_hint">Uporedi preuzete titlove sa filmom i pomeri ih na pravo mesto.</string>
+	<string name="settings_content_warning">Oznaka uzrasta na početku</string>
+	<string name="settings_content_warning_hint">Nekoliko sekundi u uglu: uzrast, nasilje, golotinja i slično.</string>
+	<string name="settings_seek_preview">Slika tokom premotavanja</string>
+	<string name="settings_seek_preview_hint">Isključi ako je premotavanje sporo na tvom internetu.</string>
 </resources>

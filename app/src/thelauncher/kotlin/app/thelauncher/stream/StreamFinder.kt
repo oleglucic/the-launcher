@@ -178,6 +178,8 @@ class StreamFinder(context: Context, private val torBox: TorBox) {
 			val url = s.str("url")?.takeIf { it.startsWith("https://") && hints?.get("proxyHeaders") == null }
 			if (hash == null && url == null) return@mapNotNull null
 			val details = listOfNotNull(s.str("name"), s.str("title"), s.str("description")).joinToString("\n")
+			// A direct link to something the debrid service still has to download only plays a "please wait" clip.
+			if (hash == null && NOT_READY.containsMatchIn(details)) return@mapNotNull null
 			val fileName = hints?.str("filename")
 			val name = fileName ?: (s.str("title") ?: s.str("description"))?.lineSequence()?.firstOrNull().orEmpty()
 			Candidate(hash, url.takeIf { hash == null }, name, fileName, Release.parse(name, details, hints?.str("videoSize")?.toLongOrNull()))
@@ -195,6 +197,8 @@ class StreamFinder(context: Context, private val torBox: TorBox) {
 	}
 
 	private companion object {
+		/** How addons mark a link that isn't ready: "⏳", "⬇️", "[TB download]", "uncached". */
+		val NOT_READY = Regex("\\u23F3|\\u2B07|\\[\\w{2} download]|\\b(?:uncached|not cached)\\b", RegexOption.IGNORE_CASE)
 		const val GRACE_MS = 3_000L
 		const val PATIENCE_MS = 12_000L
 		const val MAX_HASHES = 150
@@ -231,6 +235,8 @@ object Ranking {
 		val good = when { height > 1080 -> 25.0; height > 720 -> 8.0; else -> 4.0 } * if (r.codec == "hevc" || r.codec == "av1") 0.7 else 1.0
 		val quality = 40.0 * (need / good).coerceAtMost(1.0)
 		val hdr = when { !r.hdr -> 0.0; tv.hdr || tv.dolbyVision -> 15.0; else -> -60.0 } // washed-out colours on a non-HDR TV
-		return 1_000.0 + picture + quality + hdr + r.source * 4.0
+		// An ordinary 720p copy is a better evening than a scratched 1080p cinema print.
+		val odd = if (r.unusual) -220.0 else 0.0
+		return 1_000.0 + picture + quality + hdr + odd + r.source * 4.0
 	}
 }

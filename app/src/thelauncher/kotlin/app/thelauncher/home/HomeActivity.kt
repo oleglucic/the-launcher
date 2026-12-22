@@ -116,7 +116,11 @@ class HomeActivity : ComponentActivity() {
 			}
 			model.continueWatching.launchIntent(item)?.let(::start)
 		}
-		override fun openSearch() = start(Intent(this@HomeActivity, app.thelauncher.search.SearchActivity::class.java))
+		override fun openSearch() {
+			// Slides down from above while Home slides away below: the mirror of All apps.
+			val slide = android.app.ActivityOptions.makeCustomAnimation(this@HomeActivity, nl.ndat.tvlauncher.R.anim.search_in, nl.ndat.tvlauncher.R.anim.home_down)
+			startActivity(Intent(this@HomeActivity, app.thelauncher.search.SearchActivity::class.java), slide.toBundle())
+		}
 		override fun openSpotify() {
 			packageManager.getLeanbackLaunchIntentForPackage(MediaSessions.SPOTIFY)?.let { start(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 		}

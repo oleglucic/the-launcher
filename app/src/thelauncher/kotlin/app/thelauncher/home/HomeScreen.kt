@@ -31,6 +31,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.nativeKeyEvent
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
@@ -404,7 +406,10 @@ private fun HomeContent(
 	val downFromHero = { if (!media.showsContinueRow && !dockBelowHero) { onOpenAllApps(); true } else false }
 	val dockEntry = remember { FocusRequester() }
 	// Up from the music / paused-video hero: to the dock when it's on top, else to the top bar's weather.
-	val upToDock = { runCatching { if (dockBelowHero) weatherFocus.requestFocus() else dockEntry.requestFocus() }; Unit }
+	val upToDock = {
+		val moved: Any? = runCatching { if (dockBelowHero) weatherFocus.requestFocus() else dockEntry.requestFocus() }.getOrNull()
+		if ((moved == null || moved == false) && media.search) actions.openSearch()
+	}
 	// Full-screen hero (Netflix / Apple TV pattern): at rest the hero fills the screen and only the
 	// top of Continue watching peeks in at the bottom; one Down slides the row up and dims the hero.
 	// Translation only (graphicsLayer), so the slide never recomposes.
@@ -455,7 +460,18 @@ private fun HomeContent(
 			// Dims the hero while the row is up.
 			Box(Modifier.fillMaxSize().graphicsLayer { alpha = rowUp.value * 0.45f }.background(LauncherColors.Black))
 		}
-		Column(Modifier.fillMaxSize().padding(horizontal = LauncherSpacing.SafeHorizontal, vertical = LauncherSpacing.SafeVertical)) {
+		// Search lies above Home, as All apps lies below: Up from whatever is on top brings it in.
+		// A held Up stops at the top row first.
+		val focus = androidx.compose.ui.platform.LocalFocusManager.current
+		Column(
+			Modifier.fillMaxSize()
+				.onKeyEvent { e ->
+					if (!media.search || movingKey != null || e.type != KeyEventType.KeyDown || e.key != Key.DirectionUp) return@onKeyEvent false
+					if (!focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Up) && e.nativeKeyEvent.repeatCount == 0) actions.openSearch()
+					true
+				}
+				.padding(horizontal = LauncherSpacing.SafeHorizontal, vertical = LauncherSpacing.SafeVertical),
+		) {
 			val dockRow: @Composable () -> Unit = {
 				Dock(
 					modifier = Modifier.focusRequester(dockEntry),
@@ -469,7 +485,7 @@ private fun HomeContent(
 				)
 			}
 			// Dock position (Launcher settings): in the top bar, or below the hero where it's easier to reach.
-			TopBar(weather = weather, weatherFocus = weatherFocus, onWeatherClick = onOpenWeather, onSearch = if (media.search) actions::openSearch else null) { if (!dockBelowHero) dockRow() }
+			TopBar(weather = weather, weatherFocus = weatherFocus, onWeatherClick = onOpenWeather) { if (!dockBelowHero) dockRow() }
 			// The hero takes all the space the Continue watching row (pinned to the bottom) leaves.
 			Spacer(Modifier.weight(1f))
 			Column(Modifier.graphicsLayer { translationY = shift.value }) {

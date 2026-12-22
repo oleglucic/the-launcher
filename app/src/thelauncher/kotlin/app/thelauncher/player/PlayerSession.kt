@@ -19,6 +19,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
+import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -86,7 +87,18 @@ class PlayerSession(
 	/** Pictures a second; 0 when the file doesn't say. */
 	var frameRate by mutableStateOf(0f)
 		private set
+	/** The first picture has been on screen (stays true when another stream takes over). */
+	var opened by mutableStateOf(false)
+		private set
 	var onTracks: ((Tracks) -> Unit)? = null
+	var onCues: ((CueGroup) -> Unit)? = null
+	/** What plays now. Carries the user's access: never log or show it. */
+	internal var address: String? = null
+		private set
+	private var scrubbing = false
+	private var scrubbedTo = -1L
+	/** Time since the last jump, in ms. */
+	val sinceSeek: Long get() = SystemClock.elapsedRealtime() - lastSeekAt
 	val streamName: String get() = streams.getOrNull(index)?.name.orEmpty()
 
 	/** False while another app covers us: a decoder lost then says nothing about the stream. */
@@ -175,7 +187,33 @@ class PlayerSession(
 		p.seekTo(ms)
 	}
 
+	/**
+	 * The film's own picture follows while the user looks for a place (Media3's scrubbing mode):
+	 * no sound, and places passed before their picture was ready are skipped.
+	 */
+	fun scrubTo(ms: Long) {
+		val p = player ?: return
+		if (!scrubbing) {
+			scrubbing = true
+			p.setScrubbingModeEnabled(true)
+		}
+		scrubbedTo = ms
+		seekTo(ms)
+	}
+
+	/** Carries on from [ms], as before the scrubbing: playing or paused. */
+	fun endScrub(ms: Long) {
+		val p = player ?: return
+		// Already there: asking again could land on another picture.
+		if (!scrubbing || scrubbedTo != ms) seekTo(ms)
+		if (scrubbing) {
+			scrubbing = false
+			p.setScrubbingModeEnabled(false)
+		}
+	}
+
 	private fun build(): ExoPlayer {
+		scrubbing = false
 		// Buffers live in the app's Java heap, which is small on these TVs (128 MB on the VOX).
 		val heapMb = context.getSystemService(ActivityManager::class.java).memoryClass
 		val load = DefaultLoadControl.Builder()
@@ -227,6 +265,7 @@ class PlayerSession(
 				return@launch trouble("no_link", network = e is java.io.IOException)
 			}
 			if (player !== p) return@launch
+			address = url
 			bufferingSince = SystemClock.elapsedRealtime()
 			p.setSeekParameters(SeekParameters.PREVIOUS_SYNC)
 			p.setMediaItem(MediaItem.fromUri(url), positionMs)
@@ -330,6 +369,8 @@ class PlayerSession(
 	private val listener = object : Player.Listener {
 		override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
 
+		override fun onCues(cueGroup: CueGroup) { onCues?.invoke(cueGroup) }
+
 		override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { updateWatching() }
 
 		override fun onTracksChanged(t: Tracks) {
@@ -386,6 +427,7 @@ class PlayerSession(
 		override fun onRenderedFirstFrame(eventTime: AnalyticsListener.EventTime, output: Any, renderTimeMs: Long) {
 			if (firstFrame) return
 			firstFrame = true
+			opened = true
 			if (!online()) worksUnchecked = true
 			reconnecting = false
 			offlineSince = 0
@@ -394,6 +436,7 @@ class PlayerSession(
 		}
 
 		override fun onDroppedVideoFrames(eventTime: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
+			if (scrubbing) return
 			Diagnostics.count("player_dropped_frames", droppedFrames.toLong())
 			// 4K safety net: too heavy for this TV in the first minute of playing → 1080p, for this film only.
 			this@PlayerSession.droppedFrames += droppedFrames

@@ -47,8 +47,6 @@ fun TopBar(
 	modifier: Modifier = Modifier,
 	weatherFocus: androidx.compose.ui.focus.FocusRequester? = null,
 	onWeatherClick: (() -> Unit)? = null,
-	/** null: search is turned off. */
-	onSearch: (() -> Unit)? = null,
 	dock: @Composable () -> Unit,
 ) {
 	// One colour everywhere (white). Legibility on bright art comes from the hero's targeted
@@ -58,7 +56,6 @@ fun TopBar(
 		Row(Modifier.align(Alignment.CenterStart)) { ClockAndDate(LauncherColors.TextPrimary) }
 		Box(Modifier.align(Alignment.Center)) { dock() }
 		Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
-		if (onSearch != null) SearchButton(onSearch)
 		if (weather != null) {
 			// Selectable: opens the weather panel. Focused = white fill, black text (like the dock).
 			val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -77,27 +74,6 @@ fun TopBar(
 			}
 		}
 		}
-	}
-}
-
-/** As quiet as the weather beside it: just the icon, white with a black glass when focused. */
-@Composable
-private fun SearchButton(onClick: () -> Unit) {
-	val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-	val focused by interaction.collectIsFocusedAsState()
-	val fg by animateColorAsState(if (focused) LauncherColors.OnFocus else LauncherColors.TextPrimary, tween(150), label = "searchFg")
-	Box(
-		Modifier
-			.background(if (focused) LauncherColors.White else Color.Transparent, app.thelauncher.designsystem.LauncherShapes.Button)
-			.tvClickable(interaction, onClick = onClick)
-			.padding(8.dp),
-	) {
-		androidx.compose.foundation.Image(
-			androidx.compose.ui.graphics.vector.rememberVectorPainter(app.thelauncher.designsystem.component.LauncherIcons.Search),
-			contentDescription = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.search_title),
-			modifier = Modifier.size(18.dp),
-			colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(fg),
-		)
 	}
 }
 

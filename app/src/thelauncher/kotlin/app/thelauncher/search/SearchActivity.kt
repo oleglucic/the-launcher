@@ -30,9 +30,17 @@ class SearchActivity : ComponentActivity() {
 		text = savedInstanceState?.getString(STATE_TEXT).orEmpty()
 		setContent {
 			LauncherTheme {
-				SearchScreen(text, onText = { type(it) }, phoneUrl = phoneUrl, onOpen = { startActivity(TitleActivity.intent(this, it)) })
+				SearchScreen(text, onClose = { finish() }, onText = { type(it) }, phoneUrl = phoneUrl, onOpen = { startActivity(TitleActivity.intent(this, it)) })
 			}
 		}
+	}
+
+	/** Back up, with Home following from below. */
+	@Suppress("DEPRECATION")
+	override fun finish() {
+		if (android.os.Build.VERSION.SDK_INT >= 34) overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, R.anim.home_up, R.anim.search_out)
+		super.finish()
+		if (android.os.Build.VERSION.SDK_INT < 34) overridePendingTransition(R.anim.home_up, R.anim.search_out)
 	}
 
 	private fun type(new: String) { text = new.trimStart().take(60) }

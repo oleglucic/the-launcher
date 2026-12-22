@@ -7,11 +7,17 @@ data class Release(
 	val hdr: Boolean,
 	/** Dolby Vision with no HDR10 layer to fall back to: wrong colours without a Dolby Vision TV. */
 	val dolbyVisionOnly: Boolean,
+	val dolbyVision: Boolean,
+	val atmos: Boolean,
+	/** "5.1" or "7.1", when the name says so. */
+	val channels: String?,
 	val tenBit: Boolean,
 	/** Sound the name mentions: aac, ac3, eac3, dts, truehd, opus, flac. */
 	val audio: Set<String>,
 	val source: Int, // 0 unknown … 5 remux
 	val junk: Boolean,
+	/** Not the film as released: a scan of a cinema print, open matte, LaserDisc, a fan edit. */
+	val unusual: Boolean,
 	/** Languages the name gives for the sound; empty when it says nothing (then it's the original). */
 	val languages: Set<String>,
 	val seeders: Int?,
@@ -21,6 +27,9 @@ data class Release(
 		private fun word(p: String) = Regex("(?<![a-z0-9])(?:$p)(?![a-z0-9])", RegexOption.IGNORE_CASE)
 
 		private val UHD = word("2160p|4k|uhd")
+		private val P2160 = word("2160p")
+		private val QHD = word("1440p")
+		private val SMALL = word("(?:2[0-9]{2}|3[0-9]{2})p")
 		private val FHD = word("1080[pi]")
 		private val HD = word("720p")
 		private val SD = word("(?:480|576|540|360)[pi]|sd|dvdrip|dvd")
@@ -33,11 +42,16 @@ data class Release(
 		private val CAM = word("cam|camrip|hdcam|telesync|hdts|ts|telecine|hdtc|tc|scr|screener|dvdscr|bdscr|workprint|r5")
 		private val THREE_D = word("3d|h-?sbs|half-?sbs|h-?ou|half-?ou")
 		private val UPSCALE = word("upscaled?|ai\\W?(?:enhanced|upscaled?)|topaz|rife")
+		/** Talked over, or not the film at all. */
+		private val JOKE = word("rifftrax|riff\\W?trax|bonus(?:\\W?disc)?|featurettes?")
+		private val UNUSUAL = word("(?:16|35|70)\\W?mm|open\\W?matte|laser\\W?disc|ld\\W?rip|fan\\W?(?:edit|res|restoration)|grindhouse|hybrid\\W?rip|regraded?|colou?rized")
 		private val REMUX = word("(?:bd)?remux")
 		private val BLURAY = word("blu\\W?ray|bdrip|brrip")
 		private val WEBDL = word("web\\W?dl|web")
 		private val WEBRIP = word("web\\W?rip")
 		private val HDTV = word("hdtv|pdtv")
+		private val ATMOS = word("atmos|ddpa\\d?(?:\\.\\d)?")
+		private val CHANNELS = Regex("(?<!\\d)([57])[. ]1(?!\\d)")
 		private val AUDIO = listOf(
 			"truehd" to word("true\\W?hd"),
 			"dts" to word("dts(?:\\W?(?:hd|x|es|ma))*"),
@@ -72,14 +86,18 @@ data class Release(
 			val dv = DV in all
 			val hdr = HDR in all
 			return Release(
-				height = when { UHD in all -> 2160; FHD in all -> 1080; HD in all -> 720; SD in all -> 480; else -> null },
+				height = heightOf(tags) ?: heightOf(details),
 				codec = when { HEVC in all -> "hevc"; AV1 in all -> "av1"; AVC in all -> "avc"; else -> null },
 				hdr = hdr || dv,
 				dolbyVisionOnly = dv && !hdr,
+				dolbyVision = dv,
+				atmos = ATMOS in all,
+				channels = CHANNELS.find(all)?.let { "${it.groupValues[1]}.1" },
 				tenBit = TEN in all || hdr || dv,
 				audio = AUDIO.filter { it.second in all }.map { it.first }.toSet(),
 				source = when { REMUX in all -> 5; WEBDL in tags && WEBRIP !in tags -> 4; BLURAY in all -> 4; WEBRIP in all -> 3; HDTV in all -> 2; else -> 0 },
-				junk = CAM in tags || THREE_D in tags || UPSCALE in tags,
+				junk = CAM in tags || THREE_D in tags || UPSCALE in tags || JOKE in tags,
+				unusual = UNUSUAL in tags,
 				languages = if (MULTI in tags) emptySet() else LANGUAGES.filter { it.second in tags }.map { it.first }.toSet(),
 				seeders = SEEDERS.find(details)?.groupValues?.get(1)?.toIntOrNull(),
 				size = size ?: SIZE.find(details)?.let { m ->
@@ -87,6 +105,18 @@ data class Release(
 					(n * if (m.groupValues[2].startsWith("G", true)) 1_073_741_824.0 else 1_048_576.0).toLong()
 				},
 			)
+		}
+
+		/** "1080p UHD BluRay" is 1080p made from the 4K disc: a number in lines beats the word. */
+		private fun heightOf(text: String): Int? = when {
+			P2160 in text -> 2160
+			QHD in text -> 1440
+			FHD in text -> 1080
+			HD in text -> 720
+			SMALL in text -> 360
+			UHD in text -> 2160
+			SD in text -> 480
+			else -> null
 		}
 
 		private val TAGS = Regex("(?<![a-z0-9])(?:s\\d{1,2}(?:e\\d{1,3})?|(?:2160|1080|720|480)[pi])(?![a-z0-9])|(?<=[ ._(\\[])(?:19|20)\\d{2}(?=[ ._)\\]])", RegexOption.IGNORE_CASE)

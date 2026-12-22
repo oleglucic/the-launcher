@@ -69,6 +69,9 @@ import app.thelauncher.designsystem.LauncherType
 import app.thelauncher.designsystem.LocalFrost
 import app.thelauncher.designsystem.LocalGlassTone
 import app.thelauncher.designsystem.component.IconSquareButton
+import app.thelauncher.designsystem.component.MediaBadges
+import app.thelauncher.stream.Badges
+import app.thelauncher.stream.Lang
 import app.thelauncher.designsystem.component.LauncherIcons
 import app.thelauncher.designsystem.component.PillButton
 import app.thelauncher.designsystem.component.animateFocus
@@ -145,11 +148,16 @@ fun TitleScreen(details: TitleDetails, loaded: Boolean, visit: Int, openVersions
 						.onFocusChanged { if (it.hasFocus) section = index },
 				) { content() }
 
+				var films by remember(details) { mutableStateOf<List<HeroItem>>(emptyList()) }
+				LaunchedEffect(details) { if (details.collection != null) films = Repos.titles(context).collection(details) }
 				val more = details.episodes.isNotEmpty() || details.cast.isNotEmpty() || details.similar.isNotEmpty()
 				part(0) { Hero(details, visit, openVersions, playFocus, actions, Modifier.height(if (more) 474.dp else 540.dp)) }
 				if (item.type != "movie" && details.episodes.isNotEmpty()) part(1) { Episodes(details, visit, actions) }
 				if (details.cast.isNotEmpty()) part(2) {
 					Section(L10n.tr(R.string.title_cast)) { itemsIndexed(details.cast) { _, p -> PersonCard(p) } }
+				}
+				if (films.isNotEmpty()) part(4) {
+					Section(details.collection?.second.orEmpty()) { itemsIndexed(films, key = { _, i -> i.id }) { _, i -> PosterCard(i, { actions.open(i) }) } }
 				}
 				if (details.similar.isNotEmpty()) part(3) {
 					Section(L10n.tr(R.string.title_similar)) { itemsIndexed(details.similar, key = { _, i -> i.id }) { _, i -> PosterCard(i, { actions.open(i) }) } }
@@ -180,22 +188,32 @@ private fun Hero(details: TitleDetails, visit: Int, openVersions: Boolean, playF
 	Column(modifier.padding(horizontal = LauncherSpacing.SafeHorizontal).padding(top = LauncherSpacing.SafeVertical)) {
 		Spacer(Modifier.weight(1f))
 		Box(Modifier.height(96.dp).widthIn(max = 460.dp), contentAlignment = Alignment.BottomStart) { HeroTitle(item) }
+		var scores by remember(details) { mutableStateOf<List<String>>(emptyList()) }
+		LaunchedEffect(details) { scores = Repos.titles(context).scores(details) }
 		Spacer(Modifier.height(14.dp))
-		Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+		Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+			details.certificate?.let { MediaBadges(listOf(it)) }
 			listOfNotNull(
 				item.year,
 				item.genres.takeIf { it.isNotEmpty() }?.joinToString(", "),
 				item.runtime,
 				item.rating?.let { "IMDb $it" },
-			).forEach { BasicText(it, style = LauncherType.HeroMeta, maxLines = 1, color = { LauncherColors.TextPrimary.copy(alpha = 0.85f) }) }
+				details.tmdbScore?.let { "TMDB $it" },
+			).plus(scores).forEach { BasicText(it, style = LauncherType.HeroMeta, maxLines = 1, color = { LauncherColors.TextPrimary.copy(alpha = 0.85f) }) }
 		}
 		Spacer(Modifier.height(8.dp))
-		BasicText(item.description.orEmpty(), Modifier.width(520.dp), style = LauncherType.Body, minLines = 2, maxLines = 5, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextSecondary })
-		if (details.makers.isNotEmpty()) {
+		BasicText(item.description.orEmpty(), Modifier.width(520.dp), style = LauncherType.Body, minLines = 2, maxLines = 4, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextSecondary })
+		val about = listOfNotNull(
+			details.makers.takeIf { it.isNotEmpty() }?.let { L10n.tr(if (item.type == "movie") R.string.title_directed_by else R.string.title_made_by, it.joinToString(", ")) },
+			details.studios.takeIf { it.isNotEmpty() }?.joinToString(", "),
+			details.countries.map { java.util.Locale("", it).getDisplayCountry(L10n.dateLocale) }.filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.joinToString(", "),
+		)
+		if (about.isNotEmpty()) {
 			Spacer(Modifier.height(8.dp))
-			BasicText(L10n.tr(if (item.type == "movie") R.string.title_directed_by else R.string.title_made_by, details.makers.joinToString(", ")), Modifier.width(520.dp), style = LauncherType.Label, maxLines = 1, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextTertiary })
+			BasicText(about.joinToString(" · "), Modifier.width(520.dp), style = LauncherType.Label, maxLines = 1, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextTertiary })
 		}
-		Spacer(Modifier.height(18.dp))
+		if (ours) WhatPlays(title, resume?.takeIf { it.started }?.fraction ?: 0f)
+		Spacer(Modifier.height(16.dp))
 		Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LauncherSpacing.Medium)) {
 			val service = item.watchOn?.let(StreamingServices::nameOf)
 			Box {
@@ -248,6 +266,34 @@ private fun Hero(details: TitleDetails, visit: Int, openVersions: Boolean, playF
 		Spacer(Modifier.height(20.dp))
 	}
 	if (versions) Versions(title, onPick = { versions = false; actions.play(item, next?.first, next?.second, pick = it.key) }, onClose = { versions = false })
+}
+
+/** What Play would start: picture, sound, subtitles, and when it would end. Its room is kept, so nothing jumps. */
+@Composable
+private fun WhatPlays(title: Title, watched: Float) {
+	val context = LocalContext.current
+	var badges by remember(title.id) { mutableStateOf<List<String>>(emptyList()) }
+	var languages by remember(title.id) { mutableStateOf<List<String>>(emptyList()) }
+	LaunchedEffect(title.id) {
+		if (!title.id.startsWith("tt")) return@LaunchedEffect
+		kotlinx.coroutines.delay(400) // passing through
+		badges = try { Repos.streamFinder(context).find(title).ready.firstOrNull()?.let { Badges.of(it.release) }.orEmpty() } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+		if (badges.isEmpty()) return@LaunchedEffect
+		val config = LauncherConfig(context)
+		if (config.subtitleMode == "off") return@LaunchedEffect
+		val found = try { Repos.subtitles(context).find(title).map { it.language }.toSet() } catch (e: CancellationException) { throw e } catch (e: Exception) { emptySet() }
+		languages = (Lang.withRelatives(Lang.subtitles(config)) + "en").distinct().filter { it in found }.mapNotNull { Lang.name(it) }
+	}
+	Row(Modifier.padding(top = 10.dp).height(18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+		if (badges.isEmpty()) return@Row
+		MediaBadges(badges)
+		val end = title.minutes?.let { m ->
+			val left = (m * 60_000L * (1f - watched)).toLong()
+			L10n.tr(R.string.player_ends_at, android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(System.currentTimeMillis() + left)))
+		}
+		val text = listOfNotNull(languages.takeIf { it.isNotEmpty() }?.let { L10n.tr(R.string.title_subtitles_in, it.joinToString(", ")) }, end).joinToString(" · ")
+		BasicText(text, style = LauncherType.Label, maxLines = 1, color = { LauncherColors.TextSecondary })
+	}
 }
 
 private fun playLabel(episode: Pair<Int, Int>?, started: Boolean): String {
