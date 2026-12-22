@@ -571,7 +571,7 @@ private fun SettingsScreen(
 						}
 					}
 					onOff("search", nl.ndat.tvlauncher.R.string.search_title, nl.ndat.tvlauncher.R.string.settings_search_hint)
-					if (config.search && app.thelauncher.search.VoiceInput.available(this@SettingsActivity)) onOff("voice_search", nl.ndat.tvlauncher.R.string.settings_voice_search, nl.ndat.tvlauncher.R.string.settings_voice_search_hint)
+					if (config.search && app.thelauncher.search.VoiceInput.available(context)) onOff("voice_search", nl.ndat.tvlauncher.R.string.settings_voice_search, nl.ndat.tvlauncher.R.string.settings_voice_search_hint)
 					onOff("service_slides", nl.ndat.tvlauncher.R.string.settings_service_slides, nl.ndat.tvlauncher.R.string.settings_service_slides_hint)
 					// The hero's play button: which app it opens first (OK steps through the three).
 					if (!app.thelauncher.player.Playback.ready(context)) run {
