@@ -1,0 +1,59 @@
+# Player, search and info pages: agreed design
+
+Agreed with Oleg on 22 December 2026. Feature freeze 28 December, only testing and fixes on 29-30, release by the 30th.
+Built for any TV: it has to check itself on hardware we never tested.
+
+## From Play to picture
+
+1. **Find.** Ask every stream addon the user added, all at once. Merge duplicates. Start ranking after about 3 s; a slow or dead addon never holds up Play.
+2. **Check.** TorBox says which releases are ready (cached).
+3. **Rank.** What the TV can decode, measured speed (a stream should need at most about 60% of it), sound and language.
+4. **Play.** Best first, the rest as fallbacks, continuing at the same position.
+
+Fast and steady beats maximum quality. Target: picture within 5 s.
+Opening an info page already does steps 1-3. Nothing is added to the TorBox account until Play is pressed.
+
+## Decisions
+
+| Topic | Decision |
+|---|---|
+| Stream addons | None built in, no list of torrent finders. "Add addon" on the phone page takes any link; "Browse" shows Stremio's public catalogue with credits. "Copy setup to a TV" can carry them over |
+| Debrid | TorBox first (needs a paid plan: the free one has no API access). Other services and Usenet later |
+| Hidden by default | Cinema recordings, 3D, AI upscales, anything the TV can't play. A setting shows them |
+| DTS only | Stays listed, never picked automatically when the TV can't play it |
+| Nothing ready | TorBox prepares the best well-seeded release by itself, one per title, only after Play. No progress in 10 min: the next one |
+| While preparing | "Getting it ready" with progress on the button. A small notice on Home when ready. Never starts by itself |
+| Play | Always resumes. Holding Play opens a menu: Start over, Other versions, Open in Nuvio |
+| Who gets Play and Info | Our player and info page everywhere once TorBox is connected. TVs without TorBox work as before |
+| End of episode | "Next episode" card, 10 s countdown, can be cancelled. First to be dropped if time is short |
+| Watch history | On the TV, plus every connected service (Simkl, MDBList; Trakt once it has an app id). Each pause and stop is written to the TV first and stays queued until the service confirms it. Reported after 30 s of playing; watched from 90 % |
+| Sign out | "Sign out and clear" removes the TorBox access, the stream addons (their links can hold the same key) and the watch history, and turns the player off |
+| TorBox cleanup | Setting: remove what the launcher added, 30 days after last watched. Never what the user added |
+| Languages | Audio and subtitle languages in settings. New users: TV language, subtitles only when the audio is in another language |
+| Subtitles | Inside the file first, then Stremio's OpenSubtitles service (no key; check that other apps may use it), then addons. Size and timing adjustable |
+| 24 fps matching | Automatic only without a black screen; a setting forces it |
+| 4K | Used when the TV says it can decode it and the speed is at least twice what the file needs. Dropped frames in the first minute: 1080p at the same spot, for this film only |
+| Internet drops | Play what's buffered, show "Reconnecting", continue by itself. After 2 min offer Try again, position kept |
+| Memory | During a film Home drops its artwork and background work pauses |
+| Search | Top of Home. Letters on the left, posters on the right updating while typing, popular titles before typing, phone typing by QR. Remote's search button if the TV allows it. Films and series now; people, voice, YouTube and Spotify later |
+| Titles | Cinemeta is the base (no key). With a TMDB key, TMDB fills in what Cinemeta lacks: roles and photos of the cast, similar titles, original language, Serbian text, better pictures, episode texts |
+| Info page | Backdrop, logo, description, rating, cast, Play or Resume, trailer, watchlist, seasons and episodes, similar titles |
+
+Nothing is remembered about a TV's failures: every film is judged fresh, and a failed stream is skipped only while that film is being watched. One bad file or a slow evening must not hold a TV back.
+
+Everything can be turned off, and what is off costs nothing. Links and tokens never reach logs or reports.
+
+## Measured on the VOX (0.8.12-test1, 22 December)
+
+- Broken first link: dropped, next film decoding about 1.8 s later.
+- Film time matches real time. A skip inside the buffer takes under 1 s; outside it, as long as the server needs.
+- H.265 1080p at 25 Mbit/s: 300 frames, 1 dropped.
+- H.264 level 5.1 is refused by the decoder at once; ordinary H.264 opens. File names don't say the level, so fallback must stay instant.
+- About 131 MB for the whole app while playing, 229 MB still free.
+- Waking the TV makes its firmware open live TV a few seconds later, which takes the video decoder. A decoder lost while we're not in front is not the stream's fault.
+
+## Still open
+
+- Everything after 0.8.12-test1 (info page, search, subtitles, next episode, preparing, progress) is written but not built or tested yet.
+- 4K and HDR are untested: the VOX can't show 4K.
+- Long films, surround sound, real releases with many tracks.

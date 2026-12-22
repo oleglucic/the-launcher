@@ -1,0 +1,424 @@
+package app.thelauncher.title
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import app.thelauncher.allapps.AppMenu
+import app.thelauncher.allapps.MenuEntry
+import app.thelauncher.config.LauncherConfig
+import app.thelauncher.designsystem.Durations
+import app.thelauncher.designsystem.Frost
+import app.thelauncher.designsystem.L10n
+import app.thelauncher.designsystem.LauncherColors
+import app.thelauncher.designsystem.LauncherMotion
+import app.thelauncher.designsystem.LauncherRadius
+import app.thelauncher.designsystem.LauncherSpacing
+import app.thelauncher.designsystem.LauncherType
+import app.thelauncher.designsystem.LocalFrost
+import app.thelauncher.designsystem.LocalGlassTone
+import app.thelauncher.designsystem.component.IconSquareButton
+import app.thelauncher.designsystem.component.LauncherIcons
+import app.thelauncher.designsystem.component.PillButton
+import app.thelauncher.designsystem.component.animateFocus
+import app.thelauncher.designsystem.component.tvClickable
+import app.thelauncher.hero.HeroBackdrop
+import app.thelauncher.hero.HeroItem
+import app.thelauncher.hero.HeroTitle
+import app.thelauncher.hero.Trailers
+import app.thelauncher.home.Repos
+import app.thelauncher.home.requestWithRetry
+import app.thelauncher.player.Playback
+import app.thelauncher.progress.Watchlist
+import app.thelauncher.sources.StreamingServices
+import app.thelauncher.stream.Candidate
+import app.thelauncher.stream.Found
+import app.thelauncher.stream.Title
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import nl.ndat.tvlauncher.R
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+interface TitleActions {
+	fun play(item: HeroItem, season: Int?, episode: Int?, fromStart: Boolean = false, pick: String? = null)
+	fun nuvio(item: HeroItem, season: Int?, episode: Int?)
+	fun service(item: HeroItem)
+	fun trailer(item: HeroItem, video: String?)
+	fun open(item: HeroItem)
+}
+
+/**
+ * Sections under each other, like Home: the title fills the screen, Down brings up the next
+ * section. Only one layer moves, so nothing is measured or composed again while it does.
+ */
+@Composable
+fun TitleScreen(details: TitleDetails, loaded: Boolean, visit: Int, openVersions: Boolean, actions: TitleActions) {
+	val context = LocalContext.current
+	val item = details.item
+	val playFocus = remember { FocusRequester() }
+	var section by remember { mutableIntStateOf(0) }
+	val tops = remember { mutableStateMapOf<Int, Float>() }
+	val density = LocalDensity.current
+	val offset = animateFloatAsState(
+		if (section == 0) 0f else (tops[section] ?: 0f) - with(density) { 56.dp.toPx() },
+		tween(LauncherMotion.ScreenSlide, easing = LauncherMotion.EaseInOut), label = "sections",
+	)
+	val dim = animateFloatAsState(if (section == 0) 0f else 0.72f, tween(LauncherMotion.ScreenSlide), label = "dim")
+	LaunchedEffect(Unit) { requestWithRetry(playFocus) }
+
+	// Frosted buttons, from this title's own picture.
+	var frost by remember { mutableStateOf<ImageBitmap?>(null) }
+	var tone by remember { mutableStateOf(0f) }
+	LaunchedEffect(item.backdropUrl) {
+		val url = item.backdropUrl ?: return@LaunchedEffect
+		frost = runCatching { Frost.forScreen(context, url) }.getOrNull()
+		tone = Frost.tone(url) ?: 0f
+	}
+
+	CompositionLocalProvider(LocalFrost provides frost, LocalGlassTone provides tone) {
+		Box(Modifier.fillMaxSize().background(LauncherColors.Black)) {
+			HeroBackdrop(item, Modifier.fillMaxSize())
+			Box(Modifier.fillMaxSize().graphicsLayer { alpha = dim.value }.background(LauncherColors.Black))
+			Column(
+				Modifier
+					.fillMaxWidth()
+					.wrapContentHeight(Alignment.Top, unbounded = true)
+					.graphicsLayer { translationY = -offset.value },
+			) {
+				@Composable fun part(index: Int, content: @Composable () -> Unit) = Box(
+					Modifier
+						.fillMaxWidth()
+						.onPlaced { tops[index] = it.positionInParent().y }
+						.onFocusChanged { if (it.hasFocus) section = index },
+				) { content() }
+
+				val more = details.episodes.isNotEmpty() || details.cast.isNotEmpty() || details.similar.isNotEmpty()
+				part(0) { Hero(details, visit, openVersions, playFocus, actions, Modifier.height(if (more) 474.dp else 540.dp)) }
+				if (item.type != "movie" && details.episodes.isNotEmpty()) part(1) { Episodes(details, visit, actions) }
+				if (details.cast.isNotEmpty()) part(2) {
+					Section(L10n.tr(R.string.title_cast)) { itemsIndexed(details.cast) { _, p -> PersonCard(p) } }
+				}
+				if (details.similar.isNotEmpty()) part(3) {
+					Section(L10n.tr(R.string.title_similar)) { itemsIndexed(details.similar, key = { _, i -> i.id }) { _, i -> PosterCard(i, { actions.open(i) }) } }
+				}
+				Spacer(Modifier.height(LauncherSpacing.XLarge))
+			}
+		}
+	}
+}
+
+@Composable
+private fun Hero(details: TitleDetails, visit: Int, openVersions: Boolean, playFocus: FocusRequester, actions: TitleActions, modifier: Modifier) {
+	val context = LocalContext.current
+	val scope = rememberCoroutineScope()
+	val item = details.item
+	val ours = remember(visit) { Playback.ready(context) }
+	val nuvio = remember(visit) { Trailers.nuvioInstalled(context) }
+	val watched by remember { Repos.history(context).items }.collectAsState()
+	val fromSimkl by remember { Repos.simkl(context).items }.collectAsState()
+	val resume = remember(item.id, visit, watched, fromSimkl) { Playback.resumePoint(context, item.id) }
+	val next = Playback.episodeToPlay(details, resume)
+	val title = Title(item.id, next?.first, next?.second, details.minutes, details.original)
+	val preparing by remember { Repos.preparer(context).items }.collectAsState()
+	val getting = preparing.firstOrNull { it.id == title.id && !it.ready && !it.failed }
+	var menu by remember { mutableStateOf(false) }
+	var versions by remember { mutableStateOf(openVersions) }
+
+	Column(modifier.padding(horizontal = LauncherSpacing.SafeHorizontal).padding(top = LauncherSpacing.SafeVertical)) {
+		Spacer(Modifier.weight(1f))
+		Box(Modifier.height(96.dp).widthIn(max = 460.dp), contentAlignment = Alignment.BottomStart) { HeroTitle(item) }
+		Spacer(Modifier.height(14.dp))
+		Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+			listOfNotNull(
+				item.year,
+				item.genres.takeIf { it.isNotEmpty() }?.joinToString(", "),
+				item.runtime,
+				item.rating?.let { "IMDb $it" },
+			).forEach { BasicText(it, style = LauncherType.HeroMeta, maxLines = 1, color = { LauncherColors.TextPrimary.copy(alpha = 0.85f) }) }
+		}
+		Spacer(Modifier.height(8.dp))
+		BasicText(item.description.orEmpty(), Modifier.width(520.dp), style = LauncherType.Body, minLines = 2, maxLines = 5, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextSecondary })
+		if (details.makers.isNotEmpty()) {
+			Spacer(Modifier.height(8.dp))
+			BasicText(L10n.tr(if (item.type == "movie") R.string.title_directed_by else R.string.title_made_by, details.makers.joinToString(", ")), Modifier.width(520.dp), style = LauncherType.Label, maxLines = 1, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextTertiary })
+		}
+		Spacer(Modifier.height(18.dp))
+		Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LauncherSpacing.Medium)) {
+			val service = item.watchOn?.let(StreamingServices::nameOf)
+			Box {
+				PillButton(
+					text = when {
+						getting != null -> L10n.tr(R.string.title_getting_ready, (getting.progress * 100).toInt())
+						ours -> playLabel(next, resume?.started == true)
+						nuvio -> L10n.tr(R.string.hero_play_in_nuvio)
+						service != null -> L10n.tr(R.string.hero_watch_on, service)
+						else -> L10n.tr(R.string.hero_trailer)
+					},
+					onClick = {
+						when {
+							ours -> actions.play(item, next?.first, next?.second)
+							nuvio -> actions.nuvio(item, next?.first, next?.second)
+							service != null -> actions.service(item)
+							else -> actions.trailer(item, details.trailer)
+						}
+					},
+					// Held: choices most people never need.
+					onLongClick = if (ours) ({ menu = true }) else null,
+					icon = LauncherIcons.Play,
+					modifier = Modifier.focusRequester(playFocus),
+				)
+				if (menu) {
+					val close = { menu = false }
+					AppMenu(
+						title = null,
+						entries = buildList {
+							add(MenuEntry(L10n.tr(R.string.title_start_over)) { close(); actions.play(item, next?.first, next?.second, fromStart = true) })
+							add(MenuEntry(L10n.tr(R.string.title_versions)) { close(); versions = true })
+							if (nuvio) add(MenuEntry(L10n.tr(R.string.title_open_in_nuvio)) { close(); actions.nuvio(item, next?.first, next?.second) })
+						},
+						onDismiss = close,
+					)
+				}
+			}
+			if (ours || nuvio || service != null) PillButton(L10n.tr(R.string.hero_trailer), { actions.trailer(item, details.trailer) })
+			var list by remember { mutableStateOf<Watchlist.State?>(null) }
+			LaunchedEffect(item.id, visit) { list = Watchlist.state(context, item) }
+			list?.takeIf { it.available }?.let { state ->
+				IconSquareButton(
+					icon = if (state.listed) LauncherIcons.Check else LauncherIcons.Add,
+					contentDescription = L10n.tr(if (state.listed) R.string.title_in_watchlist else R.string.title_add_to_watchlist),
+					onClick = { scope.launch { list = Watchlist.State(true, Watchlist.toggle(context, item, state.listed)) } },
+				)
+			}
+			if (resume?.started == true && getting == null && ours) app.thelauncher.designsystem.component.ProgressBar(resume.fraction, Modifier.width(120.dp))
+		}
+		Spacer(Modifier.height(20.dp))
+	}
+	if (versions) Versions(title, onPick = { versions = false; actions.play(item, next?.first, next?.second, pick = it.key) }, onClose = { versions = false })
+}
+
+private fun playLabel(episode: Pair<Int, Int>?, started: Boolean): String {
+	val verb = L10n.tr(if (started) R.string.title_resume else R.string.title_play)
+	return if (episode == null) verb else "$verb S${episode.first} E${episode.second}"
+}
+
+/** A full-bleed row with its heading; focused cards at either end are never clipped. */
+@Composable
+private fun Section(heading: String, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+	Column(Modifier.padding(bottom = 10.dp)) {
+		BasicText(heading, Modifier.padding(horizontal = LauncherSpacing.SafeHorizontal), style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
+		LazyRow(
+			Modifier.focusRestorer().focusGroup(),
+			contentPadding = PaddingValues(horizontal = LauncherSpacing.SafeHorizontal, vertical = 12.dp),
+			horizontalArrangement = Arrangement.spacedBy(14.dp),
+			content = content,
+		)
+	}
+}
+
+@Composable
+private fun Episodes(details: TitleDetails, visit: Int, actions: TitleActions) {
+	val context = LocalContext.current
+	val item = details.item
+	val watched by remember { Repos.history(context).items }.collectAsState()
+	val mine = watched.firstOrNull { it.item.id == item.id }
+	val resume = remember(item.id, visit, watched) { Playback.resumePoint(context, item.id) }
+	val next = Playback.episodeToPlay(details, resume)
+	val seasons = details.seasons
+	var season by remember(seasons) { mutableIntStateOf(next?.first?.takeIf { it in seasons } ?: seasons.first()) }
+	// Cinemeta's list at once; TMDB's texts and pictures when they arrive.
+	var episodes by remember(details, season) { mutableStateOf(details.episodes.filter { it.season == season }.sortedBy { it.number }) }
+	LaunchedEffect(details, season) { episodes = Repos.titles(context).season(details, season) }
+	val spoilerFree = remember(visit) { LauncherConfig(context).spoilerFree }
+	val dates = remember { DateTimeFormatter.ofPattern(if (L10n.serbian) "d. MMMM yyyy." else "d MMMM yyyy", L10n.dateLocale) }
+	var described by remember(season) { mutableStateOf<Episode?>(null) }
+	Column(Modifier.padding(bottom = 6.dp)) {
+		if (seasons.size > 1) {
+			LazyRow(
+				Modifier.focusRestorer().focusGroup(),
+				contentPadding = PaddingValues(horizontal = LauncherSpacing.SafeHorizontal, vertical = 6.dp),
+				horizontalArrangement = Arrangement.spacedBy(6.dp),
+			) {
+				itemsIndexed(seasons, key = { _, s -> s }) { _, s ->
+					Chip(if (s == 0) L10n.tr(R.string.title_specials) else L10n.tr(R.string.title_season, s), selected = s == season) { season = s }
+				}
+			}
+		} else {
+			BasicText(L10n.tr(R.string.title_episodes), Modifier.padding(horizontal = LauncherSpacing.SafeHorizontal), style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
+		}
+		val state = rememberLazyListState()
+		val current = episodes.indexOfFirst { next?.first == it.season && next?.second == it.number }
+		val currentFocus = remember { FocusRequester() }
+		LaunchedEffect(season, current) { state.scrollToItem(current.coerceAtLeast(0)) }
+		LazyRow(
+			Modifier.focusRestorer(if (current >= 0) currentFocus else FocusRequester.Default).focusGroup(),
+			state = state,
+			contentPadding = PaddingValues(horizontal = LauncherSpacing.SafeHorizontal, vertical = 12.dp),
+			horizontalArrangement = Arrangement.spacedBy(14.dp),
+		) {
+			itemsIndexed(episodes, key = { _, e -> "${e.season}:${e.number}" }) { index, e ->
+				val done = mine?.done?.contains("${e.season}:${e.number}") == true
+				val here = resume?.season == e.season && resume?.episode == e.number
+				val known = e.aired || e.airedAt == null
+				EpisodeCard(
+					episode = e,
+					caption = when {
+						!known -> e.airedAt?.let { L10n.tr(R.string.title_airs, dates.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()))) }
+						done -> L10n.tr(R.string.title_watched)
+						else -> (e.minutes ?: details.minutes)?.let(Durations::minutes)
+					},
+					progress = when { here && resume?.started == true -> resume?.fraction; done -> 1f; else -> null },
+					hidden = spoilerFree && !done,
+					onClick = {
+						if (known) {
+							if (Playback.ready(context)) actions.play(item, e.season, e.number) else if (Trailers.nuvioInstalled(context)) actions.nuvio(item, e.season, e.number)
+						}
+					},
+					modifier = Modifier
+						.then(if (index == current) Modifier.focusRequester(currentFocus) else Modifier)
+						.onFocusChanged { if (it.hasFocus) described = e.takeIf { !spoilerFree || done } },
+				)
+			}
+		}
+		BasicText(described?.overview.orEmpty(), Modifier.padding(horizontal = LauncherSpacing.SafeHorizontal).width(640.dp), style = LauncherType.Body, minLines = 3, maxLines = 3, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextSecondary })
+	}
+}
+
+@Composable
+private fun Chip(text: String, selected: Boolean, onSelect: () -> Unit) {
+	val source = remember { MutableInteractionSource() }
+	val progress by animateFocus(source)
+	val focused by source.collectIsFocusedAsState()
+	// Moving along the seasons shows them; a short rest first, so passing by loads nothing.
+	LaunchedEffect(focused) {
+		if (!focused || selected) return@LaunchedEffect
+		kotlinx.coroutines.delay(250)
+		onSelect()
+	}
+	BasicText(
+		text,
+		Modifier
+			.drawBehind {
+				val rest = LauncherColors.White.copy(alpha = if (selected) 0.18f else 0f)
+				drawRoundRect(lerp(rest, LauncherColors.White, progress), cornerRadius = CornerRadius(LauncherRadius.Button.toPx()))
+			}
+			.tvClickable(source, onClick = onSelect)
+			.padding(horizontal = 14.dp, vertical = 7.dp),
+		style = LauncherType.Button,
+		maxLines = 1,
+		color = { lerp(if (selected) LauncherColors.TextPrimary else LauncherColors.TextSecondary, LauncherColors.OnFocus, progress) },
+	)
+}
+
+/** Every version that can play now, best first. Quality first, the file's own name small below. */
+@Composable
+private fun Versions(title: Title, onPick: (Candidate) -> Unit, onClose: () -> Unit) {
+	val context = LocalContext.current
+	var found by remember { mutableStateOf<Found?>(null) }
+	var failed by remember { mutableStateOf(false) }
+	LaunchedEffect(title) {
+		try {
+			found = Repos.streamFinder(context).find(title)
+		} catch (e: CancellationException) {
+			throw e
+		} catch (e: Exception) {
+			failed = true
+		}
+	}
+	Popup(Alignment.CenterEnd, onDismissRequest = onClose, properties = PopupProperties(focusable = true, dismissOnBackPress = true)) {
+		val first = remember { FocusRequester() }
+		LaunchedEffect(found) { requestWithRetry(first) }
+		Column(Modifier.fillMaxHeight().width(400.dp).background(LauncherColors.Tile).padding(horizontal = LauncherSpacing.XLarge, vertical = LauncherSpacing.SafeVertical)) {
+			BasicText(L10n.tr(R.string.title_versions), Modifier.padding(bottom = 10.dp), style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
+			val list = found?.ready.orEmpty()
+			if (list.isEmpty()) {
+				// Focusable, so Back reaches this panel while it's still looking.
+				val source = remember { MutableInteractionSource() }
+				BasicText(
+					L10n.tr(when { failed -> R.string.player_failed; found == null -> R.string.title_looking; else -> R.string.player_nothing_ready }),
+					Modifier.focusRequester(first).tvClickable(source, onClick = onClose),
+					style = LauncherType.Body, color = { LauncherColors.TextSecondary },
+				)
+			} else LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+				itemsIndexed(list.take(40)) { index, c -> VersionRow(c, if (index == 0) Modifier.focusRequester(first) else Modifier) { onPick(c) } }
+			}
+		}
+	}
+}
+
+@Composable
+private fun VersionRow(c: Candidate, modifier: Modifier, onClick: () -> Unit) {
+	val source = remember { MutableInteractionSource() }
+	val progress by animateFocus(source)
+	Column(
+		modifier
+			.fillMaxWidth()
+			.drawBehind { drawRoundRect(LauncherColors.White.copy(alpha = progress), cornerRadius = CornerRadius(LauncherRadius.Button.toPx())) }
+			.tvClickable(source, onClick = onClick)
+			.padding(horizontal = 12.dp, vertical = 8.dp),
+	) {
+		val r = c.release
+		val summary = listOfNotNull(
+			r.height?.let { if (it >= 2160) "4K" else "${it}p" },
+			if (r.hdr) (if (r.dolbyVisionOnly) "Dolby Vision" else "HDR") else null,
+			r.codec?.let { when (it) { "hevc" -> "H.265"; "avc" -> "H.264"; else -> "AV1" } },
+			r.audio.firstOrNull()?.uppercase(),
+			r.size?.let { String.format(java.util.Locale.ROOT, "%.1f GB", it / 1_073_741_824.0) },
+		).joinToString(" · ")
+		BasicText(summary.ifEmpty { c.name }, style = LauncherType.Button, maxLines = 1, color = { lerp(LauncherColors.TextPrimary, LauncherColors.OnFocus, progress) })
+		BasicText(c.videoName, style = LauncherType.CardSubtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, color = { lerp(LauncherColors.TextTertiary, LauncherColors.OnFocus, progress) })
+	}
+}

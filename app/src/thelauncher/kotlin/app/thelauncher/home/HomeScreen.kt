@@ -77,6 +77,7 @@ interface HomeActions {
 	fun playHero(item: HeroItem)
 	fun infoHero(item: HeroItem)
 	fun openProgress(item: ProgressItem)
+	fun openSearch()
 	fun connectSimkl()
 	fun openSpotify()
 	fun resumeVideo(video: NowPlaying.VideoPaused)
@@ -92,6 +93,9 @@ data class HomeMedia(
 	val simkl: SimklState = SimklState.Off,
 	/** Hero priority: Nuvio paused > Spotify playing > Top picks carousel. */
 	val nowPlaying: NowPlaying = NowPlaying.None,
+	/** Our own player is set up: Play and Info are ours. */
+	val playerOn: Boolean = false,
+	val search: Boolean = false,
 ) {
 	/**
 	 * Show the row only when there's something to continue (or a Simkl sign-in in progress). Without
@@ -314,7 +318,7 @@ fun HomeRoot(
 private const val PreDreamMs = 8_000L
 
 /** Focus targets may not be composed in the very first frame (e.g. lazy grid items). */
-private suspend fun requestWithRetry(requester: FocusRequester) {
+internal suspend fun requestWithRetry(requester: FocusRequester) {
 	repeat(10) {
 		// requestFocus() returns false (or throws, depending on Compose version) when not attached yet.
 		val result: Any? = runCatching { requester.requestFocus() }.getOrNull()
@@ -465,7 +469,7 @@ private fun HomeContent(
 				)
 			}
 			// Dock position (Launcher settings): in the top bar, or below the hero where it's easier to reach.
-			TopBar(weather = weather, weatherFocus = weatherFocus, onWeatherClick = onOpenWeather) { if (!dockBelowHero) dockRow() }
+			TopBar(weather = weather, weatherFocus = weatherFocus, onWeatherClick = onOpenWeather, onSearch = if (media.search) actions::openSearch else null) { if (!dockBelowHero) dockRow() }
 			// The hero takes all the space the Continue watching row (pinned to the bottom) leaves.
 			Spacer(Modifier.weight(1f))
 			Column(Modifier.graphicsLayer { translationY = shift.value }) {
@@ -490,6 +494,7 @@ private fun HomeContent(
 						mainButtonFocus = heroFocus,
 						onPlay = onPlayHero,
 						onInfo = onInfoHero,
+						playerOn = media.playerOn,
 						onDownFromButtons = { if (!media.showsContinueRow && !dockBelowHero) { onOpenAllApps(); true } else false },
 					)
 				} else {

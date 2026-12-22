@@ -64,6 +64,26 @@ class LauncherConfig(context: Context) {
 	val extraAddons: List<String> get() = prefs.getString("extra_addons", null).orEmpty()
 		.lines().map { it.trim() }.filter { it.startsWith("https://") }.take(5)
 
+	/** The user's stream addons, one manifest URL per line. None are built in or suggested. */
+	val streamAddons: List<String> get() = prefs.getString("stream_addons", null).orEmpty()
+		.lines().map { it.trim() }.filter { it.startsWith("https://") }.distinct().take(5)
+
+	/** The user's subtitle addons, asked after what's in the file and OpenSubtitles. */
+	val subtitleAddons: List<String> get() = prefs.getString("subtitle_addons", null).orEmpty()
+		.lines().map { it.trim() }.filter { it.startsWith("https://") }.distinct().take(5)
+
+	/** Search on Home and on the remote's search button. */
+	val search: Boolean get() = on("search")
+
+	/** At the end of an episode the next one starts by itself (after a countdown). */
+	val nextEpisode: Boolean get() = on("next_episode")
+
+	/** "auto" (only when the audio is in another language), "always" or "off". */
+	val subtitleMode: String get() = raw("subtitles")?.takeIf { it in SUBTITLE_MODES } ?: "auto"
+
+	/** 1 = the TV's own caption size. */
+	val subtitleScale: Float get() = when (raw("subtitle_size")) { "small" -> 0.8f; "large" -> 1.25f; "huge" -> 1.5f; else -> 1f }
+
 	/** "Popular on Netflix / HBO Max / …" slides for streaming apps installed on this TV. */
 	val serviceSlides: Boolean get() = on("service_slides")
 
@@ -158,6 +178,8 @@ class LauncherConfig(context: Context) {
 		const val KEY_YT_CAMOUFLAGE = "youtube_camouflage"
 		const val KEY_SPOILER_FREE = "spoiler_free"
 		val PLAY_BUTTON = listOf("service", "nuvio", "nuvio_only")
+		val SUBTITLE_MODES = listOf("auto", "always", "off")
+		val SUBTITLE_SIZES = listOf("small", "normal", "large", "huge")
 		/** Keys whose change means the hero must be fetched / enriched again. */
 		val HERO_KEYS = setOf(
 			KEY_CATALOG_URL, KEY_CATALOG_NAME, KEY_TMDB, "translator_key", "translator_region",
@@ -178,6 +200,22 @@ class LauncherConfig(context: Context) {
 			"youtube_camouflage" to KEY_YT_CAMOUFLAGE,
 			"spoiler_free" to KEY_SPOILER_FREE,
 			"extra_addons" to "extra_addons",
+			"stream_addons" to "stream_addons",
+			// "on": also list cinema recordings, 3D, upscales and what this TV can't play.
+			"show_all_streams" to "show_all_streams",
+			// "on": remove what the launcher added to TorBox, 30 days after it was last played.
+			"torbox_cleanup" to "torbox_cleanup",
+			// Player: languages are "auto", "original" (audio) or two letters; the rest "on"/"off".
+			"subtitle_addons" to "subtitle_addons",
+			"audio_language" to "audio_language",
+			"subtitles" to "subtitles",
+			"subtitle_language" to "subtitle_language",
+			"subtitle_size" to "subtitle_size",
+			"online_subtitles" to "online_subtitles",
+			// "force": the TV switches to the film's 24 pictures a second even with a short black screen.
+			"frame_rate" to "frame_rate",
+			"next_episode" to "next_episode",
+			"search" to "search",
 			"service_slides" to "service_slides",
 			"watch_on" to "watch_on",
 			// "service" (default), "nuvio" or "nuvio_only".

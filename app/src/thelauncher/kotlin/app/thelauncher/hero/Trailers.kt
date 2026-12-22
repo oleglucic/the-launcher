@@ -6,14 +6,14 @@ import android.net.Uri
 import app.thelauncher.icons.IconDatabase
 import timber.log.Timber
 
-/** Hero without Nuvio: "Trailer" searches YouTube for the title's trailer. */
+/** Trailers on YouTube: the exact one when its [open] video id is known, else a search for it. */
 object Trailers {
 	fun nuvioInstalled(context: Context): Boolean =
 		runCatching { context.packageManager.getApplicationInfo(IconDatabase.NUVIO, 0).enabled }.getOrDefault(false)
 
-	fun open(context: Context, item: HeroItem) {
+	fun open(context: Context, item: HeroItem, video: String? = null) {
 		val query = listOfNotNull(item.title, item.year, "trailer").joinToString(" ")
-		val uri = Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(query))
+		val uri = Uri.parse(if (video != null) "https://www.youtube.com/watch?v=" + Uri.encode(video) else "https://www.youtube.com/results?search_query=" + Uri.encode(query))
 		val pm = context.packageManager
 		// TizenTube first (it's YouTube on these TVs), then the stock app, then anything that opens it.
 		val intent = listOf(IconDatabase.TIZENTUBE, IconDatabase.STOCK_YOUTUBE, null)

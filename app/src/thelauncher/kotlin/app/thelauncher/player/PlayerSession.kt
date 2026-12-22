@@ -2,6 +2,8 @@ package app.thelauncher.player
 
 import android.app.ActivityManager
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -15,6 +17,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
@@ -26,18 +29,38 @@ import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import app.thelauncher.diag.Diagnostics
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import timber.log.Timber
 
-/** One way to play the title. Links can carry account tokens: never log or report [url]. */
-data class Stream(val url: String)
+/**
+ * One way to play the title. [link] makes the address when this stream's turn comes (debrid links
+ * expire). Addresses can carry account tokens: never log or report them.
+ */
+class Stream(val height: Int = 0, val name: String = "", val link: suspend () -> String)
 
 /**
  * Plays the first of [streams] that works. When one can't start, breaks or keeps stalling, the
  * next one takes over at the same position. Survives the screen going away: [stop] frees the
- * decoder and memory, [start] picks up where it was.
+ * decoder and memory, [start] picks up where it was. Nothing is remembered about streams that
+ * failed once the film is closed.
  */
 @OptIn(UnstableApi::class)
-class PlayerSession(private val context: Context, private val streams: List<Stream>, private var positionMs: Long = 0L) {
+class PlayerSession(
+	private val context: Context,
+	private val streams: List<Stream>,
+	private var positionMs: Long = 0L,
+	/** Where to start as a share of the length, when only that is known (Simkl). */
+	private var fraction: Float = 0f,
+	private val audioLanguages: List<String> = emptyList(),
+	/** The screen follows the film's frame rate, even with a short black screen (a setting). */
+	val forceFrameRate: Boolean = false,
+) {
 	var player by mutableStateOf<ExoPlayer?>(null)
 		private set
 	var index by mutableIntStateOf(0)
@@ -48,13 +71,34 @@ class PlayerSession(private val context: Context, private val streams: List<Stre
 		private set
 	var ended by mutableStateOf(false)
 		private set
+	/** The internet is gone: waiting for it to come back. */
+	var reconnecting by mutableStateOf(false)
+		private set
 	/** Every stream was tried and none plays. */
 	var failed by mutableStateOf(false)
 		private set
 	var tracks by mutableStateOf(Tracks.EMPTY)
 		private set
 
+	/** Meant to play: true through short loading, false when paused, ended or not started yet. */
+	var watching by mutableStateOf(false)
+		private set
+	/** Pictures a second; 0 when the file doesn't say. */
+	var frameRate by mutableStateOf(0f)
+		private set
+	var onTracks: ((Tracks) -> Unit)? = null
+	val streamName: String get() = streams.getOrNull(index)?.name.orEmpty()
+
+	/** False while another app covers us: a decoder lost then says nothing about the stream. */
+	var inFront = true
+
 	private val main = Handler(Looper.getMainLooper())
+	private val scope = MainScope()
+	private var opening: Job? = null
+	private var offlineSince = 0L
+	/** A film played while Android said "no internet" (its check is blocked on some networks): don't believe it. */
+	private var worksUnchecked = false
+	private var droppedFrames = 0
 	private var wantPlay = true
 	private var openedAt = 0L
 	private var firstFrame = false
@@ -65,6 +109,8 @@ class PlayerSession(private val context: Context, private val streams: List<Stre
 	/** When playback ran dry by itself (not after a seek), for "keeps stalling". */
 	private val stalls = ArrayDeque<Long>()
 	private var lastSeekAt = 0L
+	/** Chosen tracks, kept while the player itself is rebuilt. */
+	private var selection: TrackSelectionParameters? = null
 
 	val position: Long get() = player?.takeIf { it.playbackState != Player.STATE_IDLE }?.currentPosition ?: positionMs
 	val duration: Long get() = player?.duration?.takeIf { it != C.TIME_UNSET } ?: 0L
@@ -76,6 +122,7 @@ class PlayerSession(private val context: Context, private val streams: List<Stre
 		player = p
 		p.addListener(listener)
 		p.addAnalyticsListener(analytics)
+		p.playWhenReady = wantPlay
 		open(p)
 		lastTick = SystemClock.elapsedRealtime()
 		main.post(tick)
@@ -84,13 +131,32 @@ class PlayerSession(private val context: Context, private val streams: List<Stre
 	fun stop() {
 		val p = player ?: return
 		main.removeCallbacks(tick)
+		opening?.cancel()
 		remember(p)
 		wantPlay = p.playWhenReady
+		selection = p.trackSelectionParameters
+		watching = false
 		player = null
 		p.release()
 		if (playedMs > 0) Diagnostics.timing("player_minutes", playedMs / 60_000)
 		playedMs = 0
 		playing = false
+	}
+
+	/** For good: the screen is closing. */
+	fun release() {
+		stop()
+		scope.cancel()
+	}
+
+	/** "Try again" after everything failed: from the best stream, at the same position. */
+	fun retry() {
+		if (!failed) return
+		failed = false
+		index = 0
+		retried = false
+		wantPlay = true
+		start()
 	}
 
 	fun togglePlay() = setPlay(!(player?.playWhenReady ?: false))
@@ -130,6 +196,13 @@ class PlayerSession(private val context: Context, private val streams: List<Stre
 			)
 			.setHandleAudioBecomingNoisy(true)
 			.build()
+			.apply {
+				trackSelectionParameters = selection ?: trackSelectionParameters.buildUpon()
+					.setPreferredAudioLanguages(*audioLanguages.toTypedArray())
+					.setIgnoredTextSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+					.build()
+				if (forceFrameRate) videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
+			}
 	}
 
 	private fun open(p: ExoPlayer) {
@@ -137,24 +210,68 @@ class PlayerSession(private val context: Context, private val streams: List<Stre
 		openedAt = SystemClock.elapsedRealtime()
 		bufferingSince = openedAt
 		firstFrame = false
+		droppedFrames = 0
 		buffering = true
 		ended = false
 		stalls.clear()
-		p.setSeekParameters(SeekParameters.PREVIOUS_SYNC)
-		p.setMediaItem(MediaItem.fromUri(stream.url), positionMs)
-		p.playWhenReady = wantPlay
-		p.prepare()
 		Diagnostics.count("player_open")
+		opening?.cancel()
+		opening = scope.launch {
+			val url = try {
+				withTimeout(LINK_MS) { stream.link() }
+			} catch (e: TimeoutCancellationException) {
+				return@launch trouble("link_timeout", network = true)
+			} catch (e: CancellationException) {
+				throw e
+			} catch (e: Exception) {
+				return@launch trouble("no_link", network = e is java.io.IOException)
+			}
+			if (player !== p) return@launch
+			bufferingSince = SystemClock.elapsedRealtime()
+			p.setSeekParameters(SeekParameters.PREVIOUS_SYNC)
+			p.setMediaItem(MediaItem.fromUri(url), positionMs)
+			p.prepare()
+		}
 	}
 
-	private fun next(reason: String) {
+	/** What to do when the current stream stops working. */
+	private fun trouble(reason: String, network: Boolean) {
 		val p = player ?: return
 		remember(p)
-		wantPlay = p.playWhenReady
+		if (network && !online()) {
+			// Not the stream's fault: wait for the internet, then carry on with the same one.
+			if (offlineSince == 0L) offlineSince = SystemClock.elapsedRealtime()
+			reconnecting = true
+			bufferingSince = 0
+			return
+		}
+		// A hiccup or an expired link: the same stream once more with a fresh link, then the next.
+		if (network && !retried) {
+			retried = true
+			open(p)
+		} else {
+			next(reason)
+		}
+	}
+
+	private fun online(): Boolean {
+		val cm = context.getSystemService(ConnectivityManager::class.java)
+		val network = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+		return network.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) || worksUnchecked
+	}
+
+	private fun connected(): Boolean = context.getSystemService(ConnectivityManager::class.java).activeNetwork != null
+
+	/** Moves to the next stream, or to the next one no taller than [maxHeight]. */
+	private fun next(reason: String, maxHeight: Int = Int.MAX_VALUE) {
+		val p = player ?: return
+		val target = (index + 1 until streams.size).firstOrNull { streams[it].height <= maxHeight }
+		if (target == null && maxHeight != Int.MAX_VALUE) return // nothing lighter: keep playing this one
+		remember(p)
 		Diagnostics.count("player_switch:$reason")
 		Timber.i("Player: stream %d of %d dropped (%s)", index + 1, streams.size, reason)
-		if (index + 1 >= streams.size) return fail()
-		index++
+		if (target == null) return fail()
+		index = target
 		retried = false
 		open(p)
 	}
@@ -162,8 +279,15 @@ class PlayerSession(private val context: Context, private val streams: List<Stre
 	private fun fail() {
 		failed = true
 		buffering = false
+		reconnecting = false
+		offlineSince = 0
 		Diagnostics.count("player_failed")
 		stop()
+	}
+
+	private fun updateWatching() {
+		val p = player
+		watching = p != null && firstFrame && p.playWhenReady && p.playbackState != Player.STATE_ENDED && p.playbackState != Player.STATE_IDLE
 	}
 
 	private fun remember(p: ExoPlayer) {
@@ -180,10 +304,24 @@ class PlayerSession(private val context: Context, private val streams: List<Stre
 				remember(p)
 			}
 			lastTick = now
+			if (reconnecting) {
+				if (online()) {
+					reconnecting = false
+					offlineSince = 0
+					open(p)
+				} else if (now - offlineSince > OFFLINE_MS) {
+					return fail()
+				} else if (connected() && now - openedAt > 10_000) {
+					open(p) // Android's check can be wrong: see for ourselves
+				}
+			}
 			if (p.playbackState == Player.STATE_BUFFERING && p.playWhenReady && bufferingSince > 0) {
 				val limit = if (firstFrame) STALL_MS else START_MS
 				// Only when there's something to switch to: a slow stream beats no stream.
-				if (now - bufferingSince > limit && index + 1 < streams.size) next(if (firstFrame) "stalled" else "slow_start")
+				if (now - bufferingSince > limit) {
+					if (!online()) trouble("offline", network = true)
+					else if (index + 1 < streams.size) next(if (firstFrame) "stalled" else "slow_start")
+				}
 			}
 			main.postDelayed(this, 1_000)
 		}
@@ -192,12 +330,28 @@ class PlayerSession(private val context: Context, private val streams: List<Stre
 	private val listener = object : Player.Listener {
 		override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
 
-		override fun onTracksChanged(t: Tracks) { tracks = t }
+		override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { updateWatching() }
+
+		override fun onTracksChanged(t: Tracks) {
+			tracks = t
+			frameRate = t.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }
+				?.let { g -> (0 until g.length).firstOrNull(g::isTrackSelected)?.let { g.getTrackFormat(it).frameRate } }?.takeIf { it > 0 } ?: 0f
+			onTracks?.invoke(t)
+		}
 
 		override fun onPlaybackStateChanged(state: Int) {
 			val now = SystemClock.elapsedRealtime()
 			buffering = state == Player.STATE_BUFFERING
 			ended = state == Player.STATE_ENDED
+			updateWatching()
+			if (state == Player.STATE_READY && fraction > 0f && duration > 0) {
+				val at = (duration * fraction).toLong()
+				fraction = 0f
+				lastSeekAt = now
+				player?.seekTo(at)
+				positionMs = at
+				return
+			}
 			if (state == Player.STATE_READY) retried = false
 			if (state != Player.STATE_BUFFERING) {
 				bufferingSince = 0
@@ -216,18 +370,14 @@ class PlayerSession(private val context: Context, private val streams: List<Stre
 			// Code names only: the message can contain the link.
 			Diagnostics.count("player_error:" + error.errorCodeName)
 			Timber.w("Player: %s", error.errorCodeName)
+			// Bad status after it played: usually an expired link, so a fresh one deserves a try.
 			val network = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
-				error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+				error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
+				error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && firstFrame
 			main.post {
-				val p = player ?: return@post
-				// A Wi-Fi hiccup isn't the stream's fault: same one once more, then the next.
-				if (network && !retried) {
-					remember(p)
-					retried = true
-					open(p)
-				} else {
-					next("error")
-				}
+				if (player == null) return@post
+				// Live TV (or anything else) took the decoder: come back to this stream when we're in front.
+				if (!inFront) stop() else trouble("error", network)
 			}
 		}
 	}
@@ -236,11 +386,21 @@ class PlayerSession(private val context: Context, private val streams: List<Stre
 		override fun onRenderedFirstFrame(eventTime: AnalyticsListener.EventTime, output: Any, renderTimeMs: Long) {
 			if (firstFrame) return
 			firstFrame = true
+			if (!online()) worksUnchecked = true
+			reconnecting = false
+			offlineSince = 0
+			updateWatching()
 			Diagnostics.timing("player_first_frame_ms", SystemClock.elapsedRealtime() - openedAt)
 		}
 
 		override fun onDroppedVideoFrames(eventTime: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
 			Diagnostics.count("player_dropped_frames", droppedFrames.toLong())
+			// 4K safety net: too heavy for this TV in the first minute of playing → 1080p, for this film only.
+			this@PlayerSession.droppedFrames += droppedFrames
+			val stream = streams.getOrNull(index) ?: return
+			if (stream.height > 1080 && this@PlayerSession.droppedFrames > MAX_DROPPED && SystemClock.elapsedRealtime() - openedAt < 70_000) {
+				main.post { if (streams.getOrNull(index) === stream) next("too_heavy", maxHeight = 1080) }
+			}
 		}
 
 		override fun onVideoDecoderInitialized(eventTime: AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) {
@@ -254,5 +414,10 @@ class PlayerSession(private val context: Context, private val streams: List<Stre
 		const val STALL_MS = 12_000L
 		const val STALL_WINDOW_MS = 180_000L
 		const val MAX_STALLS = 4
+		/** A link can need TorBox to add the release first. */
+		const val LINK_MS = 15_000L
+		const val OFFLINE_MS = 120_000L
+		/** About 2 s of a 24 fps film. */
+		const val MAX_DROPPED = 48
 	}
 }

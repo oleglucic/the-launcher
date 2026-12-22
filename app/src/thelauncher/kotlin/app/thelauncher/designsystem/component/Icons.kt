@@ -34,6 +34,11 @@ object LauncherIcons {
 	val Accessibility: ImageVector = svg("accessibility", "M12,2c1.1,0 2,0.9 2,2s-0.9,2 -2,2 -2,-0.9 -2,-2 0.9,-2 2,-2zM21,9h-6v13h-2v-6h-2v6H9V9H3V7h18v2z")
 	val Home: ImageVector = svg("home", "M10,20v-6h4v6h5v-8h3L12,3 2,12h3v8z")
 
+	val Search: ImageVector = svg("search", "M15.5,14h-0.79l-0.28,-0.27C15.41,12.59 16,11.11 16,9.5 16,5.91 13.09,3 9.5,3S3,5.91 3,9.5 5.91,16 9.5,16c1.61,0 3.09,-0.59 4.23,-1.57l0.27,0.28v0.79l5,4.99L20.49,19l-4.99,-5zM9.5,14C7.01,14 5,11.99 5,9.5S7.01,5 9.5,5 14,7.01 14,9.5 11.99,14 9.5,14z")
+	val Add: ImageVector = svg("add", "M19,13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z")
+	val Check: ImageVector = svg("check", "M9,16.17L4.83,12l-1.42,1.41L9,19 21,7l-1.41,-1.41z")
+	val Backspace: ImageVector = svg("backspace", "M22,3H7c-0.69,0 -1.23,0.35 -1.59,0.88L0,12l5.41,8.11c0.36,0.53 0.9,0.89 1.59,0.89h15c1.1,0 2,-0.9 2,-2V5c0,-1.1 -0.9,-2 -2,-2zM19,15.59L17.59,17 14,13.41 10.41,17 9,15.59 12.59,12 9,8.41 10.41,7 14,10.59 17.59,7 19,8.41 15.41,12 19,15.59z")
+
 	/** Play: a full, slightly rounded triangle, nudged right so it looks optically centred. */
 	val Play: ImageVector = icon("play") {
 		moveTo(7.2f, 4.6f)

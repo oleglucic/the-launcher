@@ -2,6 +2,9 @@ package app.thelauncher.player
 
 import android.content.Context
 import android.content.Intent
+import android.media.MediaMetadata
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -12,9 +15,32 @@ import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import app.thelauncher.config.LauncherConfig
+import app.thelauncher.designsystem.L10n
 import app.thelauncher.designsystem.component.SelectKeys
+import app.thelauncher.diag.Diagnostics
+import app.thelauncher.hero.HeroItem
+import app.thelauncher.home.Repos
+import app.thelauncher.net.Http
+import app.thelauncher.stream.Files
+import app.thelauncher.stream.Lang
+import app.thelauncher.stream.Title
+import app.thelauncher.stream.TorBox
+import app.thelauncher.stream.TorBoxException
+import app.thelauncher.title.Episode
+import app.thelauncher.title.TitleDetails
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import nl.ndat.tvlauncher.R
 
 /** What the controls show; the activity turns remote keys into changes here. */
 class PlayerUi {
@@ -24,6 +50,9 @@ class PlayerUi {
 	var menu by mutableStateOf<TrackMenu?>(null)
 	/** Where a seek in progress will land; the player moves once the keys rest. */
 	var seekTarget by mutableStateOf<Long?>(null)
+	/** "Next episode" card, with the seconds left. */
+	var next by mutableStateOf<Episode?>(null)
+	var countdown by mutableIntStateOf(0)
 }
 
 enum class TrackMenu { Audio, Subtitles }
@@ -32,61 +61,287 @@ enum class TrackMenu { Audio, Subtitles }
 class PlayerActivity : ComponentActivity() {
 	private val main = Handler(Looper.getMainLooper())
 	private val ui = PlayerUi()
-	private lateinit var session: PlayerSession
+	private var session by mutableStateOf<PlayerSession?>(null)
+	private var subtitles by mutableStateOf<PlayerSubtitles?>(null)
+	/** Why nothing plays, in the user's words; null while looking or playing. */
+	private var message by mutableStateOf<String?>(null)
+	private var heading by mutableStateOf("")
 	/** Keys whose press we used: their release must not reach the focused button. */
 	private val taken = mutableSetOf<Int>()
 
+	private var item: HeroItem? = null
+	private var season: Int? = null
+	private var episode: Int? = null
+	private var following: Episode? = null
+	private var nextRefused = false
+	private var lookedAhead = false
+	private var title: Title? = null
+	private var reporter: WatchReporter? = null
+	private var loading: Job? = null
+	/** Where this title should start, kept while nothing plays yet. */
+	private var startAt = 0L
+	private var startShare = 0f
+	/** TorBox finished what we were waiting for: OK plays it. */
+	private var nowReady = false
+	private var mediaSession: MediaSession? = null
+
 	private val hide = Runnable {
-		if (session.playing && ui.menu == null && ui.seekTarget == null) {
+		if (session?.playing == true && ui.menu == null && ui.seekTarget == null) {
 			ui.visible = false
 			ui.onButtons = false
 		}
 	}
 	private val commitSeek = Runnable {
-		ui.seekTarget?.let(session::seekTo)
+		ui.seekTarget?.let { session?.seekTo(it) }
 		ui.seekTarget = null
 		keepVisible()
 	}
 
 	override fun onCreate(savedInstanceState: Bundle?) {
+		L10n.init(this)
 		super.onCreate(savedInstanceState)
-		val streams = intent.getStringArrayExtra(EXTRA_URLS).orEmpty().filter { it.startsWith("https://") }.map(::Stream)
-		if (streams.isEmpty()) return finish()
-		session = PlayerSession(applicationContext, streams, savedInstanceState?.getLong(EXTRA_POSITION) ?: intent.getLongExtra(EXTRA_POSITION, 0L))
+		Diagnostics.init(applicationContext)
+		// Films need the memory more than Home's pictures do; Home loads them again.
+		app.thelauncher.apps.Banners.clear()
+		app.thelauncher.images.Images.trim()
+		app.thelauncher.hero.BackdropComposer.clear()
+		readIntent(savedInstanceState)
 		onBackPressedDispatcher.addCallback(this) {
 			when {
 				ui.menu != null -> { ui.menu = null; keepVisible() }
-				ui.visible && session.playing -> { ui.visible = false; ui.onButtons = false }
+				ui.next != null -> { ui.next = null; nextRefused = true }
+				ui.visible && session?.playing == true -> { ui.visible = false; ui.onButtons = false }
 				else -> finish()
 			}
 		}
+		load(
+			savedInstanceState?.getLong(EXTRA_POSITION) ?: intent.getLongExtra(EXTRA_POSITION, 0L),
+			savedInstanceState?.getFloat(EXTRA_FRACTION) ?: intent.getFloatExtra(EXTRA_FRACTION, 0f),
+		)
+		lifecycleScope.launch {
+			repeatOnLifecycle(Lifecycle.State.STARTED) {
+				while (true) { delay(1_000); everySecond() }
+			}
+		}
 		setContent {
-			// Screen stays on only while something plays; paused, the screensaver may start.
-			LaunchedEffect(session.playing) {
-				if (session.playing) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+			val now = session
+			// Screen stays on only while something plays or loads; paused, the screensaver may start.
+			LaunchedEffect(now, now?.playing, message) {
+				if (message == null && (now == null || now.playing)) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 				else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 				keepVisible()
+				tellSystem()
 			}
-			LaunchedEffect(session.ended) { if (session.ended) finish() }
-			PlayerScreen(session, ui, intent.getStringExtra(EXTRA_TITLE).orEmpty())
+			LaunchedEffect(now, now?.ended) {
+				if (now?.ended != true) return@LaunchedEffect
+				reporter?.ended()
+				if (following != null && !nextRefused && LauncherConfig(this@PlayerActivity).nextEpisode) playNext() else finish()
+			}
+			LaunchedEffect(ui.menu) { if (ui.menu == TrackMenu.Subtitles) now?.let { subtitles?.look(it) } }
+			PlayerScreen(now, subtitles, ui, heading, message)
 		}
+	}
+
+	private fun readIntent(saved: Bundle?) {
+		fun number(key: String) = (saved?.getInt(key, -1) ?: intent.getIntExtra(key, -1)).takeIf { it >= 0 }
+		season = number(EXTRA_SEASON)
+		episode = number(EXTRA_EPISODE)
+		item = intent.getStringExtra(EXTRA_ITEM)?.let { runCatching { Http.json.decodeFromString(HeroItem.serializer(), it) }.getOrNull() }
+			?: intent.getStringExtra(EXTRA_IMDB)?.takeIf { IMDB.matches(it) }?.let { HeroItem(id = it, type = if (season == null) "movie" else "series", title = intent.getStringExtra(EXTRA_TITLE).orEmpty()) }
+		heading = item?.title ?: intent.getStringExtra(EXTRA_TITLE).orEmpty()
+	}
+
+	/** Finds the streams and starts playing. */
+	private fun load(positionMs: Long, fraction: Float) {
+		startAt = positionMs
+		startShare = fraction
+		message = null
+		nowReady = false
+		loading?.cancel()
+		loading = lifecycleScope.launch {
+			try {
+				val streams = testStreams()
+				if (streams != null) play(streams, null, positionMs, fraction) else open(positionMs, fraction)
+			} catch (e: CancellationException) {
+				throw e
+			} catch (e: Exception) {
+				// Never the message: it can hold an address.
+				Diagnostics.count("player_find_failed:" + ((e as? TorBoxException)?.code ?: e.javaClass.simpleName))
+				message = L10n.tr(R.string.player_failed)
+			}
+		}
+	}
+
+	private suspend fun open(positionMs: Long, fraction: Float) {
+		val given = item ?: run { message = L10n.tr(R.string.player_failed); return }
+		if (!Playback.ready(this)) { message = L10n.tr(R.string.player_not_set_up); return }
+		// Length, language and what comes next; the film doesn't wait long for them.
+		val details = withTimeoutOrNull(5_000) { Repos.titles(this@PlayerActivity).details(given) } ?: TitleDetails(given)
+		val item = details.item.also { this.item = it }
+		if (!item.id.startsWith("tt")) { message = L10n.tr(R.string.player_failed); return }
+		var at = positionMs
+		var share = fraction
+		if (item.type != "movie" && (season == null || episode == null)) {
+			val resume = Playback.resumePoint(this, item.id)
+			val which = Playback.episodeToPlay(details, resume)
+			season = which?.first
+			episode = which?.second
+			if (resume != null && resume.season == season && resume.episode == episode) { at = resume.positionMs; share = resume.fraction }
+		}
+		val s = season
+		val e = episode
+		following = if (s != null && e != null) details.after(s, e) else null
+		heading = if (s != null && e != null) listOfNotNull("${item.title} · S$s E$e", details.episode(s, e)?.name).joinToString(" · ") else item.title
+		val title = Title(item.id, s, e, details.minutes, details.original).also { this.title = it }
+		val finder = Repos.streamFinder(this)
+		val found = finder.find(title)
+		if (found.ready.isEmpty()) return prepare(item, title, found.unprepared, found.addonsAnswered)
+		Repos.preparer(this).remove(title.id)
+		reporter = WatchReporter(this, item, s, e, details.tmdb, following?.let { it.season to it.number })
+		play(finder.streams(found, title, intent.getStringExtra(EXTRA_PICK)), title, at, share)
+	}
+
+	private fun play(streams: List<Stream>, title: Title?, positionMs: Long, fraction: Float) {
+		if (streams.isEmpty()) { message = L10n.tr(R.string.player_nothing_ready); return }
+		val config = LauncherConfig(this)
+		val made = PlayerSession(
+			applicationContext, streams, positionMs, if (positionMs > 0) 0f else fraction,
+			audioLanguages = Lang.audio(config, title?.original), forceFrameRate = config.raw("frame_rate") == "force",
+		)
+		val texts = PlayerSubtitles(applicationContext, lifecycleScope, title)
+		made.onTracks = { texts.tracksChanged(made, it) }
+		subtitles = texts
+		session = made
+		if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) made.start()
+	}
+
+	/** Nothing can play at once: TorBox gets the best release ready, and this screen says how far it is. */
+	private suspend fun prepare(item: HeroItem, title: Title, unprepared: List<app.thelauncher.stream.Candidate>, answered: Boolean) {
+		if (unprepared.none { it.hash != null }) {
+			message = L10n.tr(if (answered) R.string.player_nothing_ready else R.string.player_failed)
+			return
+		}
+		val preparer = Repos.preparer(this)
+		preparer.prepare(item, title, unprepared)
+		preparer.items.collect { list ->
+			val mine = list.firstOrNull { it.id == title.id }
+			nowReady = mine?.ready == true
+			message = when {
+				mine == null || mine.failed -> L10n.tr(R.string.player_nothing_ready)
+				mine.ready -> { preparer.told(title.id); L10n.tr(R.string.player_ready_press_ok) }
+				else -> L10n.tr(R.string.player_getting_ready, (mine.progress * 100).toInt())
+			}
+		}
+	}
+
+	/** adb tests only (PlayerTest needs DUMP): plain addresses, or one release by its hash. */
+	private fun testStreams(): List<Stream>? {
+		intent.getStringArrayExtra(EXTRA_URLS)?.let { urls -> return urls.filter { it.startsWith("https://") }.map { url -> Stream { url } } }
+		val hash = intent.getStringExtra(EXTRA_HASH) ?: return null
+		val torBox = Repos.torBox(this)
+		return if (TorBox.HASH.matches(hash)) listOf(Stream { torBox.link(hash) { Files.pick(it, null, null, null) } }) else emptyList()
+	}
+
+	private fun everySecond() {
+		val s = session ?: return
+		val position = s.position
+		val duration = s.duration
+		reporter?.second(s.watching, position, duration)
+		val next = following ?: return
+		if (duration <= 0 || !s.watching) return
+		val left = duration - position
+		if (left < 180_000 && !lookedAhead) {
+			lookedAhead = true
+			title?.let { Repos.streamFinder(this).lookAhead(it.copy(season = next.season, episode = next.number, minutes = next.minutes ?: it.minutes), measure = false) }
+		}
+		if (left > CARD_MS) { ui.next = null; return }
+		if (nextRefused || !LauncherConfig(this).nextEpisode) return
+		if (ui.next == null) { ui.next = next; ui.countdown = COUNTDOWN } else if (--ui.countdown <= 0) playNext()
+	}
+
+	private fun playNext() {
+		val next = following ?: return
+		Diagnostics.count("player_next_episode")
+		reporter?.stopped()
+		reporter = null
+		session?.release()
+		session = null
+		subtitles = null
+		season = next.season
+		episode = next.number
+		following = null
+		nextRefused = false
+		lookedAhead = false
+		intent.removeExtra(EXTRA_PICK) // chosen for the other episode
+		ui.next = null
+		ui.menu = null
+		ui.seekTarget = null
+		load(0L, 0f)
+	}
+
+	/** Android's own idea of what plays: the Assistant, phone remotes and the TV's power handling use it. */
+	private fun tellSystem() {
+		val s = session
+		if (s == null || s.failed) { mediaSession?.release(); mediaSession = null; return }
+		val made = mediaSession ?: MediaSession(this, "TheLauncherPlayer").also { m ->
+			m.setCallback(object : MediaSession.Callback() {
+				override fun onPlay() { session?.setPlay(true) }
+				override fun onPause() { session?.setPlay(false) }
+				override fun onStop() { finish() }
+				override fun onSeekTo(pos: Long) { session?.seekTo(pos) }
+				override fun onSkipToNext() { playNext() }
+			}, main)
+			mediaSession = m
+		}
+		made.setMetadata(
+			MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, heading)
+				.putLong(MediaMetadata.METADATA_KEY_DURATION, s.duration).build(),
+		)
+		made.setPlaybackState(
+			PlaybackState.Builder()
+				.setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SEEK_TO or PlaybackState.ACTION_STOP or (if (following != null) PlaybackState.ACTION_SKIP_TO_NEXT else 0L))
+				.setState(if (s.playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED, s.position, 1f)
+				.build(),
+		)
+		made.isActive = true
 	}
 
 	override fun onStart() {
 		super.onStart()
-		if (::session.isInitialized) session.start()
+		session?.start()
+	}
+
+	override fun onResume() {
+		super.onResume()
+		session?.let { it.inFront = true; it.start() }
+	}
+
+	override fun onPause() {
+		session?.inFront = false
+		super.onPause()
 	}
 
 	override fun onStop() {
 		main.removeCallbacksAndMessages(null)
 		ui.seekTarget = null
-		if (::session.isInitialized) session.stop()
+		reporter?.stopped()
+		session?.stop()
+		mediaSession?.release()
+		mediaSession = null
 		super.onStop()
+	}
+
+	override fun onDestroy() {
+		session?.release()
+		super.onDestroy()
 	}
 
 	override fun onSaveInstanceState(outState: Bundle) {
 		super.onSaveInstanceState(outState)
-		if (::session.isInitialized) outState.putLong(EXTRA_POSITION, session.position)
+		outState.putInt(EXTRA_SEASON, season ?: -1)
+		outState.putInt(EXTRA_EPISODE, episode ?: -1)
+		outState.putLong(EXTRA_POSITION, session?.position ?: startAt)
+		outState.putFloat(EXTRA_FRACTION, if (session == null) startShare else 0f)
 	}
 
 	private fun keepVisible() {
@@ -100,6 +355,7 @@ class PlayerActivity : ComponentActivity() {
 	}
 
 	private fun seekBy(direction: Int, repeats: Int) {
+		val session = session ?: return
 		val length = session.duration
 		if (length <= 0) return show()
 		val step = when {
@@ -114,10 +370,14 @@ class PlayerActivity : ComponentActivity() {
 	}
 
 	override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-		if (!::session.isInitialized) return super.dispatchKeyEvent(event)
 		if (event.action == KeyEvent.ACTION_UP) return if (taken.remove(event.keyCode)) true else super.dispatchKeyEvent(event)
 		if (event.action != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)
-		if (use(event)) {
+		if (nowReady && message != null && event.keyCode in SelectKeys) {
+			taken += event.keyCode
+			if (event.repeatCount == 0) load(startAt, startShare)
+			return true
+		}
+		if (session?.let { use(it, event) } == true) {
 			taken += event.keyCode
 			return true
 		}
@@ -125,17 +385,27 @@ class PlayerActivity : ComponentActivity() {
 		return super.dispatchKeyEvent(event)
 	}
 
-	private fun use(event: KeyEvent): Boolean {
+	private fun use(session: PlayerSession, event: KeyEvent): Boolean {
 		val first = event.repeatCount == 0
 		when (event.keyCode) {
 			KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> { if (first) session.togglePlay(); show(); return true }
 			KeyEvent.KEYCODE_MEDIA_PLAY -> { session.setPlay(true); show(); return true }
 			KeyEvent.KEYCODE_MEDIA_PAUSE -> { session.setPlay(false); show(); return true }
 			KeyEvent.KEYCODE_MEDIA_STOP -> { finish(); return true }
+			KeyEvent.KEYCODE_MEDIA_NEXT -> { if (first) playNext(); return true }
 			KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { seekBy(1, event.repeatCount); return true }
 			KeyEvent.KEYCODE_MEDIA_REWIND -> { seekBy(-1, event.repeatCount); return true }
 		}
-		if (session.failed || ui.menu != null) return false
+		if (session.failed) {
+			if (event.keyCode !in SelectKeys) return false
+			if (first) session.retry()
+			return true
+		}
+		if (ui.menu != null) return false
+		if (ui.next != null && event.keyCode in SelectKeys) {
+			if (first) playNext()
+			return true
+		}
 		if (ui.onButtons) {
 			if (event.keyCode != KeyEvent.KEYCODE_DPAD_UP) return false
 			ui.onButtons = false
@@ -154,17 +424,31 @@ class PlayerActivity : ComponentActivity() {
 	}
 
 	companion object {
+		private const val EXTRA_ITEM = "item"
 		private const val EXTRA_URLS = "urls"
 		private const val EXTRA_TITLE = "title"
+		private const val EXTRA_HASH = "hash"
+		private const val EXTRA_IMDB = "imdb"
+		private const val EXTRA_SEASON = "season"
+		private const val EXTRA_EPISODE = "episode"
 		private const val EXTRA_POSITION = "position"
+		private const val EXTRA_FRACTION = "fraction"
+		private const val EXTRA_PICK = "pick"
+		private val IMDB = Regex("tt\\d{5,10}")
 		private const val HIDE_MS = 4_000L
 		private const val SEEK_REST_MS = 450L
+		/** The card comes this long before the end and counts down [COUNTDOWN] seconds. */
+		private const val CARD_MS = 15_000L
+		private const val COUNTDOWN = 10
 
-		/** [streams] best first; the rest take over when one fails. */
-		fun intent(context: Context, title: String, streams: List<Stream>, positionMs: Long = 0L): Intent =
+		/** Use [Playback.intent], which knows where to continue. */
+		internal fun intent(context: Context, item: HeroItem, season: Int?, episode: Int?, positionMs: Long, fraction: Float, pick: String?): Intent =
 			Intent(context, PlayerActivity::class.java)
-				.putExtra(EXTRA_URLS, streams.map { it.url }.toTypedArray())
-				.putExtra(EXTRA_TITLE, title)
+				.putExtra(EXTRA_ITEM, Http.json.encodeToString(HeroItem.serializer(), item))
+				.putExtra(EXTRA_SEASON, season ?: -1)
+				.putExtra(EXTRA_EPISODE, episode ?: -1)
 				.putExtra(EXTRA_POSITION, positionMs)
+				.putExtra(EXTRA_FRACTION, fraction)
+				.putExtra(EXTRA_PICK, pick)
 	}
 }

@@ -1,0 +1,78 @@
+package app.thelauncher.stream
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class StreamRankingTest {
+	private val gb = 1_073_741_824L
+	private val sound = setOf("aac", "ac3", "eac3", "opus", "flac")
+	/** Like the VOX: 1080p at most, HDR10, no DTS. */
+	private val small = TvAbilities(mapOf("hevc" to 1080, "avc" to 1080, "av1" to 1080), hevcTenBit = true, hdr = true, dolbyVision = false, audio = sound)
+	private val big = TvAbilities(mapOf("hevc" to 2160, "avc" to 1080, "av1" to 0), hevcTenBit = true, hdr = true, dolbyVision = false, audio = sound)
+	private val film = Title("tt0000001", minutes = 120)
+
+	private fun candidate(name: String, size: Long?) = Candidate("a".repeat(40), null, name, name, Release.parse(name, size = size))
+	private fun best(tv: TvAbilities, mbit: Double?, vararg c: Candidate) = Ranking.sort(c.toList(), tv, mbit, film).first().name
+
+	@Test fun readsAReleaseName() {
+		val r = Release.parse("Some.Film.2021.2160p.WEB-DL.DDP5.1.HDR.H.265-GRP.mkv")
+		assertEquals(2160, r.height); assertEquals("hevc", r.codec); assertTrue(r.hdr); assertFalse(r.dolbyVisionOnly)
+		assertEquals(setOf("eac3"), r.audio); assertEquals(4, r.source); assertFalse(r.junk)
+	}
+
+	@Test fun readsNumbersFromTheAddonsText() {
+		val r = Release.parse("Some.Film.2021.1080p.BluRay.x264.mkv", "\uD83D\uDC64 123 \uD83D\uDCBE 2.5 GB")
+		assertEquals(123, r.seeders); assertEquals((2.5 * gb).toLong(), r.size)
+	}
+
+	@Test fun junkIsJunkButTitlesAreNot() {
+		listOf("Film.2024.HDCAM.x264.mkv", "Film.2024.1080p.TS.x264.mkv", "Film.2024.1080p.3D.H-SBS.mkv", "Film.1999.2160p.AI.Upscaled.mkv")
+			.forEach { assertTrue(it, Release.parse(it).junk) }
+		listOf("Cam.2018.1080p.WEB-DL.mkv", "The.TS.Story.2020.1080p.WEB.mkv", "Film.2020.1080p.WEB-DL.ts", "Film.2020.1080p.DTS.mkv")
+			.forEach { assertFalse(it, Release.parse(it).junk) }
+	}
+
+	@Test fun dolbyVisionWithoutHdr10NeedsADolbyVisionTv() {
+		assertFalse(big.canShow(Release.parse("Film.2022.2160p.WEB-DL.DV.H.265.mkv")))
+		assertTrue(big.canShow(Release.parse("Film.2022.2160p.WEB-DL.DV.HDR.H.265.mkv")))
+	}
+
+	@Test fun neverAWrongEpisode() {
+		val season = listOf(RemoteFile(1, "Show/Show.S02E01.mkv", gb), RemoteFile(2, "Show/Show.S02E02.mkv", gb), RemoteFile(3, "Show/Sample/sample.S02E03.mkv", 1))
+		assertEquals(2, Files.pick(season, 2, 2, null)?.id)
+		assertNull(Files.pick(season, 2, 3, null))
+		assertNull(Files.pick(season, 1, 2, null))
+		assertNull(Files.pick(listOf(RemoteFile(1, "Show.S01E05.mkv", gb)), 1, 6, null))
+		assertEquals(1, Files.pick(listOf(RemoteFile(1, "Show.1x05.mkv", gb)), 1, 5, null)?.id)
+	}
+
+	@Test fun aFilmIsItsBiggestVideo() {
+		val files = listOf(RemoteFile(1, "Film/trailer.mkv", 9 * gb), RemoteFile(2, "Film/Film.mkv", 4 * gb), RemoteFile(3, "Film/info.txt", 10 * gb))
+		assertEquals(2, Files.pick(files, null, null, null)?.id)
+	}
+
+	@Test fun fourKOnlyWithTwiceTheSpeed() {
+		val uhd = candidate("Film.2021.2160p.WEB-DL.DDP5.1.HDR.H.265.mkv", 18 * gb) // about 21 Mbit/s
+		val fhd = candidate("Film.2021.1080p.WEB-DL.DDP5.1.H.264.mkv", 6 * gb) // about 7 Mbit/s
+		assertEquals(uhd.name, best(big, 60.0, fhd, uhd))
+		assertEquals(fhd.name, best(big, 35.0, fhd, uhd))
+		assertEquals(fhd.name, best(big, null, fhd, uhd)) // speed unknown: play safe
+		assertEquals(fhd.name, best(small, 200.0, fhd, uhd))
+	}
+
+	@Test fun aSlowLineGetsTheLightestFile() {
+		val heavy = candidate("Film.2021.1080p.BluRay.x264.mkv", 12 * gb)
+		val light = candidate("Film.2021.720p.WEB-DL.x264.mkv", 2 * gb)
+		assertEquals(light.name, best(small, 5.0, heavy, light))
+		assertEquals(light.name, best(small, 1.0, heavy, light))
+	}
+
+	@Test fun soundTheTvCantPlayGoesLast() {
+		val dts = candidate("Film.2021.1080p.BluRay.DTS.x264.mkv", 8 * gb)
+		val aac = candidate("Film.2021.720p.WEB-DL.AAC2.0.x264.mkv", 2 * gb)
+		assertEquals(aac.name, best(small, 100.0, dts, aac))
+	}
+}

@@ -19,8 +19,11 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 import timber.log.Timber
 import java.io.File
 import java.net.URLEncoder
@@ -64,17 +67,24 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 		else -> SimklState.SignedIn
 	}
 
+	/**
+	 * Signed in by a version that only asked to read: progress can't be sent until the user signs
+	 * in again (Simkl gives wider access only with a new sign-in).
+	 */
+	val needsReconnect: Boolean get() = token != null && !canWrite
+	private val canWrite: Boolean get() = prefs.getBoolean(KEY_WRITE, false)
+
 	private val token: String? get() = prefs.getString(KEY_TOKEN, null)
 
 	/**
-	 * Simkl AUTH V2 device flow (OAuth 2.0 device grant), read-only scope. Shows a code like
+	 * Simkl AUTH V2 device flow (OAuth 2.0 device grant), to read lists and send progress. Shows a code like
 	 * BDWP-HQPK to enter at simkl.com/pin; polls the token endpoint at Simkl's interval until
 	 * approved, expired (15 min) or cancelled (caller's scope). The device code is never shown
 	 * or logged.
 	 */
 	suspend fun signIn() {
 		val clientId = config.simklClientId ?: return
-		val (status, body) = Http.postForm("$API/oauth2/device?$APP", mapOf("client_id" to clientId, "scope" to "media:read"))
+		val (status, body) = Http.postForm("$API/oauth2/device?$APP", mapOf("client_id" to clientId, "scope" to "media:read media:write"))
 		check(status == 200) { "Simkl device request: HTTP $status ${oauthError(body)}" }
 		val device = Http.json.parseToJsonElement(body).jsonObject
 		val deviceCode = device.str("device_code") ?: error("No device code")
@@ -116,6 +126,8 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 			putString(KEY_TOKEN, access)
 			json.str("refresh_token")?.let { putString(KEY_REFRESH, it) } // non-rotating; keep existing if absent
 			putLong(KEY_EXPIRES, System.currentTimeMillis() + expiresIn * 1000)
+			// Simkl drops a scope it doesn't like without an error, so only its answer counts.
+			json.str("scope")?.let { putBoolean(KEY_WRITE, "media:write" in it) }
 		}
 	}
 
@@ -136,9 +148,54 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 	}
 
 	fun signOut() {
-		prefs.edit { remove(KEY_TOKEN); remove(KEY_REFRESH); remove(KEY_EXPIRES); remove(KEY_ACTIVITY) }
+		prefs.edit { remove(KEY_TOKEN); remove(KEY_REFRESH); remove(KEY_EXPIRES); remove(KEY_ACTIVITY); remove(KEY_WRITE) }
 		SimklLists.clear(appContext)
 		_state.value = currentState()
+	}
+
+	/** Sends pauses and stops from our player to Simkl (through [ProgressOutbox]). */
+	val progress = object : ProgressService {
+		override val id = "simkl"
+		override val connected: Boolean get() = token != null && config.simklClientId != null
+
+		override suspend fun send(action: String, watching: Watching, percent: Double): ProgressService.Reply {
+			val (code, body) = write("scrobble/$action", "&min_progress=${app.thelauncher.player.WatchHistory.DONE_PERCENT}", watching.body(percent, nested = false))
+				?: return ProgressService.Reply.SignIn
+			return when {
+				// 409: already marked as watched within the last hour.
+				code in 200..299 || code == 409 -> ProgressService.Reply.Done
+				code == 401 || code == 403 -> ProgressService.Reply.SignIn
+				// One change per account every 20 s, reported as a plain 400.
+				code == 400 && "RATE_LIMIT" in body -> ProgressService.Reply.Later
+				code == 400 || code == 404 || code == 422 -> ProgressService.Reply.Refused
+				else -> ProgressService.Reply.Later
+			}
+		}
+	}
+
+	/** Adds to "Plan to watch"; [undo] takes back what was added by mistake. */
+	suspend fun watchlist(imdb: String, type: String, undo: Boolean): Boolean {
+		val body = buildJsonObject {
+			put(if (type == "movie") "movies" else "shows", buildJsonArray {
+				add(buildJsonObject {
+					if (!undo) put("to", "plantowatch")
+					put("ids", buildJsonObject { put("imdb", imdb) })
+				})
+			})
+		}
+		return write(if (undo) "sync/history/remove" else "sync/add-to-list", "", body)?.first in 200..299
+	}
+
+	/** null: not signed in, or only allowed to read. */
+	private suspend fun write(path: String, query: String, body: JsonObject): Pair<Int, String>? {
+		val clientId = config.simklClientId ?: return null
+		if (!canWrite) return null
+		val token = validToken(clientId) ?: return null
+		return Http.request(
+			"POST", "$API/$path?client_id=$clientId&$APP$query",
+			headers = mapOf("simkl-api-key" to clientId, "Authorization" to "Bearer $token"),
+			body = body.toString().toByteArray(), contentType = "application/json",
+		)
 	}
 
 	private fun oauthError(body: String): String? = runCatching { Http.json.parseToJsonElement(body).jsonObject.str("error") }.getOrNull()
@@ -301,6 +358,7 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 		private const val KEY_EXPIRES = "expires_at"
 		private const val REFRESH_EARLY_MS = 24 * 60 * 60 * 1000L
 		private const val KEY_AT = "fetched_at"
+		private const val KEY_WRITE = "can_write"
 		private const val MIN_INTERVAL_MS = 60_000L
 		private const val MAX_ITEMS = 10
 	}

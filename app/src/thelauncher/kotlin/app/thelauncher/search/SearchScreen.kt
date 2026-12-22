@@ -1,0 +1,145 @@
+package app.thelauncher.search
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.thelauncher.designsystem.L10n
+import app.thelauncher.designsystem.LauncherColors
+import app.thelauncher.designsystem.LauncherRadius
+import app.thelauncher.designsystem.LauncherSpacing
+import app.thelauncher.designsystem.LauncherType
+import app.thelauncher.designsystem.component.animateFocus
+import app.thelauncher.designsystem.component.tvClickable
+import app.thelauncher.hero.HeroItem
+import app.thelauncher.home.Repos
+import app.thelauncher.home.requestWithRetry
+import app.thelauncher.settings.QrCode
+import app.thelauncher.title.PosterCard
+import kotlinx.coroutines.delay
+import nl.ndat.tvlauncher.R
+
+/** Letters on the left, results on the right, changing as you type. */
+@Composable
+fun SearchScreen(text: String, onText: (String) -> Unit, phoneUrl: String?, onOpen: (HeroItem) -> Unit) {
+	val context = LocalContext.current
+	val firstKey = remember { FocusRequester() }
+	val query = text.trim()
+	var popular by remember { mutableStateOf<List<HeroItem>>(emptyList()) }
+	/** null while the first answer is on its way. */
+	var results by remember { mutableStateOf<List<HeroItem>?>(null) }
+	var offline by remember { mutableStateOf(false) }
+	LaunchedEffect(Unit) {
+		requestWithRetry(firstKey)
+		popular = Repos.titles(context).popular()
+	}
+	LaunchedEffect(query) {
+		if (query.length < 2) { results = null; offline = false; return@LaunchedEffect }
+		delay(300) // a pause in typing
+		// The previous results stay until the new ones are here: no flicker between letters.
+		val found = Repos.titles(context).search(query)
+		offline = found == null
+		results = found.orEmpty()
+	}
+	Row(Modifier.fillMaxSize().background(LauncherColors.Black).padding(start = LauncherSpacing.SafeHorizontal, top = LauncherSpacing.SafeVertical)) {
+		Column(Modifier.width(240.dp).fillMaxHeight()) {
+			BasicText(
+				text.ifEmpty { L10n.tr(R.string.search_hint) },
+				style = LauncherType.ScreenTitle, maxLines = 1, overflow = TextOverflow.StartEllipsis,
+				color = { if (text.isEmpty()) LauncherColors.TextTertiary else LauncherColors.TextPrimary },
+			)
+			Spacer(Modifier.height(16.dp))
+			Column(Modifier.focusRestorer(firstKey).focusGroup()) {
+				KEYS.chunked(6).forEach { row ->
+					Row {
+						row.forEach { c -> Key(c.toString(), Modifier.size(40.dp, 34.dp).then(if (c == 'a') Modifier.focusRequester(firstKey) else Modifier)) { onText(text + c) } }
+					}
+				}
+				Row {
+					Key(L10n.tr(R.string.search_space), Modifier.size(80.dp, 34.dp)) { onText("$text ") }
+					Key(L10n.tr(R.string.search_delete), Modifier.size(80.dp, 34.dp)) { onText(text.dropLast(1)) }
+					Key(L10n.tr(R.string.search_clear), Modifier.size(80.dp, 34.dp)) { onText("") }
+				}
+			}
+			Spacer(Modifier.weight(1f))
+			if (phoneUrl != null) Row(Modifier.padding(bottom = LauncherSpacing.SafeVertical), verticalAlignment = Alignment.CenterVertically) {
+				QrCode(phoneUrl, Modifier.size(76.dp))
+				Spacer(Modifier.width(12.dp))
+				BasicText(L10n.tr(R.string.search_phone), style = LauncherType.Label, color = { LauncherColors.TextSecondary })
+			}
+		}
+		Spacer(Modifier.width(34.dp))
+		Column(Modifier.weight(1f).fillMaxHeight()) {
+			val typed = query.length >= 2
+			val shown = if (typed) results.orEmpty() else popular
+			val note = when {
+				!typed -> L10n.tr(R.string.search_popular)
+				offline -> L10n.tr(R.string.search_offline)
+				results?.isEmpty() == true -> L10n.tr(R.string.search_nothing, query)
+				else -> ""
+			}
+			BasicText(note, Modifier.padding(start = 14.dp), style = LauncherType.SectionTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextSecondary })
+			val grid = rememberLazyGridState()
+			LaunchedEffect(shown) { grid.scrollToItem(0) }
+			LazyVerticalGrid(
+				columns = GridCells.FixedSize(104.dp),
+				state = grid,
+				contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = LauncherSpacing.SafeVertical),
+				horizontalArrangement = Arrangement.spacedBy(12.dp),
+				verticalArrangement = Arrangement.spacedBy(16.dp),
+				modifier = Modifier.fillMaxSize().focusGroup(),
+			) {
+				items(shown, key = { it.type + it.id }, contentType = { "poster" }) { item -> PosterCard(item, { onOpen(item) }) }
+			}
+		}
+	}
+}
+
+private const val KEYS = "abcdefghijklmnopqrstuvwxyz1234567890"
+
+@Composable
+private fun Key(label: String, modifier: Modifier, onClick: () -> Unit) {
+	val source = remember { MutableInteractionSource() }
+	val progress by animateFocus(source)
+	Box(
+		modifier
+			.drawBehind { drawRoundRect(LauncherColors.White.copy(alpha = progress), cornerRadius = CornerRadius(LauncherRadius.Button.toPx())) }
+			.tvClickable(source, onClick = onClick),
+		contentAlignment = Alignment.Center,
+	) {
+		BasicText(label, style = LauncherType.Button, maxLines = 1, color = { lerp(LauncherColors.TextPrimary, LauncherColors.OnFocus, progress) })
+	}
+}

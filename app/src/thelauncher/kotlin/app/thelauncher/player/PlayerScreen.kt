@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,28 +47,37 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.text.Cue
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
 import app.thelauncher.designsystem.L10n
 import app.thelauncher.designsystem.LauncherColors
 import app.thelauncher.designsystem.LauncherRadius
+import app.thelauncher.designsystem.LauncherShapes
 import app.thelauncher.designsystem.LauncherSpacing
 import app.thelauncher.designsystem.LauncherType
 import app.thelauncher.designsystem.component.PillButton
 import app.thelauncher.designsystem.component.animateFocus
 import app.thelauncher.designsystem.component.tvClickable
+import app.thelauncher.stream.Lang
+import app.thelauncher.title.Episode
 import kotlinx.coroutines.delay
 import nl.ndat.tvlauncher.R
 import java.util.Locale
 
 @OptIn(UnstableApi::class)
 @Composable
-fun PlayerScreen(session: PlayerSession, ui: PlayerUi, title: String) {
+fun PlayerScreen(session: PlayerSession?, subtitles: PlayerSubtitles?, ui: PlayerUi, title: String, message: String?) {
+	val scale = subtitles?.scale ?: 1f
+	var view by remember { mutableStateOf<PlayerView?>(null) }
 	Box(Modifier.fillMaxSize().background(LauncherColors.Black)) {
 		// PlayerView only for its picture (right shape, own hardware layer) and subtitles.
 		AndroidView(
@@ -76,22 +86,64 @@ fun PlayerScreen(session: PlayerSession, ui: PlayerUi, title: String) {
 					useController = false
 					isFocusable = false
 					descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
+					view = this
 				}
 			},
-			update = { it.player = session.player },
+			update = {
+				it.player = session?.player
+				it.subtitleView?.size(scale)
+			},
 			onRelease = { it.player = null },
 			modifier = Modifier.fillMaxSize(),
 		)
-		if (session.failed) {
-			BasicText(L10n.tr(R.string.player_failed), Modifier.align(Alignment.Center), style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
+		// The setting: the TV switches to the film's own rhythm, even if the screen goes black for a moment.
+		val rate = session?.frameRate ?: 0f
+		LaunchedEffect(view, session?.player, rate) {
+			if (session?.forceFrameRate != true || rate <= 0f || android.os.Build.VERSION.SDK_INT < 31) return@LaunchedEffect
+			val surface = (view?.videoSurfaceView as? android.view.SurfaceView)?.holder?.surface ?: return@LaunchedEffect
+			runCatching { surface.setFrameRate(rate, android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE, android.view.Surface.CHANGE_FRAME_RATE_ALWAYS) }
+		}
+		if (session != null && subtitles?.shown != null) {
+			var texts by remember { mutableStateOf<SubtitleView?>(null) }
+			AndroidView(
+				factory = { SubtitleView(it).apply { setUserDefaultStyle(); texts = this } },
+				update = { it.size(scale) },
+				modifier = Modifier.fillMaxSize(),
+			)
+			LaunchedEffect(texts, subtitles) {
+				var last: List<Cue>? = null
+				while (true) {
+					val now = subtitles.at(session.position)
+					if (now != last) texts?.setCues(now)
+					last = now
+					delay(100)
+				}
+			}
+		}
+		val problem = message ?: if (session?.failed == true) L10n.tr(R.string.player_failed_retry) else null
+		if (problem != null) {
+			BasicText(problem, Modifier.align(Alignment.Center).padding(horizontal = LauncherSpacing.SafeHorizontal), style = LauncherType.SectionTitle.copy(textAlign = TextAlign.Center), color = { LauncherColors.TextPrimary })
 			return@Box
 		}
-		if (session.buffering) Spinner(Modifier.align(Alignment.Center))
+		if (session == null || session.buffering || session.reconnecting) {
+			Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+				Spinner(Modifier)
+				if (session?.reconnecting == true) BasicText(L10n.tr(R.string.player_reconnecting), Modifier.padding(top = 14.dp), style = LauncherType.Button, color = { LauncherColors.TextPrimary })
+			}
+		}
+		if (session == null) return@Box
 		AnimatedVisibility(ui.visible, Modifier.align(Alignment.BottomCenter), enter = fadeIn(tween(150)), exit = fadeOut(tween(250))) {
 			Controls(session, ui, title)
 		}
-		ui.menu?.let { menu -> TrackPanel(session, menu, Modifier.align(Alignment.CenterEnd)) }
+		ui.next?.let { if (ui.menu == null) NextCard(it, ui.countdown, Modifier.align(Alignment.BottomEnd).padding(end = LauncherSpacing.SafeHorizontal, bottom = if (ui.visible) 150.dp else LauncherSpacing.SafeVertical)) }
+		ui.menu?.let { menu -> TrackPanel(session, subtitles, menu, Modifier.align(Alignment.CenterEnd)) }
 	}
+}
+
+/** On top of the size set in the TV's caption settings. */
+@OptIn(UnstableApi::class)
+private fun SubtitleView.size(scale: Float) {
+	if (scale == 1f) setUserDefaultTextSize() else setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * scale)
 }
 
 @Composable
@@ -157,8 +209,9 @@ private fun Controls(session: PlayerSession, ui: PlayerUi, title: String) {
 /** Side list of audio or subtitle tracks. OK picks one; Back closes. */
 @OptIn(UnstableApi::class)
 @Composable
-private fun TrackPanel(session: PlayerSession, menu: TrackMenu, modifier: Modifier) {
-	val type = if (menu == TrackMenu.Audio) C.TRACK_TYPE_AUDIO else C.TRACK_TYPE_TEXT
+private fun TrackPanel(session: PlayerSession, subtitles: PlayerSubtitles?, menu: TrackMenu, modifier: Modifier) {
+	val audio = menu == TrackMenu.Audio
+	val type = if (audio) C.TRACK_TYPE_AUDIO else C.TRACK_TYPE_TEXT
 	val groups = session.tracks.groups.filter { it.type == type }
 	val focus = remember(menu) { FocusRequester() }
 	LaunchedEffect(menu) { runCatching { focus.requestFocus() } }
@@ -171,12 +224,11 @@ private fun TrackPanel(session: PlayerSession, menu: TrackMenu, modifier: Modifi
 			.padding(horizontal = LauncherSpacing.XLarge, vertical = LauncherSpacing.SafeVertical),
 		verticalArrangement = Arrangement.spacedBy(LauncherSpacing.XSmall),
 	) {
-		BasicText(L10n.tr(if (menu == TrackMenu.Audio) R.string.player_audio else R.string.player_subtitles), Modifier.padding(bottom = 8.dp), style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
-		val selected = groups.any { it.isSelected }
-		if (menu == TrackMenu.Subtitles) {
-			TrackRow(L10n.tr(R.string.player_off), !selected, if (!selected) Modifier.focusRequester(focus) else Modifier) {
-				session.player?.let { p -> p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(type, true).build() }
-			}
+		BasicText(L10n.tr(if (audio) R.string.player_audio else R.string.player_subtitles), Modifier.padding(bottom = 8.dp), style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
+		val downloaded = subtitles?.shown
+		if (!audio) {
+			val none = downloaded == null && groups.none { it.isSelected }
+			TrackRow(L10n.tr(R.string.player_off), none, if (none) Modifier.focusRequester(focus) else Modifier) { subtitles?.turnOff(session) }
 		}
 		groups.forEach { group ->
 			for (i in 0 until group.length) {
@@ -184,15 +236,43 @@ private fun TrackPanel(session: PlayerSession, menu: TrackMenu, modifier: Modifi
 				val playable = group.isTrackSupported(i)
 				val name = trackName(group.getTrackFormat(i)) + if (playable) "" else " · " + L10n.tr(R.string.player_unsupported)
 				TrackRow(name, on, if (on) Modifier.focusRequester(focus) else Modifier) {
-					if (playable) session.player?.let { p ->
-						p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
-							.setTrackTypeDisabled(type, false)
-							.setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, i))
-							.build()
-					}
+					val choice = TrackSelectionOverride(group.mediaTrackGroup, i)
+					if (!playable) return@TrackRow
+					if (!audio) subtitles?.pickInFile(session, choice)
+					else session.player?.let { p -> p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(type, false).setOverrideForType(choice).build() }
 				}
 			}
 		}
+		if (audio || subtitles == null) return@Column
+		val online = subtitles.online.groupBy { it.language }.values.flatMap { it.take(6) }
+		if (online.isNotEmpty()) Heading(R.string.player_online_subtitles)
+		online.forEach { s ->
+			val on = s == downloaded
+			TrackRow(listOfNotNull(Lang.name(s.language), s.release.takeIf { it.isNotBlank() }).joinToString(" · "), on, if (on) Modifier.focusRequester(focus) else Modifier) { subtitles.pickOnline(session, s) }
+		}
+		Heading(R.string.player_subtitle_look)
+		TrackRow(L10n.tr(R.string.player_subtitle_size, L10n.tr(SIZES.getValue(subtitles.size))), false, Modifier) { subtitles.nextSize() }
+		// Only downloaded ones can be off; the file's own always fit.
+		if (downloaded != null) {
+			val now = String.format(Locale.ROOT, "%+.1f s", subtitles.offsetMs / 1000.0)
+			TrackRow(L10n.tr(R.string.player_subtitles_earlier, now), false, Modifier) { subtitles.offsetMs -= 500 }
+			TrackRow(L10n.tr(R.string.player_subtitles_later, now), false, Modifier) { subtitles.offsetMs += 500 }
+		}
+	}
+}
+
+internal val SIZES = mapOf("small" to R.string.size_small, "normal" to R.string.size_normal, "large" to R.string.size_large, "huge" to R.string.size_huge)
+
+@Composable
+private fun Heading(text: Int) = BasicText(L10n.tr(text), Modifier.padding(top = 14.dp, bottom = 4.dp), style = LauncherType.Label, color = { LauncherColors.TextTertiary })
+
+/** Bottom right, over the last seconds of an episode. OK plays now, Back stays. */
+@Composable
+private fun NextCard(next: Episode, seconds: Int, modifier: Modifier) {
+	Column(modifier.width(300.dp).background(LauncherColors.Tile, LauncherShapes.Panel).padding(18.dp)) {
+		BasicText(L10n.tr(R.string.player_next_in, seconds.coerceAtLeast(0)), style = LauncherType.Label, color = { LauncherColors.TextSecondary })
+		BasicText(listOfNotNull("S${next.season} E${next.number}", next.name).joinToString(" · "), Modifier.padding(vertical = 6.dp), style = LauncherType.SectionTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextPrimary })
+		BasicText(L10n.tr(R.string.player_next_hint), style = LauncherType.Label, color = { LauncherColors.TextTertiary })
 	}
 }
 

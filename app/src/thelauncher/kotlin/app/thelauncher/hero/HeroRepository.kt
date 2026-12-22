@@ -44,6 +44,8 @@ data class HeroItem(
 	val backdropUrl: String? = null,
 	/** TMDB title logo (PNG, transparent) when known. */
 	val logoUrl: String? = null,
+	/** Upright poster (search, similar titles). */
+	val posterUrl: String? = null,
 	/** "imdb" (addon) or "tmdb" (TMDB vote average). */
 	val ratingSource: String = "imdb",
 	/** Name of the catalog this title came from (shown next to the carousel dots). */
@@ -375,20 +377,7 @@ class HeroRepository(context: Context) {
 	}.getOrDefault(emptyMap())
 
 	private suspend fun fetchArt(key: String, item: HeroItem): Art {
-		val (tmdbType, tmdbId) = if (item.id.startsWith("tmdb:")) {
-			(if (item.type == "movie") "movie" else "tv") to item.id.removePrefix("tmdb:").substringBefore(":")
-		} else {
-			val imdb = item.id.substringBefore(":")
-			val found = Http.json.parseToJsonElement(Http.get("$TMDB/find/$imdb?api_key=$key&external_source=imdb_id")).jsonObject
-			val movie = found["movie_results"]?.jsonArray?.firstOrNull()?.jsonObject
-			val tv = found["tv_results"]?.jsonArray?.firstOrNull()?.jsonObject
-			when {
-				movie != null && item.type == "movie" -> "movie" to (movie.str("id") ?: error("no id"))
-				tv != null -> "tv" to (tv.str("id") ?: error("no id"))
-				movie != null -> "movie" to (movie.str("id") ?: error("no id"))
-				else -> error("Not on TMDB: ${item.id}")
-			}
-		}
+		val (tmdbType, tmdbId) = app.thelauncher.title.Tmdb.resolve(key, item.id, item.type)
 		// Serbian TV: Serbian metadata (TMDB has it in Cyrillic; shown in Latin, see L10n), English where
 		// a Serbian description is missing. Logos stay English (title artwork).
 		val serbian = app.thelauncher.designsystem.L10n.serbian
@@ -398,23 +387,7 @@ class HeroRepository(context: Context) {
 		val english = if (serbian && details.str("overview") == null) runCatching {
 			Http.json.parseToJsonElement(Http.get("$TMDB/$tmdbType/$tmdbId?api_key=$key&language=en-US")).jsonObject
 		}.getOrNull() else null
-		val images = details["images"] as? JsonObject ?: JsonObject(emptyMap())
-		fun best(list: String, minWidth: Int = 0, language: (String?) -> Boolean) = images[list]?.jsonArray.orEmpty()
-			.map { it.jsonObject }
-			.filter { language(it.str("iso_639_1")) && (it.str("width")?.toIntOrNull() ?: 0) >= minWidth }
-			.maxByOrNull { it.str("vote_average")?.toDoubleOrNull() ?: 0.0 }
-			?.str("file_path")
-		// Textless and full-HD or bigger first (some top-voted backdrops are only 1280 px, soft on 4K).
-		val backdrop = best("backdrops", 1920) { it == null } ?: best("backdrops") { it == null }
-			?: best("backdrops", 1920) { true } ?: best("backdrops") { true }
-		// PNG only: some titles' top logos are SVG, which the TV can't draw (American Horror Story
-		// showed plain text). English first, then logos without a language; else the addon's logo.
-		fun bestPng(language: (String?) -> Boolean) = images["logos"]?.jsonArray.orEmpty()
-			.map { it.jsonObject }
-			.filter { language(it.str("iso_639_1")) && it.str("file_path").orEmpty().endsWith(".png") }
-			.maxByOrNull { it.str("vote_average")?.toDoubleOrNull() ?: 0.0 }
-			?.str("file_path")
-		val logo = bestPng { it == "en" } ?: bestPng { it == null }
+		val pictures = app.thelauncher.title.Tmdb.pictures(details["images"] as? JsonObject)
 		val minutes = details.str("runtime")?.toIntOrNull()
 			?: (details["episode_run_time"] as? JsonArray)?.firstOrNull()?.let { (it as? JsonPrimitive)?.contentOrNull?.toIntOrNull() }
 		// IMDb rating by IMDb id from Cinemeta (public, no key). TMDB's own score isn't used.
@@ -433,8 +406,8 @@ class HeroRepository(context: Context) {
 			.mapNotNull { ((it as? JsonObject)?.get("provider_id") as? JsonPrimitive)?.contentOrNull?.toIntOrNull() }
 		return Art(
 			providers = providers,
-			backdrop = backdrop?.let { "$IMG/w780$it" },
-			logo = logo?.let { "$IMG/w500$it" },
+			backdrop = pictures.backdrop,
+			logo = pictures.logo,
 			title = (details.str("title") ?: details.str("name"))?.let(::latin),
 			overview = (details.str("overview") ?: english?.str("overview")?.let { translator.toSerbian(it) ?: it })?.let(::latin),
 			year = (details.str("release_date") ?: details.str("first_air_date"))?.take(4),
@@ -479,8 +452,6 @@ class HeroRepository(context: Context) {
 	companion object {
 		private const val TMDB = "https://api.themoviedb.org/3"
 		private const val ART_VERSION = 5 // 3: Serbian metadata + translated descriptions; 4: watch providers; 5: PNG-only logos
-
-		private const val IMG = "https://image.tmdb.org/t/p"
 		private const val CATALOG_TTL_MS = 6 * 60 * 60 * 1000L
 		private const val TMDB_TTL_MS = 30L * 24 * 60 * 60 * 1000
 		private const val SHOWN = 10

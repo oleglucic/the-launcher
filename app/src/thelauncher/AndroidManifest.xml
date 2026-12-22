@@ -107,6 +107,17 @@
 			android:exported="false"
 			android:theme="@style/Theme.TheLauncher.Panel" />
 
+		<!-- Info page of a film or series, and search. -->
+		<activity
+			android:name="app.thelauncher.title.TitleActivity"
+			android:exported="false"
+			android:theme="@style/Theme.TVLauncher" />
+		<activity
+			android:name="app.thelauncher.search.SearchActivity"
+			android:configChanges="keyboard|keyboardHidden|navigation"
+			android:exported="false"
+			android:theme="@style/Theme.TVLauncher" />
+
 		<!-- Our player. Handles display and HDMI audio changes itself, so a film never restarts. -->
 		<activity
 			android:name="app.thelauncher.player.PlayerActivity"

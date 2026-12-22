@@ -47,6 +47,7 @@ fun PillButton(
 	icon: ImageVector? = null,
 	onImagery: Boolean = true,
 	interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+	onLongClick: (() -> Unit)? = null,
 ) {
 	val progress by animateFocus(interactionSource)
 	val restFill = if (onImagery) app.thelauncher.designsystem.Glass.fill else LauncherColors.ButtonRestOnBlack
@@ -58,7 +59,7 @@ fun PillButton(
 			.drawBehind {
 				drawRoundRect(color = lerp(restFill, LauncherColors.White, progress), cornerRadius = CornerRadius(LauncherRadius.Button.toPx()))
 			}
-			.tvClickable(interactionSource, onClick = onClick)
+			.tvClickable(interactionSource, onLongClick = onLongClick, onClick = onClick)
 			.padding(start = if (icon != null) 14.dp else 20.dp, end = 20.dp),
 		verticalAlignment = Alignment.CenterVertically,
 		horizontalArrangement = Arrangement.spacedBy(8.dp),

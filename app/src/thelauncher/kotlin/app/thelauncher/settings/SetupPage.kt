@@ -66,6 +66,24 @@ internal object SetupPage {
   </section>
 
   <section>
+    <h2>Player (optional)</h2>
+    <label for="streams">Your stream addons, one manifest URL per line</label>
+    <textarea id="streams" rows="3" style="width:100%;padding:11px 12px;border-radius:6px;border:1px solid #2a2a2a;background:#0a0a0a;color:#fff;font-size:15px" autocapitalize="off" spellcheck="false" placeholder="https://…/manifest.json"></textarea>
+    <label for="subs">Your subtitle addons (optional), one per line</label>
+    <textarea id="subs" rows="2" style="width:100%;padding:11px 12px;border-radius:6px;border:1px solid #2a2a2a;background:#0a0a0a;color:#fff;font-size:15px" autocapitalize="off" spellcheck="false" placeholder="https://…/manifest.json"></textarea>
+    <button class="secondary" onclick="browse()">Browse addons</button>
+    <div id="browse"></div>
+    <p class="hint">Needs a TorBox account with a paid plan, connected on the TV in Launcher settings. The launcher comes without any stream addon: you add your own, and use them for what you may watch.</p>
+  </section>
+
+  <section>
+    <h2>MDBList (optional)</h2>
+    <label for="mdb">Your MDBList API key</label>
+    <input id="mdb" type="password" placeholder="Free at mdblist.com → Preferences" autocomplete="off">
+    <p class="hint">What you watch in the launcher's player is also marked on MDBList. Enter - to remove the key. Simkl is connected on the TV.</p>
+  </section>
+
+  <section>
     <h2>TMDB (optional)</h2>
     <label for="tmdb">Your TMDB API key (v3)</label>
     <input id="tmdb" type="password" placeholder="Leave empty to use the addon's artwork" autocomplete="off">
@@ -201,6 +219,37 @@ async function loadCatalogs() {
   if (r.error) return toast(r.error);
   render(r.catalogs);
 }
+// Stremio's own public catalogue of community addons; nothing here is picked or run by the launcher.
+async function browse() {
+  const box = document.getElementById("browse"); box.textContent = "Loading…";
+  const r = await api("/api/addons").catch(() => ({ error: "Couldn't load the list, try again" }));
+  box.innerHTML = "";
+  if (r.error) return toast(r.error);
+  const note = document.createElement("p"); note.className = "hint";
+  note.textContent = "Community addons from Stremio's public catalogue. Each one is made and run by its own author, credited below, not by the launcher.";
+  box.appendChild(note);
+  r.addons.forEach(a => {
+    const row = document.createElement("div"); row.style = "padding:10px 0;border-bottom:1px solid #1a1a1a";
+    const name = document.createElement("div"); name.style.fontWeight = "600"; name.textContent = a.name;
+    const by = document.createElement("small"); by.style.color = "#8a8a8a"; by.textContent = [a.what, a.host].join(" · ");
+    const text = document.createElement("p"); text.className = "hint"; text.textContent = a.description;
+    row.append(name, by, text);
+    if (a.url) {
+      const b = document.createElement("button"); b.className = "secondary"; b.style.marginTop = "0"; b.textContent = "Add";
+      b.onclick = () => {
+        const t = document.getElementById(a.subtitles ? "subs" : "streams");
+        if (!t.value.includes(a.url)) t.value = (t.value.trim() + "\n" + a.url).trim();
+        b.textContent = "Added"; toast("Added. Press Save to TV when done");
+      };
+      row.appendChild(b);
+    }
+    if (a.setup) {
+      const l = document.createElement("a"); l.href = a.setup; l.target = "_blank"; l.rel = "noreferrer"; l.textContent = "Set it up on its own page, then paste its link above";
+      l.style = "color:#fff;font-size:14px;margin-left:" + (a.url ? "12px" : "0"); row.appendChild(l);
+    }
+    box.appendChild(row);
+  });
+}
 async function save() {
   const boxes = [...document.querySelectorAll("#cats input")];
   const picked = boxes.filter(b => b.checked).map(b => b.dataset.name);
@@ -215,6 +264,9 @@ async function save() {
   const mr = document.getElementById("msregion").value.trim(); if (mr) body.translator_region = mr;
   const us = document.getElementById("unsplash").value.trim(); if (us) body.unsplash_key = us;
   body.extra_addons = document.getElementById("addons").value.trim();
+  body.stream_addons = document.getElementById("streams").value.trim();
+  body.subtitle_addons = document.getElementById("subs").value.trim();
+  const md = document.getElementById("mdb").value.trim(); if (md) body.mdblist_key = md;
   body.extras = {};
   document.querySelectorAll(".x").forEach(e => body.extras[e.id] = e.type === "checkbox" ? (e.checked ? "on" : "off") : e.value);
   const r = await api("/api/save", body);
@@ -234,6 +286,9 @@ api("/api/state").then(s => {
   document.getElementById("secs").value = s.screensaver_seconds || "60";
   document.getElementById("cap").value = s.screensaver_caption || "always";
   document.getElementById("addons").value = s.extra_addons || "";
+  document.getElementById("streams").value = s.stream_addons || "";
+  document.getElementById("subs").value = s.subtitle_addons || "";
+  if (s.mdblist_set) document.getElementById("mdb").placeholder = "Saved (enter a new key to replace)";
   const ex = s.extras || {};
   document.querySelectorAll(".x").forEach(e => { const v = ex[e.id]; if (e.type === "checkbox") e.checked = v === "on"; else if (v) e.value = v; });
   if (s.unsplash_set) document.getElementById("unsplash").placeholder = "Saved (enter a new key to replace)";

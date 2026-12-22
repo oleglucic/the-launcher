@@ -98,6 +98,8 @@ class SettingsActivity : ComponentActivity() {
 	private val setupUrl = mutableStateOf<String?>(null)
 	private val revision = mutableStateOf(0) // bumps when the phone saved something
 	private var signIn: Job? = null
+	private val torBox by lazy { app.thelauncher.home.Repos.torBox(applicationContext) }
+	private var torBoxSignIn: Job? = null
 	@Volatile private var manifestCache: Pair<String, String>? = null
 
 	/** System blur behind this window is on right now (Android 12+, TV-dependent). */
@@ -132,6 +134,8 @@ class SettingsActivity : ComponentActivity() {
 		setContent {
 			val simklState by simkl.state.collectAsState()
 			val spotifyConnected by spotify.connected.collectAsState()
+			val torBoxState by torBox.state.collectAsState()
+			val torBoxPin = torBoxState as? app.thelauncher.stream.TorBoxState.Pin
 			LauncherTheme {
 				// PIN lock: ask before showing anything (Back leaves).
 				var unlocked by remember { mutableStateOf(!app.thelauncher.lock.PinLock.isSet(this@SettingsActivity)) }
@@ -145,8 +149,19 @@ class SettingsActivity : ComponentActivity() {
 				}
 				androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
 				SettingsScreen(
-					setupUrl = spotifyLogin.value ?: setupUrl.value,
-					qrCaption = if (spotifyLogin.value != null) "Scan to sign in to Spotify" else null,
+					setupUrl = torBoxPin?.qrUrl ?: spotifyLogin.value ?: setupUrl.value,
+					qrCaption = if (torBoxPin == null && spotifyLogin.value != null) "Scan to sign in to Spotify" else null,
+					torBox = torBoxState,
+					onTorBox = {
+						when (torBoxState) {
+							app.thelauncher.stream.TorBoxState.SignedIn -> { app.thelauncher.home.Repos.clearPlayer(applicationContext); revision.value++ }
+							is app.thelauncher.stream.TorBoxState.Pin -> torBoxSignIn?.cancel()
+							app.thelauncher.stream.TorBoxState.SignedOut -> if (torBoxSignIn?.isActive != true) {
+								spotifyLogin.value = null
+								torBoxSignIn = lifecycleScope.launch { runCatching { torBox.signIn() } }
+							}
+						}
+					},
 					spotify = when {
 						!spotify.available -> null
 						spotifyConnected -> true
@@ -167,7 +182,10 @@ class SettingsActivity : ComponentActivity() {
 					simkl = simklState,
 					onSimkl = {
 						when (simklState) {
-							SimklState.SignedIn -> simkl.signOut()
+							SimklState.SignedIn -> if (simkl.needsReconnect) {
+								// Signed in before the launcher could send progress: once more, with permission.
+								if (signIn?.isActive != true) signIn = lifecycleScope.launch { runCatching { simkl.signIn() } }
+							} else simkl.signOut()
 							else -> if (signIn?.isActive != true) signIn = lifecycleScope.launch { runCatching { simkl.signIn() } }
 						}
 					},
@@ -219,6 +237,7 @@ class SettingsActivity : ComponentActivity() {
 		server?.stop() // the setup page only works while this screen is open
 		server = null
 		signIn?.cancel()
+		torBoxSignIn?.cancel()
 		super.onStop()
 	}
 
@@ -264,6 +283,9 @@ class SettingsActivity : ComponentActivity() {
 					loc.manual()?.let { put("location_manual", it.name) }
 					put("unsplash_set", config.unsplashKey != null)
 					put("extra_addons", config.raw("extra_addons").orEmpty())
+					put("stream_addons", config.raw("stream_addons").orEmpty())
+					put("subtitle_addons", config.raw("subtitle_addons").orEmpty())
+					put("mdblist_set", config.raw("mdblist_key") != null)
 					put("extras", buildJsonObject {
 						put("hero_layout", if (config.fullScreenHero) "full" else "classic")
 						put("dock_position", if (config.dockBelowHero) "below" else "top")
@@ -289,6 +311,7 @@ class SettingsActivity : ComponentActivity() {
 					})
 				}.getOrElse { err("Couldn't load that addon (${it.message})") }
 			}
+			req.path == "/api/addons" -> runCatching { json(buildJsonObject { put("addons", app.thelauncher.stream.AddonCatalog.list()) }) }.getOrElse { err("Couldn't load the list, try again") }
 			req.method == "POST" && req.path == "/api/places" -> {
 				val q = runCatching { Http.json.parseToJsonElement(req.body).jsonObject["q"].str() }.getOrNull()
 				if (q.isNullOrBlank() || q.length < 2) return err("Type a town or city")
@@ -330,6 +353,13 @@ class SettingsActivity : ComponentActivity() {
 					if (lines.any { !it.startsWith("https://") }) return err("Addon URLs must start with https://")
 					config.set("extra_addons", lines.take(5).joinToString("\n"))
 				} ?: run { if (body.containsKey("extra_addons")) config.set("extra_addons", "") }
+				for (key in listOf("stream_addons", "subtitle_addons")) if (body.containsKey(key)) {
+					// Stremio's "install" links start with stremio://; it's the same address.
+					val lines = body[key].str().orEmpty().lines().map { it.trim().replace(Regex("^stremio://"), "https://") }.filter { it.isNotEmpty() }
+					if (lines.any { !it.startsWith("https://") }) return err("Addon URLs must start with https://")
+					config.set(key, lines.take(5).joinToString("\n"))
+				}
+				body["mdblist_key"].str()?.let { config.set("mdblist_key", if (it == "-") "" else it) }
 				(body["extras"] as? JsonObject)?.forEach { (k, v) ->
 					val value = (v as? JsonPrimitive)?.contentOrNull ?: return@forEach
 					val allowed = k in PAGE_SWITCHES && value in setOf("on", "off") ||
@@ -360,6 +390,8 @@ class SettingsActivity : ComponentActivity() {
 private fun SettingsScreen(
 	setupUrl: String?,
 	qrCaption: String?,
+	torBox: app.thelauncher.stream.TorBoxState,
+	onTorBox: () -> Unit,
 	spotify: Boolean?, // null = not in this build, false = not connected, true = connected
 	onSpotify: () -> Unit,
 	config: LauncherConfig,
@@ -412,13 +444,15 @@ private fun SettingsScreen(
 				}
 				Spacer(Modifier.width(LauncherSpacing.Medium))
 				Column {
-					BasicText(qrCaption ?: app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_set_up_from_your_phone), style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
+					val pin = torBox as? app.thelauncher.stream.TorBoxState.Pin
+					BasicText(if (pin != null) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.torbox_scan) else qrCaption ?: app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_set_up_from_your_phone), style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
 					BasicText(
-						app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_scan_on_the_same_wi),
+						if (pin != null) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.torbox_or_code, pin.shortUrl, pin.code)
+						else app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_scan_on_the_same_wi),
 						style = LauncherType.CardSubtitle,
 						color = { LauncherColors.TextSecondary },
 					)
-					setupUrl?.let {
+					if (pin == null) setupUrl?.let {
 						Spacer(Modifier.height(4.dp))
 						BasicText(it.substringBefore("/?"), style = LauncherType.Label, color = { LauncherColors.TextTertiary })
 					}
@@ -427,20 +461,36 @@ private fun SettingsScreen(
 			}
 			Spacer(Modifier.height(LauncherSpacing.Large))
 			Column(verticalArrangement = Arrangement.spacedBy(LauncherSpacing.Small)) {
+					val reconnect = simkl == SimklState.SignedIn && app.thelauncher.home.Repos.simkl(context).needsReconnect
 					Section("Simkl", when (simkl) {
 						SimklState.Off -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_not_available_in_this_build)
 						SimklState.SignedOut -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_not_connected_continue_watching_needs)
 						is SimklState.Pin -> "Go to ${simkl.url.removePrefix("https://")} and enter ${simkl.code}"
-						SimklState.SignedIn -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_connected)
+						SimklState.SignedIn -> app.thelauncher.designsystem.L10n.tr(if (reconnect) nl.ndat.tvlauncher.R.string.simkl_reconnect_hint else nl.ndat.tvlauncher.R.string.settings_connected)
 					}) {
 						if (simkl != SimklState.Off) {
 							PillButton(
-								text = when (simkl) { SimklState.SignedIn -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_sign_out); is SimklState.Pin -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_waiting); else -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_connect) },
+								text = when (simkl) { SimklState.SignedIn -> app.thelauncher.designsystem.L10n.tr(if (reconnect) nl.ndat.tvlauncher.R.string.simkl_reconnect else nl.ndat.tvlauncher.R.string.settings_sign_out); is SimklState.Pin -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_waiting); else -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_connect) },
 								onClick = onSimkl,
 								onImagery = false,
 								modifier = Modifier.focusRequester(firstFocus),
 							)
 						}
+					}
+					Section("TorBox", app.thelauncher.designsystem.L10n.tr(when (torBox) {
+						app.thelauncher.stream.TorBoxState.SignedOut -> nl.ndat.tvlauncher.R.string.torbox_signed_out
+						is app.thelauncher.stream.TorBoxState.Pin -> nl.ndat.tvlauncher.R.string.torbox_waiting
+						app.thelauncher.stream.TorBoxState.SignedIn -> nl.ndat.tvlauncher.R.string.torbox_signed_in
+					})) {
+						PillButton(
+							text = app.thelauncher.designsystem.L10n.tr(when (torBox) {
+								app.thelauncher.stream.TorBoxState.SignedOut -> nl.ndat.tvlauncher.R.string.settings_connect
+								is app.thelauncher.stream.TorBoxState.Pin -> nl.ndat.tvlauncher.R.string.settings_cancel
+								app.thelauncher.stream.TorBoxState.SignedIn -> nl.ndat.tvlauncher.R.string.torbox_sign_out_clear
+							}),
+							onClick = onTorBox,
+							onImagery = false,
+						)
 					}
 					if (spotify != null) {
 						Section("Spotify", if (spotify) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_connected_up_next_shows_your) else if (qrCaption != null) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_scan_the_code_with_your) else app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_connect_to_show_up_next)) {
@@ -471,6 +521,41 @@ private fun SettingsScreen(
 					SettingRow(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_dock), if (config.dockBelowHero) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_below_the_hero) else app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_top_bar)) {
 						config.set("dock_position", if (config.dockBelowHero) "top" else "below"); tick++
 					}
+					if (torBox == app.thelauncher.stream.TorBoxState.SignedIn) {
+						Header(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_player))
+						// Steps through [values]; the first one is the default.
+						@Composable fun choice(key: String, title: Int, values: List<String>, hint: Int? = null, label: (String) -> String) {
+							val now = config.raw(key)?.takeIf { it in values } ?: values.first()
+							SettingRow(app.thelauncher.designsystem.L10n.tr(title), label(now), hint = hint?.let { app.thelauncher.designsystem.L10n.tr(it) }) {
+								config.set(key, values[(values.indexOf(now) + 1) % values.size]); tick++
+							}
+						}
+						fun word(id: Int) = app.thelauncher.designsystem.L10n.tr(id)
+						val lang = app.thelauncher.stream.Lang
+						choice("audio_language", nl.ndat.tvlauncher.R.string.settings_audio_language, listOf("auto", "original") + lang.CHOICES, nl.ndat.tvlauncher.R.string.settings_audio_language_hint) {
+							when (it) { "auto" -> word(nl.ndat.tvlauncher.R.string.settings_tv_language); "original" -> word(nl.ndat.tvlauncher.R.string.settings_original); else -> lang.name(it) ?: it }
+						}
+						choice("subtitles", nl.ndat.tvlauncher.R.string.player_subtitles, app.thelauncher.config.LauncherConfig.SUBTITLE_MODES, nl.ndat.tvlauncher.R.string.settings_subtitles_hint) {
+							word(when (it) { "always" -> nl.ndat.tvlauncher.R.string.settings_always; "off" -> nl.ndat.tvlauncher.R.string.settings_off; else -> nl.ndat.tvlauncher.R.string.settings_when_needed })
+						}
+						if (config.subtitleMode != "off") {
+							choice("subtitle_language", nl.ndat.tvlauncher.R.string.settings_subtitle_language, listOf("auto") + lang.CHOICES) { if (it == "auto") word(nl.ndat.tvlauncher.R.string.settings_tv_language) else lang.name(it) ?: it }
+							choice("subtitle_size", nl.ndat.tvlauncher.R.string.settings_subtitle_size, listOf("normal", "large", "huge", "small")) { word(app.thelauncher.player.SIZES.getValue(it)) }
+							choice("online_subtitles", nl.ndat.tvlauncher.R.string.settings_online_subtitles, listOf("on", "off"), nl.ndat.tvlauncher.R.string.settings_online_subtitles_hint) { word(if (it == "on") nl.ndat.tvlauncher.R.string.settings_on else nl.ndat.tvlauncher.R.string.settings_off) }
+						}
+						choice("next_episode", nl.ndat.tvlauncher.R.string.settings_next_episode, listOf("on", "off")) { word(if (it == "on") nl.ndat.tvlauncher.R.string.settings_on else nl.ndat.tvlauncher.R.string.settings_off) }
+						if (android.os.Build.VERSION.SDK_INT >= 31) choice("frame_rate", nl.ndat.tvlauncher.R.string.settings_frame_rate, listOf("auto", "force"), nl.ndat.tvlauncher.R.string.settings_frame_rate_hint) {
+							word(if (it == "force") nl.ndat.tvlauncher.R.string.settings_always else nl.ndat.tvlauncher.R.string.settings_frame_rate_auto)
+						}
+						val showAll = config.raw("show_all_streams") == "on"
+						SettingRow(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_all_streams), app.thelauncher.designsystem.L10n.tr(if (showAll) nl.ndat.tvlauncher.R.string.settings_on else nl.ndat.tvlauncher.R.string.settings_off), hint = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_all_streams_hint)) {
+							config.set("show_all_streams", if (showAll) "off" else "on"); tick++
+						}
+						val tidy = config.raw("torbox_cleanup") == "on"
+						SettingRow(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_torbox_tidy), app.thelauncher.designsystem.L10n.tr(if (tidy) nl.ndat.tvlauncher.R.string.settings_on else nl.ndat.tvlauncher.R.string.settings_off), hint = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_torbox_tidy_hint)) {
+							config.set("torbox_cleanup", if (tidy) "off" else "on"); tick++
+						}
+					}
 					// On/off rows for the Home extras (off = no requests, nothing drawn).
 					@Composable fun onOff(key: String, title: Int, hint: Int? = null) {
 						val on = config.raw(key) != "off"
@@ -478,9 +563,10 @@ private fun SettingsScreen(
 							config.set(key, if (on) "off" else "on"); tick++
 						}
 					}
+					onOff("search", nl.ndat.tvlauncher.R.string.search_title, nl.ndat.tvlauncher.R.string.settings_search_hint)
 					onOff("service_slides", nl.ndat.tvlauncher.R.string.settings_service_slides, nl.ndat.tvlauncher.R.string.settings_service_slides_hint)
 					// The hero's play button: which app it opens first (OK steps through the three).
-					run {
+					if (!app.thelauncher.player.Playback.ready(context)) run {
 						val order = app.thelauncher.config.LauncherConfig.PLAY_BUTTON
 						val current = config.playButton
 						val label = when (current) {

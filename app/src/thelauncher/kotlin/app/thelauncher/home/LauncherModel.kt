@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -43,13 +44,13 @@ class LauncherModel(private val context: Context, private val scope: CoroutineSc
 	/** Bumped when a card is removed or a show hidden, so the row updates at once. */
 	private val progressEdits = MutableStateFlow(0)
 
-	val progress: StateFlow<List<ProgressItem>> = combine(continueWatching.items(), simkl.items, simkl.state, progressEdits) { watchNext, fromSimkl, simklState, _ ->
+	val progress: StateFlow<List<ProgressItem>> = combine(continueWatching.items(), simkl.items, simkl.state, Repos.history(context).items, progressEdits) { watchNext, fromSimkl, simklState, history, _ ->
 		// Simkl connected: Nuvio's rows, else Simkl. Not connected: Android's own Continue watching,
 		// every app that publishes to it (Nuvio, Netflix, Prime Video…).
 		val all = if (simklState is app.thelauncher.progress.SimklState.SignedIn) watchNext.filter { it.fromNuvio }.ifEmpty { fromSimkl }
 		else watchNext
-		app.thelauncher.progress.HiddenProgress.filter(context, all)
-	}.stateIn(scope, SharingStarted.Eagerly, emptyList())
+		app.thelauncher.progress.HiddenProgress.filter(context, app.thelauncher.player.Playback.merge(history, all))
+	}.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, emptyList())
 	private val dockStore = DockStore(context)
 
 	private val _items = MutableStateFlow<List<LauncherItem>>(emptyList())

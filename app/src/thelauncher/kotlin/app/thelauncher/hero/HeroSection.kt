@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -134,6 +135,7 @@ fun HeroContent(
 	onInfo: (HeroItem) -> Unit,
 	onDownFromButtons: () -> Boolean,
 	modifier: Modifier = Modifier,
+	playerOn: Boolean = false,
 ) {
 	val item = items.getOrNull(index)
 	val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -247,8 +249,14 @@ fun HeroContent(
 			val serviceName = app.thelauncher.sources.StreamingServices.nameOf(service)
 			val useService = service != null && serviceName != null && (playButton == "service" || !nuvio)
 			var infoFor by remember { mutableStateOf<HeroItem?>(null) }
+			// Our own player, once it's set up: "Resume" when this title was started.
+			val watched by remember { app.thelauncher.home.Repos.history(context).items }.collectAsState()
+			val started = remember(item?.id, playerOn, watched) { playerOn && item != null && app.thelauncher.player.Playback.resumePoint(context, item.id)?.started == true }
+			var menuFor by remember { mutableStateOf<HeroItem?>(null) }
+			Box {
 			PillButton(
 				text = when {
+					playerOn -> app.thelauncher.designsystem.L10n.tr(if (started) nl.ndat.tvlauncher.R.string.title_resume else nl.ndat.tvlauncher.R.string.title_play)
 					useService -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.hero_watch_on, serviceName!!)
 					nuvio -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.hero_play_in_nuvio)
 					else -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.hero_trailer)
@@ -256,6 +264,7 @@ fun HeroContent(
 				onClick = {
 					item?.let {
 						when {
+							playerOn -> onPlay(it)
 							useService -> {
 								app.thelauncher.diag.Diagnostics.count("hero_watch_on")
 								HeroTaste.record(context, it)
@@ -267,14 +276,29 @@ fun HeroContent(
 					}
 				},
 				icon = LauncherIcons.Play,
+				onLongClick = if (playerOn) ({ menuFor = item }) else null,
 				modifier = Modifier.focusRequester(mainButtonFocus).carouselKeys(isFirst = true, isLast = false),
 			)
+			menuFor?.let { title ->
+				val close = { menuFor = null }
+				fun go(intent: android.content.Intent) { close(); runCatching { context.startActivity(intent) } }
+				app.thelauncher.allapps.AppMenu(
+					title = null,
+					entries = buildList {
+						add(app.thelauncher.allapps.MenuEntry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.title_start_over)) { go(app.thelauncher.player.Playback.intent(context, title, fromStart = true)) })
+						add(app.thelauncher.allapps.MenuEntry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.title_versions)) { go(app.thelauncher.title.TitleActivity.intent(context, title, versions = true)) })
+						if (nuvio) add(app.thelauncher.allapps.MenuEntry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.title_open_in_nuvio)) { go(NuvioLinks.details(title.type, title.id)) })
+					},
+					onDismiss = close,
+				)
+			}
+			}
 			IconSquareButton(
 				icon = LauncherIcons.Info,
-				contentDescription = app.thelauncher.designsystem.L10n.tr(if (nuvio) nl.ndat.tvlauncher.R.string.hero_more_info_in_nuvio else nl.ndat.tvlauncher.R.string.hero_more_info),
+				contentDescription = app.thelauncher.designsystem.L10n.tr(if (nuvio && !playerOn) nl.ndat.tvlauncher.R.string.hero_more_info_in_nuvio else nl.ndat.tvlauncher.R.string.hero_more_info),
 				onClick = {
 					item?.let {
-						if (nuvio) onInfo(it) else {
+						if (playerOn || nuvio) onInfo(it) else {
 							infoFor = it
 							app.thelauncher.diag.Diagnostics.count("hero_info_card")
 						}
@@ -302,7 +326,7 @@ fun HeroContent(
 }
 
 @Composable
-private fun HeroTitle(item: HeroItem?) {
+internal fun HeroTitle(item: HeroItem?) {
 	val context = LocalContext.current
 	if (item == null) return
 	var logoFailed by remember(item.logoUrl) { mutableStateOf(false) }

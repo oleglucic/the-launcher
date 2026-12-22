@@ -19,7 +19,7 @@ import kotlinx.serialization.json.put
  *
  * Left out on purpose: API keys and sign-ins (TMDB, translator, Unsplash, Simkl, Spotify) and
  * per-TV things (the remote's YouTube key code, which HDMI input the set-top box is on, the PIN).
- * The addon URL is included (the new TV needs it), so the file is private like the URL itself.
+ * The addon URLs (hero, streams, subtitles) are included (the new TV needs it), so the file is private like the URL itself.
  */
 object SetupBackup {
 	private const val FORMAT = "the-launcher-setup"

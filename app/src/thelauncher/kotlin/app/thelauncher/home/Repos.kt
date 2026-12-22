@@ -19,6 +19,68 @@ object Repos {
 		spotify ?: app.thelauncher.media.SpotifyQueue(context.applicationContext).also { spotify = it }
 	}
 
+	@Volatile private var torBox: app.thelauncher.stream.TorBox? = null
+
+	fun torBox(context: Context): app.thelauncher.stream.TorBox = torBox ?: synchronized(this) {
+		torBox ?: app.thelauncher.stream.TorBox(context.applicationContext).also { torBox = it }
+	}
+
+	@Volatile private var streamFinder: app.thelauncher.stream.StreamFinder? = null
+
+	fun streamFinder(context: Context): app.thelauncher.stream.StreamFinder = streamFinder ?: synchronized(this) {
+		streamFinder ?: app.thelauncher.stream.StreamFinder(context.applicationContext, torBox(context)).also { streamFinder = it }
+	}
+
+	@Volatile private var preparer: app.thelauncher.stream.Preparer? = null
+
+	fun preparer(context: Context): app.thelauncher.stream.Preparer = preparer ?: synchronized(this) {
+		preparer ?: app.thelauncher.stream.Preparer(context.applicationContext, torBox(context), streamFinder(context)).also { preparer = it }
+	}
+
+	@Volatile private var subtitles: app.thelauncher.stream.SubtitleFinder? = null
+
+	fun subtitles(context: Context): app.thelauncher.stream.SubtitleFinder = subtitles ?: synchronized(this) {
+		subtitles ?: app.thelauncher.stream.SubtitleFinder(context.applicationContext).also { subtitles = it }
+	}
+
+	@Volatile private var titles: app.thelauncher.title.TitleRepository? = null
+
+	fun titles(context: Context): app.thelauncher.title.TitleRepository = titles ?: synchronized(this) {
+		titles ?: app.thelauncher.title.TitleRepository(context.applicationContext).also { titles = it }
+	}
+
+	@Volatile private var history: app.thelauncher.player.WatchHistory? = null
+
+	fun history(context: Context): app.thelauncher.player.WatchHistory = history ?: synchronized(this) {
+		history ?: app.thelauncher.player.WatchHistory(context.applicationContext).also { history = it }
+	}
+
+	@Volatile private var outbox: app.thelauncher.progress.ProgressOutbox? = null
+
+	/** Every service that keeps track of what was watched. A new one (Trakt…) is one more line here. */
+	fun outbox(context: Context): app.thelauncher.progress.ProgressOutbox = outbox ?: synchronized(this) {
+		outbox ?: app.thelauncher.progress.ProgressOutbox(
+			context.applicationContext,
+			listOf(
+				simkl(context).progress,
+				app.thelauncher.progress.MdbListProgress(app.thelauncher.config.LauncherConfig(context.applicationContext)),
+			),
+		).also { outbox = it }
+	}
+
+	/**
+	 * "Sign out and clear": the account, what was watched, and the stream addons, whose addresses can
+	 * hold the same account's key.
+	 */
+	fun clearPlayer(context: Context) {
+		preparer(context).clear()
+		torBox(context).signOut()
+		streamFinder(context).forget()
+		history(context).clear()
+		outbox(context).clear()
+		app.thelauncher.config.LauncherConfig(context.applicationContext).set("stream_addons", "")
+	}
+
 	fun hero(context: Context): HeroRepository = hero ?: synchronized(this) {
 		hero ?: HeroRepository(context.applicationContext).also { hero = it }
 	}

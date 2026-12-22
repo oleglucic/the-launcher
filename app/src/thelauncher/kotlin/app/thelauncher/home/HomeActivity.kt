@@ -53,6 +53,8 @@ class HomeActivity : ComponentActivity() {
 	private var jankStats: androidx.metrics.performance.JankStats? = null
 	private val fullScreenHero = mutableStateOf(true)
 	private val dockBelowHero = mutableStateOf(false)
+	private val playerOn = mutableStateOf(false)
+	private val searchOn = mutableStateOf(false)
 
 	/** New/removed/updated apps show up without polling. */
 	private val packageCallback = object : LauncherApps.Callback() {
@@ -97,16 +99,24 @@ class HomeActivity : ComponentActivity() {
 		override fun playHero(item: HeroItem) {
 			app.thelauncher.diag.Diagnostics.count("hero_play")
 			app.thelauncher.hero.HeroTaste.record(this@HomeActivity, item)
+			if (playerOn.value) return start(app.thelauncher.player.Playback.intent(this@HomeActivity, item))
 			start(NuvioLinks.play(item.type, item.id, item.title, backdrop = item.backdropUrl, logo = item.logoUrl))
 		}
 		override fun infoHero(item: HeroItem) {
 			app.thelauncher.diag.Diagnostics.count("hero_info")
+			if (playerOn.value) return start(app.thelauncher.title.TitleActivity.intent(this@HomeActivity, item))
 			start(NuvioLinks.details(item.type, item.id))
 		}
 		override fun openProgress(item: ProgressItem) {
 			app.thelauncher.diag.Diagnostics.count("continue_watching_open")
+			val card = if (playerOn.value) app.thelauncher.player.Playback.card(item) else null
+			if (card != null && card.id.startsWith("tt")) {
+				val title = HeroItem(id = card.id, type = card.type, title = item.title)
+				return start(app.thelauncher.player.Playback.intent(this@HomeActivity, title, card.season, card.episode, fraction = item.progress ?: 0f))
+			}
 			model.continueWatching.launchIntent(item)?.let(::start)
 		}
+		override fun openSearch() = start(Intent(this@HomeActivity, app.thelauncher.search.SearchActivity::class.java))
 		override fun openSpotify() {
 			packageManager.getLeanbackLaunchIntentForPackage(MediaSessions.SPOTIFY)?.let { start(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 		}
@@ -215,7 +225,7 @@ class HomeActivity : ComponentActivity() {
 				}
 			}
 			val nowPlaying = session.let { s -> if (s is NowPlaying.Music && s.upNext.isEmpty() && webQueue.isNotEmpty()) s.copy(upNext = webQueue) else s }
-			val media = remember(heroItems, progress, simklState, nowPlaying) { HomeMedia(heroItems, model.hero.catalogLabel, progress, simklState, nowPlaying) }
+			val media = remember(heroItems, progress, simklState, nowPlaying, playerOn.value, searchOn.value) { HomeMedia(heroItems, model.hero.catalogLabel, progress, simklState, nowPlaying, playerOn.value, searchOn.value) }
 			LauncherTheme {
 				androidx.compose.foundation.layout.Box {
 				HomeRoot(
@@ -242,6 +252,21 @@ class HomeActivity : ComponentActivity() {
 						},
 						secondary = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.update_card_later),
 						onDismiss = { psCard = false; homeFocusNonce.intValue++; app.thelauncher.diag.Diagnostics.count("ps_nudge_later") },
+					)
+				}
+				// What TorBox was getting ready can be played now. Never starts by itself.
+				val preparing by remember { Repos.preparer(this@HomeActivity).items }.collectAsState()
+				preparing.firstOrNull { it.ready && !it.told }?.takeIf { updateOffer.value == null && !psCard }?.let { ready ->
+					NudgeCard(
+						title = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.ready_title),
+						body = listOfNotNull(ready.item.title, ready.season?.let { "S$it E${ready.episode}" }).joinToString(" · "),
+						primary = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.title_play),
+						onPrimary = {
+							Repos.preparer(this@HomeActivity).told(ready.id)
+							start(app.thelauncher.player.Playback.intent(this@HomeActivity, ready.item, ready.season, ready.episode))
+						},
+						secondary = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.update_card_later),
+						onDismiss = { Repos.preparer(this@HomeActivity).told(ready.id); homeFocusNonce.intValue++ },
 					)
 				}
 				updateOffer.value?.let { version ->
@@ -271,6 +296,8 @@ class HomeActivity : ComponentActivity() {
 		app.thelauncher.config.LauncherConfig(applicationContext).let {
 			fullScreenHero.value = it.fullScreenHero
 			dockBelowHero.value = it.dockBelowHero
+			searchOn.value = it.search
+			playerOn.value = app.thelauncher.player.Playback.ready(this)
 			// TizenTube as YouTube: the YouTube button remap follows the setting (when allowed).
 			val tizenTube = runCatching { packageManager.getPackageInfo(app.thelauncher.icons.IconDatabase.TIZENTUBE, 0) }.isSuccess
 			if (tizenTube) app.thelauncher.keys.KeyRemap.ensure(applicationContext, it.tizenTubeAsYouTube)
@@ -281,6 +308,9 @@ class HomeActivity : ComponentActivity() {
 		lifecycleScope.launch { model.weather.refreshIfStale() }
 		lifecycleScope.launch { model.hero.refreshIfStale() }
 		lifecycleScope.launch { model.simkl.refresh() }
+		// Progress a service hasn't confirmed yet, and titles still being prepared.
+		Repos.outbox(this).flush()
+		Repos.preparer(this).resume()
 		// Self-update: show a pending one-time confirmation, announce a finished update,
 		// and (once a day) look for a new release in the background.
 		updater.showPendingConfirmation()
@@ -296,6 +326,15 @@ class HomeActivity : ComponentActivity() {
 		if (safeMode) return
 		// Home pressed while already home: close All apps, back to the hero's main button.
 		homeFocusNonce.intValue++
+	}
+
+	/** The remote's search button, on TVs that pass it on. */
+	override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+		if (event.keyCode == android.view.KeyEvent.KEYCODE_SEARCH && searchOn.value && !safeMode) {
+			if (event.action == android.view.KeyEvent.ACTION_UP) actions.openSearch()
+			return true
+		}
+		return super.dispatchKeyEvent(event)
 	}
 
 	override fun onStop() {

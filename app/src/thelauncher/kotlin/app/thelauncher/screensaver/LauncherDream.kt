@@ -259,14 +259,18 @@ class LauncherDream : DreamService() {
 		}.start()
 	}
 
-	/** Credits are stored in English ("Photo by X on Unsplash"); show them in the UI language. */
+	/**
+	 * "Photo by X on Unsplash", whichever way the source stored it ("X · Getty Images",
+	 * "X, Wikimedia Commons"). Serbian uses the press-credit form ("Foto: X · Unsplash"), since a
+	 * sentence would need the photographer's gender (snimio / snimila) and the site's name declined.
+	 */
 	private fun localizedCredit(credit: String): String {
 		if (credit.isEmpty()) return credit
-		val unsplash = Regex("^Photo by (.+) on Unsplash$").find(credit)
-		val who = unsplash?.let { "${it.groupValues[1]} · Unsplash" } ?: credit.removePrefix("Photo by ")
-		// English reads as a sentence; Serbian uses the press-credit form ("Foto: …"), since a
-		// sentence would need the photographer's gender (snimio / snimila).
-		return app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.screensaver_photo_by, who)
+		val text = credit.removePrefix("Photo by ")
+		val split = Regex("^(.+)(?: on (?=Unsplash$)|, (?=Wikimedia Commons$)| · )(.+)$").find(text)
+			?: return app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.screensaver_photo_by, text)
+		val (who, where) = split.destructured
+		return app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.screensaver_photo_by_on, who, where)
 	}
 
 	// ---- Music -----------------------------------------------------------------------------
