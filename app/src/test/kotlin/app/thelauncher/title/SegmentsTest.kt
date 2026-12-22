@@ -32,8 +32,9 @@ class SegmentsTest {
 		assertFalse(intro.skippable(9_000, hour))
 		assertTrue(intro.skippable(10_000, hour))
 		assertFalse(intro.skippable(68_000, hour))
-		assertFalse(Segment(Segment.Kind.Credits, hour - 60_000, hour - 2_000).skippable(hour - 50_000, hour))
+		assertFalse(Segment(Segment.Kind.Credits, hour - 60_000, hour - 25_000).skippable(hour - 50_000, hour))
 		assertFalse(Segment(Segment.Kind.Credits, hour - 60_000, Long.MAX_VALUE).skippable(hour - 50_000, hour))
+		assertTrue(Segment(Segment.Kind.Credits, hour - 60_000, hour - 25_000, more = true).skippable(hour - 50_000, hour))
 		// A scene after the credits.
 		assertTrue(Segment(Segment.Kind.Credits, hour - 300_000, hour - 90_000).skippable(hour - 200_000, hour))
 	}

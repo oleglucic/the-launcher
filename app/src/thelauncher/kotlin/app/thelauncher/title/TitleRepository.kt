@@ -14,7 +14,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import java.net.URLEncoder
 import java.time.Instant
@@ -175,13 +174,10 @@ class TitleRepository(context: Context) {
 		simkl.get(imdb)?.let { return it.ifEmpty { null } }
 		val client = config.simklClientId ?: return null
 		val app = "client_id=$client&app-name=the-launcher&app-version=1.0"
-		suspend fun ask(path: String) = Http.json.parseToJsonElement(Http.get("https://api.simkl.com/$path$app", timeoutMs = 7_000, headers = mapOf("simkl-api-key" to client)))
 		return quietly("simkl") {
-			// Details are only given by Simkl's own number.
-			val found = (ask("search/id?imdb=$imdb&") as? JsonArray)?.firstOrNull() as? JsonObject
-			val id = (found?.get("ids") as? JsonObject)?.str("simkl")
-			val kind = when (found?.str("type")) { "movie" -> "movies"; "anime" -> "anime"; else -> "tv" }
-			val rating = id?.let { ((ask("$kind/$it?") as? JsonObject)?.get("ratings") as? JsonObject)?.get("simkl") as? JsonObject }
+			// Details are only given by Simkl's own number: the address it sends people to has it.
+			val page = SIMKL_PAGE.find(Http.redirect("https://api.simkl.com/redirect?to=simkl&imdb=$imdb&$app").orEmpty())
+			val rating = page?.groupValues?.get(1)?.let { path -> (get("https://api.simkl.com/$path?$app")["ratings"] as? JsonObject)?.get("simkl") as? JsonObject }
 			val score = rating?.str("rating")?.toDoubleOrNull()?.takeIf { it > 0 && (rating.str("votes")?.toIntOrNull() ?: 0) >= 10 }
 			score?.let { String.format(java.util.Locale.ROOT, "%.1f", it) }.also { simkl.put(imdb, it.orEmpty()) }
 		}
@@ -394,6 +390,7 @@ class TitleRepository(context: Context) {
 	}
 
 	companion object {
+		private val SIMKL_PAGE = Regex("simkl\\.com/((?:movies|tv|anime)/\\d+)")
 		private const val CINEMETA = "https://v3-cinemeta.strem.io"
 		/** "Episode 5" says nothing the number doesn't. */
 		private val NUMBERED = Regex("(?:Episode|Epizoda|Епизода)\\s*#?\\d+(?:\\.\\d+)?\\.?", RegexOption.IGNORE_CASE)

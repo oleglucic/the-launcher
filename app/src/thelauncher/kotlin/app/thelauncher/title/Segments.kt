@@ -10,7 +10,7 @@ import kotlinx.serialization.json.JsonObject
 import nl.ndat.tvlauncher.R
 
 /** A part most people skip. [endMs] is [Long.MAX_VALUE] when it runs to the end. */
-data class Segment(val kind: Kind, val startMs: Long, val endMs: Long) {
+data class Segment(val kind: Kind, val startMs: Long, val endMs: Long, /** A scene is known to come after it. */ val more: Boolean = false) {
 	enum class Kind(val key: String, val text: Int) {
 		Recap("recap", R.string.player_skip_recap),
 		Intro("intro", R.string.player_skip_intro),
@@ -18,12 +18,12 @@ data class Segment(val kind: Kind, val startMs: Long, val endMs: Long) {
 	}
 
 	/** Nothing worth mentioning comes after it. */
-	fun last(durationMs: Long) = endMs > durationMs - AFTER_MS
+	fun last(durationMs: Long) = !more && endMs > durationMs - AFTER_MS
 
 	/** Worth a "Skip" button at [positionMs]: not for the last seconds, nor for credits that nothing follows. */
 	fun skippable(positionMs: Long, durationMs: Long) = positionMs >= startMs && positionMs < endMs - 3_000 && !last(durationMs)
 
-	private companion object { const val AFTER_MS = 20_000L }
+	private companion object { const val AFTER_MS = 45_000L }
 }
 
 /**
@@ -53,7 +53,7 @@ object Segments {
 		fun time(key: String) = o.str(key)?.toDoubleOrNull()?.toLong()
 		val end = time("end_ms") ?: if (kind == Segment.Kind.Credits) Long.MAX_VALUE else return@mapNotNull null
 		val start = time("start_ms") ?: if (kind == Segment.Kind.Credits) return@mapNotNull null else 0L
-		Segment(kind, start, end)
+		Segment(kind, start, end, more = kind == Segment.Kind.Credits && root["post_credits"] is JsonObject)
 	}
 
 	/** Without what can't be right for a file this long (timed on another cut, or by mistake). */

@@ -171,7 +171,7 @@ class PlayerActivity : ComponentActivity() {
 				keepVisible()
 				tellSystem()
 			}
-			LaunchedEffect(now, now?.opened) { if (now?.opened == true) Diagnostics.timing("player_wait_ms", android.os.SystemClock.elapsedRealtime() - askedAt) }
+			LaunchedEffect(now, now?.opened) { if (now?.opened == true && askedAt > 0) Diagnostics.timing("player_wait_ms", android.os.SystemClock.elapsedRealtime() - askedAt) }
 			LaunchedEffect(now, now?.ended) {
 				if (now?.ended != true) return@LaunchedEffect
 				reporter?.ended()
@@ -446,6 +446,7 @@ class PlayerActivity : ComponentActivity() {
 		main.removeCallbacksAndMessages(null)
 		reporter?.stopped()
 		session?.stop()
+		askedAt = 0 // time away isn't waiting
 		mediaSession?.release()
 		mediaSession = null
 		super.onStop()
