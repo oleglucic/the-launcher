@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -104,8 +105,12 @@ class StreamFinder(context: Context, private val torBox: TorBox) {
 		val (all, answered) = askAddons(title)
 		val showAll = config.raw("show_all_streams") == "on"
 		val wanted = all.filter { showAll || !it.release.junk && tv.canShow(it.release) }
-		val hashes = wanted.mapNotNull { it.hash }.distinct().take(MAX_HASHES)
-		val files = if (torBox.signedIn) torBox.ready(hashes) else emptyMap()
+		// More than can be asked about: the most promising first.
+		val promising = if (wanted.size > MAX_HASHES) Ranking.sort(wanted, tv, measured?.first, title, wanted = Lang.audio(config, title.original)) else wanted
+		val hashes = promising.mapNotNull { it.hash }.distinct().take(MAX_HASHES)
+		// In parts at the same time: TorBox takes longer the more it's asked at once.
+		val files = if (torBox.signedIn) hashes.chunked(100).map { part -> async { torBox.ready(part) } }.awaitAll().fold(emptyMap<String, List<RemoteFile>>()) { a, b -> a + b } else emptyMap()
+		Diagnostics.gauge("streams_listed", all.size.toLong())
 		val ready = wanted.mapNotNull { c ->
 			when {
 				c.url != null -> c
@@ -120,8 +125,11 @@ class StreamFinder(context: Context, private val torBox: TorBox) {
 		Diagnostics.timing("streams_found_ms", (System.nanoTime() - started) / 1_000_000)
 		tidyUp()
 		mbit?.let { Diagnostics.timing("streams_speed_mbit", it.toLong()) }
+		// Links nobody can check come after everything TorBox has confirmed.
+		val unchecked = if (torBox.signedIn) ready.count { it.url != null } else 0
+		Diagnostics.gauge("streams_unchecked", unchecked.toLong())
 		Found(
-			ready = Ranking.sort(ready, tv, mbit, title, wanted = languages),
+			ready = Ranking.sort(ready, tv, mbit, title, wanted = languages).let { all -> if (unchecked > 0) all.sortedBy { if (it.url != null) 1 else 0 } else all },
 			unprepared = Ranking.sort(wanted.filter { it.hash != null && it.hash !in files && (it.release.seeders ?: 0) >= 5 }, tv, mbit, title, wanted = languages),
 			addonsAnswered = answered,
 		)
@@ -129,7 +137,7 @@ class StreamFinder(context: Context, private val torBox: TorBox) {
 
 	/** For the player: links are made only when a stream's turn comes. [first]: the version the user picked. */
 	fun streams(found: Found, title: Title, first: String? = null): List<Stream> = found.ready.sortedBy { if (it.key == first) 0 else 1 }.take(MAX_TRIES).map { c ->
-		Stream(height = c.release.height ?: 0, name = c.videoName) {
+		Stream(height = c.release.height ?: 0, name = c.videoName, shortestMs = if (c.url != null) shortest(title.minutes) else 0) {
 			c.url ?: torBox.link(c.hash!!) { files -> Files.pick(files, title.season, title.episode, c.file?.name ?: c.fileName) }
 		}
 	}
@@ -162,20 +170,26 @@ class StreamFinder(context: Context, private val torBox: TorBox) {
 			if (wait <= 0) return@repeat
 			withTimeoutOrNull(wait) { replies.receive() }?.let { out += it; answered++ }
 		}
-		// The same release from two addons: keep the first, with whichever file name is known.
-		return out.groupBy { it.hash ?: it.url }.values.map { same -> same.firstOrNull { it.fileName != null } ?: same.first() } to answered
+		// The same release from several sources: one entry, with what each of them knows about it.
+		return out.groupBy { it.hash ?: it.url }.values.map { same ->
+			val best = same.firstOrNull { it.fileName != null } ?: same.first()
+			if (same.size == 1) best else best.copy(release = best.release.copy(seeders = same.mapNotNull { it.release.seeders }.maxOrNull(), size = best.release.size ?: same.firstNotNullOfOrNull { it.release.size }))
+		} to answered
 	}
 
 	private suspend fun ask(manifest: String, title: Title): List<Candidate> {
+		if (Torznab.isAddress(manifest)) return Torznab.read(Http.get(Torznab.address(manifest, title), timeoutMs = PATIENCE_MS.toInt()), title.imdb)
 		val base = manifest.substringBefore("/manifest.json").trimEnd('/')
 		val text = Http.get("$base/stream/${title.type}/${title.id.replace(":", "%3A")}.json", timeoutMs = PATIENCE_MS.toInt())
 		val streams = (Http.json.parseToJsonElement(text) as? JsonObject)?.get("streams") as? JsonArray ?: return emptyList()
 		return streams.mapNotNull { element ->
 			val s = element as? JsonObject ?: return@mapNotNull null
 			val hints = s["behaviorHints"] as? JsonObject
-			val hash = s.str("infoHash")?.lowercase()?.takeIf { TorBox.HASH.matches(it) }
 			// Links that need special headers can't be played by a plain player; skip them.
 			val url = s.str("url")?.takeIf { it.startsWith("https://") && hints?.get("proxyHeaders") == null }
+			// A link that names its release: TorBox itself says whether that is ready, not the addon.
+			val hash = s.str("infoHash")?.lowercase()?.takeIf { TorBox.HASH.matches(it) }
+				?: url?.takeIf { torBox.signedIn }?.let { releaseId(it, manifest) }
 			if (hash == null && url == null) return@mapNotNull null
 			val details = listOfNotNull(s.str("name"), s.str("title"), s.str("description")).joinToString("\n")
 			// A direct link to something the debrid service still has to download only plays a "please wait" clip.
@@ -196,12 +210,21 @@ class StreamFinder(context: Context, private val torBox: TorBox) {
 		null
 	}
 
-	private companion object {
+	internal companion object {
+		private val ID_IN_LINK = Regex("(?<![0-9a-zA-Z])[0-9a-fA-F]{40}(?![0-9a-zA-Z])")
+
+		/** The release a link stands for, when it says. What's also in the addon's own address is the user's setup, not a release. */
+		fun releaseId(link: String, manifest: String): String? =
+			ID_IN_LINK.findAll(link).map { it.value }.lastOrNull { !manifest.contains(it, ignoreCase = true) }?.lowercase()
+
+		/** Anything shorter is a "please wait" clip, not the film. */
+		fun shortest(minutes: Int?): Long = if (minutes != null && minutes > 0) minutes * 60_000L * 2 / 5 else 120_000L
+
 		/** How addons mark a link that isn't ready: "⏳", "⬇️", "[TB download]", "uncached". */
 		val NOT_READY = Regex("\\u23F3|\\u2B07|\\[\\w{2} download]|\\b(?:uncached|not cached)\\b", RegexOption.IGNORE_CASE)
 		const val GRACE_MS = 3_000L
 		const val PATIENCE_MS = 12_000L
-		const val MAX_HASHES = 150
+		const val MAX_HASHES = 300
 		const val MAX_TRIES = 8
 		const val KEEP_MS = 600_000L
 		const val SPEED_MS = 300_000L

@@ -312,6 +312,7 @@ class SettingsActivity : ComponentActivity() {
 				}.getOrElse { err("Couldn't load that addon (${it.message})") }
 			}
 			req.path == "/api/addons" -> runCatching { json(buildJsonObject { put("addons", app.thelauncher.stream.AddonCatalog.list()) }) }.getOrElse { err("Couldn't load the list, try again") }
+			req.path == "/api/sources" -> runCatching { json(buildJsonObject { put("sources", app.thelauncher.stream.SourceCredits.list(config)) }) }.getOrElse { err("Couldn't ask your sources") }
 			req.method == "POST" && req.path == "/api/places" -> {
 				val q = runCatching { Http.json.parseToJsonElement(req.body).jsonObject["q"].str() }.getOrNull()
 				if (q.isNullOrBlank() || q.length < 2) return err("Type a town or city")

@@ -17,7 +17,8 @@ Opening an info page already does steps 1-3. Nothing is added to the TorBox acco
 
 | Topic | Decision |
 |---|---|
-| Stream addons | None built in, no list of torrent finders. "Add addon" on the phone page takes any link; "Browse" shows Stremio's public catalogue with credits. "Copy setup to a TV" can carry them over |
+| Ready or not | Only TorBox decides, never the addon's label: also for links, when they name their release. Links that can't be checked come last, and one far shorter than the film is dropped |
+| Stream addons | None built in, no list of torrent finders. "Add addon" on the phone page takes any link; "Browse" shows Stremio's public catalogue with credits. "Copy setup to a TV" can carry them over. Best without a debrid key: they only supply release ids; merging, the ready check and the choice are ours. Torznab services (Prowlarr, Jackett) work too, when they say which film a release is |
 | Debrid | TorBox first (needs a paid plan: the free one has no API access). Other services and Usenet later |
 | Hidden by default | Cinema recordings, 3D, AI upscales, anything the TV can't play. A setting shows them |
 | DTS only | Stays listed, never picked automatically when the TV can't play it |

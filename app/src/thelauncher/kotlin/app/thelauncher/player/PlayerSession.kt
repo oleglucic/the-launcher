@@ -45,7 +45,13 @@ import timber.log.Timber
  * One way to play the title. [link] makes the address when this stream's turn comes (debrid links
  * expire). Addresses can carry account tokens: never log or report them.
  */
-class Stream(val height: Int = 0, val name: String = "", val link: suspend () -> String)
+class Stream(
+	val height: Int = 0,
+	val name: String = "",
+	/** Shorter than this isn't the film (a "please wait" clip); 0: no need to check. */
+	val shortestMs: Long = 0,
+	val link: suspend () -> String,
+)
 
 /**
  * Plays the first of [streams] that works. When one can't start, breaks or keeps stalling, the
@@ -417,6 +423,17 @@ class PlayerSession(
 		}
 
 		override fun onPlaybackStateChanged(state: Int) {
+			val stream = streams.getOrNull(index)
+			if ((state == Player.STATE_READY || state == Player.STATE_ENDED) && stream != null && duration in 1 until stream.shortestMs) {
+				// Posted: the player must not be re-prepared from inside its own callback.
+				main.post {
+					if (player == null || streams.getOrNull(index) !== stream) return@post
+					firstFrame = false // the clip's position says nothing about the film
+					player?.stop()
+					next("too_short")
+				}
+				return
+			}
 			val now = SystemClock.elapsedRealtime()
 			buffering = state == Player.STATE_BUFFERING
 			ended = state == Player.STATE_ENDED

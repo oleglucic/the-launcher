@@ -67,13 +67,14 @@ internal object SetupPage {
 
   <section>
     <h2>Player (optional)</h2>
-    <label for="streams">Your stream addons, one manifest URL per line</label>
+    <label for="streams">Your sources, one per line: stream addons (…/manifest.json) or a Torznab address (…/api)</label>
     <textarea id="streams" rows="3" style="width:100%;padding:11px 12px;border-radius:6px;border:1px solid #2a2a2a;background:#0a0a0a;color:#fff;font-size:15px" autocapitalize="off" spellcheck="false" placeholder="https://…/manifest.json"></textarea>
     <label for="subs">Your subtitle addons (optional), one per line</label>
     <textarea id="subs" rows="2" style="width:100%;padding:11px 12px;border-radius:6px;border:1px solid #2a2a2a;background:#0a0a0a;color:#fff;font-size:15px" autocapitalize="off" spellcheck="false" placeholder="https://…/manifest.json"></textarea>
+    <div id="credits"></div>
     <button class="secondary" onclick="browse()">Browse addons</button>
     <div id="browse"></div>
-    <p class="hint">Needs a TorBox account with a paid plan, connected on the TV in Launcher settings. The launcher comes without any stream addon: you add your own, and use them for what you may watch.</p>
+    <p class="hint">Best set up without any debrid key: they only list releases, TorBox says which are ready and the launcher picks. Needs a TorBox account with a paid plan, connected on the TV in Launcher settings. The launcher comes without any stream addon: you add your own, and use them for what you may watch.</p>
   </section>
 
   <section>
@@ -250,6 +251,22 @@ async function browse() {
     box.appendChild(row);
   });
 }
+// Who runs what the user added. Asked by the TV, which sends back names and websites only.
+async function credits() {
+  const box = document.getElementById("credits");
+  const r = await api("/api/sources").catch(() => ({}));
+  box.innerHTML = "";
+  if (!r.sources || !r.sources.length) return;
+  const note = document.createElement("p"); note.className = "hint";
+  note.textContent = "With thanks to the sources you added. Each is made and run by its own author, not by the launcher:";
+  box.appendChild(note);
+  r.sources.forEach(s => {
+    const row = document.createElement("p"); row.className = "hint"; row.style.margin = "4px 0";
+    const l = document.createElement("a"); l.href = "https://" + s.host; l.target = "_blank"; l.rel = "noreferrer"; l.style.color = "#fff"; l.textContent = s.name;
+    row.append(l, " · " + s.host + (s.answers ? "" : " · not answering right now"));
+    box.appendChild(row);
+  });
+}
 async function save() {
   const boxes = [...document.querySelectorAll("#cats input")];
   const picked = boxes.filter(b => b.checked).map(b => b.dataset.name);
@@ -271,6 +288,7 @@ async function save() {
   document.querySelectorAll(".x").forEach(e => body.extras[e.id] = e.type === "checkbox" ? (e.checked ? "on" : "off") : e.value);
   const r = await api("/api/save", body);
   toast(r.error || "Saved. The TV updates when you go back to Home.");
+  if (!r.error) credits();
 }
 api("/api/state").then(s => {
   document.getElementById("url").value = s.catalog_url || "";
@@ -288,6 +306,7 @@ api("/api/state").then(s => {
   document.getElementById("addons").value = s.extra_addons || "";
   document.getElementById("streams").value = s.stream_addons || "";
   document.getElementById("subs").value = s.subtitle_addons || "";
+  if (s.stream_addons || s.subtitle_addons) credits();
   if (s.mdblist_set) document.getElementById("mdb").placeholder = "Saved (enter a new key to replace)";
   const ex = s.extras || {};
   document.querySelectorAll(".x").forEach(e => { const v = ex[e.id]; if (e.type === "checkbox") e.checked = v === "on"; else if (v) e.value = v; });
