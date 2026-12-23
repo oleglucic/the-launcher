@@ -9,17 +9,30 @@ import androidx.media3.common.util.UnstableApi
 
 /** Short marks for picture and sound: "4K", "Dolby Vision", "Atmos", "5.1". Best first, never more than four. */
 object Badges {
-	/** What a release promises (details page). */
-	fun of(r: Release): List<String> = listOfNotNull(
-		picture(r.height ?: 0),
-		when { r.dolbyVision -> "Dolby Vision"; r.hdr -> "HDR"; else -> null },
-		when { r.atmos -> "Atmos"; "truehd" in r.audio -> "TrueHD"; "dts" in r.audio -> "DTS"; else -> null },
-		r.channels,
-	)
+	/**
+	 * What [tv] makes of a release (details page): never what's only in the file. Dolby Vision with an
+	 * HDR10 layer is HDR on a TV without Dolby Vision; a disc's TrueHD or DTS falls back to its 5.1 track.
+	 */
+	fun of(r: Release, tv: TvAbilities): List<String> {
+		val best = setOf("truehd", "dts").filter { it in r.audio }
+		val lost = best.isNotEmpty() && best.none(tv::plays)
+		val carrier = if ("truehd" in r.audio) "truehd" else "eac3"
+		return listOfNotNull(
+			picture(r.height ?: 0),
+			when { r.dolbyVision && tv.dolbyVision -> "Dolby Vision"; r.hdr && !r.dolbyVisionOnly && tv.hdr -> "HDR"; else -> null },
+			when {
+				r.atmos && tv.hearsAtmos(carrier) -> "Atmos"
+				"truehd" in r.audio && tv.plays("truehd") -> "TrueHD"
+				"dts" in r.audio && tv.plays("dts") -> "DTS"
+				else -> null
+			},
+			r.channels?.let { if (lost) "5.1" else it }?.takeIf { tv.canHear(r) },
+		)
+	}
 
-	/** What is really playing. */
+	/** What is really playing on [tv]. */
 	@OptIn(UnstableApi::class)
-	fun of(tracks: Tracks, fileName: String): List<String> {
+	fun of(tracks: Tracks, fileName: String, tv: TvAbilities): List<String> {
 		fun playing(type: Int): Format? = tracks.groups.firstOrNull { it.type == type && it.isSelected }
 			?.let { g -> (0 until g.length).firstOrNull(g::isTrackSelected)?.let(g::getTrackFormat) }
 		val video = playing(C.TRACK_TYPE_VIDEO)
@@ -28,11 +41,12 @@ object Badges {
 			video?.let { picture(maxOf(it.height, it.width * 9 / 16)) },
 			when {
 				video == null -> null
-				video.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION -> "Dolby Vision"
+				video.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION && tv.dolbyVision -> "Dolby Vision"
+				!tv.hdr -> null
 				video.colorInfo?.colorTransfer == C.COLOR_TRANSFER_ST2084 || video.colorInfo?.colorTransfer == C.COLOR_TRANSFER_HLG -> "HDR"
 				else -> null
 			},
-		) + sound(playing(C.TRACK_TYPE_AUDIO), fileName)
+		) + sound(playing(C.TRACK_TYPE_AUDIO), fileName).let { all -> if (tv.hearsAtmos("eac3") || tv.hearsAtmos("truehd")) all else all - "Atmos" }
 	}
 
 	/** Also beside each audio track in the list. */

@@ -43,6 +43,8 @@ object SetupSnapshot {
 			})
 			// Search and player.
 			put("search", c.search)
+			put("library", c.library)
+			put("own_badges", c.badges != null)
 			put("voice_search", app.thelauncher.search.VoiceInput.on(context))
 			put("torbox", app.thelauncher.home.Repos.torBox(context).signedIn)
 			put("stream_addons", c.streamAddons.size)

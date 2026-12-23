@@ -44,14 +44,14 @@ GROUPS = [
     ("hero", ["hero_play", "hero_info", "hero_trailer", "hero_watch_on", "hero_phone", "hero_soft:"]),
     ("hero sources", ["hero_src:", "hero_src_fail:", "hero_pool", "hero_fetch_ms", "hero_seen_left_out", "provider_"]),
     ("watch on", ["watch_on_"]),
-    ("progress sent", ["progress_sent:"]),
+    ("progress sent", ["progress_sent:", "mark_"]),
     ("simkl", ["simkl_", "progress_new_episodes"]),
-    ("continue watching", ["continue_watching_open", "progress_"]),
+    ("continue watching", ["continue_watching_", "progress_"]),
     ("quick settings", ["quick"]),
     ("settings", ["settings_open", "pin_", "setup_", "app_hide", "apps_hidden_by_default"]),
     ("nudges", ["ps_nudge"]),
     ("time of day", ["taste_play:"]),
-    ("search and info page", ["search_", "title_"]),
+    ("search and info page", ["search_", "title_", "library_", "badges_", "watchlist_fail"]),
     ("finding streams", ["streams_", "stream_addon_fail", "torbox_"]),
     ("preparing", ["prepare_"]),
     ("playing", ["player_open", "player_wait_ms", "player_first_frame_ms", "player_minutes", "player_choice:", "player_shows:", "player_decoder:", "player_memory_pss_kb", "watch_"]),
@@ -60,7 +60,7 @@ GROUPS = [
     ("subtitles", ["subtitle_", "advisory_"]),
 ]
 GAUGES = ("hero_src:", "hero_pool", "hero_fetch_ms", "hero_seen_left_out", "provider_items:", "simkl_watchlist",
-          "simkl_seen", "progress_new_episodes", "quick_inputs")
+          "simkl_seen", "simkl_library", "badges_pictures", "streams_listed", "streams_unchecked", "progress_new_episodes", "quick_inputs")
 SHOWN = ("frames", "memory_pss_kb", "start_cold_ms", "home_open_ms", "crash", "warn:", "error:", "net_", "setup")
 
 

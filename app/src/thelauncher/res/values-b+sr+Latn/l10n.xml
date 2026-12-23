@@ -132,7 +132,7 @@
 	<string name="settings_hidden_apps">Skrivene aplikacije</string>
 	<string name="settings_show_again">Prikaži ponovo</string>
 	<string name="settings_hidden_shows">Skrivene serije i filmovi</string>
-	<string name="progress_remove_from_row">Ukloni iz reda</string>
+	<string name="progress_remove_from_row">Ukloni iz reda „Nastavi gledanje“</string>
 	<string name="progress_hide_this_show">Sakrij ovaj naslov</string>
 	<string name="pin_enter">Unesi PIN</string>
 	<string name="pin_choose">Izaberi PIN od 4 cifre</string>
@@ -303,4 +303,15 @@
 	<string name="title_rating_none">Bez ocene</string>
 	<string name="title_rating_hint">Levo i desno biraju, OK čuva</string>
 	<string name="title_rating_failed">Simkl nije sačuvao. OK pokušava ponovo</string>
+	<string name="title_mark_watched">Označi kao odgledano</string>
+	<string name="title_mark_unwatched">Označi kao neodgledano</string>
+	<string name="title_mark_up_to">Odgledano dovde</string>
+	<string name="title_mark_all">Sve epizode</string>
+	<string name="progress_details">Detalji</string>
+	<string name="progress_mark_watched">Označi %1$s kao odgledano</string>
+	<string name="progress_mark_unwatched">Označi %1$s kao neodgledano</string>
+	<string name="library_planned">Za gledanje</string>
+	<string name="library_watching">Gledam</string>
+	<string name="settings_library">Moja biblioteka u pretrazi</string>
+	<string name="settings_library_hint">Lista za gledanje, šta gledaš i šta je odgledano, iznad postera</string>
 </resources>

@@ -17,8 +17,6 @@ object Ratings {
 	private val format = MapSerializer(String.serializer(), Int.serializer())
 	private fun file(context: Context) = File(context.filesDir, "simkl_ratings.json")
 
-	fun known(context: Context): Boolean = file(context).exists()
-
 	private fun all(context: Context): Map<String, Int> = runCatching { Http.json.decodeFromString(format, file(context).readText()) }.getOrDefault(emptyMap())
 
 	/** 0: not rated. null: can't be rated here (not signed in to Simkl). */

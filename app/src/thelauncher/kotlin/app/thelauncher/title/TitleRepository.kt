@@ -63,6 +63,10 @@ data class TitleDetails(
 	/** Specials (season 0) last. */
 	val seasons: List<Int> get() = episodes.map { it.season }.distinct().sortedBy { if (it == 0) Int.MAX_VALUE else it }
 
+	/** Every episode out by now, "season:episode", as they aired. Without specials. */
+	val order: List<String> get() = episodes.filter { it.season > 0 && (it.aired || it.airedAt == null) }
+		.sortedWith(compareBy({ it.season }, { it.number })).map { "${it.season}:${it.number}" }.distinct()
+
 	/** The episode that follows, once it has aired. Specials never follow by themselves. */
 	fun after(season: Int, episode: Int): Episode? = episodes
 		.filter { it.season > 0 && (it.season == season && it.number > episode || it.season > season) }

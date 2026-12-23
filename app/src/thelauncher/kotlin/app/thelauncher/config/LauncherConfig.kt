@@ -75,6 +75,12 @@ class LauncherConfig(context: Context) {
 	/** Search on Home and on the remote's search button. */
 	val search: Boolean get() = on("search")
 
+	/** The user's own lists above the posters in search. */
+	val library: Boolean get() = on("library")
+
+	/** The user's own badge pictures (see BadgePack): a link, or the pack itself. null: ours. */
+	val badges: String? get() = prefs.getString("badges_url", null)?.trim()?.takeIf { it.startsWith("https://") || it.startsWith("{") }
+
 	/** The "Speak" key in search, on TVs that can listen. */
 	val voiceSearch: Boolean get() = on("voice_search")
 
@@ -211,6 +217,7 @@ class LauncherConfig(context: Context) {
 			"spoiler_free" to KEY_SPOILER_FREE,
 			"extra_addons" to "extra_addons",
 			"stream_addons" to "stream_addons",
+			"badges_url" to "badges_url",
 			// "on": also list cinema recordings, 3D, upscales and what this TV can't play.
 			"show_all_streams" to "show_all_streams",
 			// "on": remove what the launcher added to TorBox, 30 days after it was last played.
@@ -231,6 +238,7 @@ class LauncherConfig(context: Context) {
 			"next_episode" to "next_episode",
 			"skip_segments" to "skip_segments",
 			"search" to "search",
+			"library" to "library",
 			"voice_search" to "voice_search",
 			"service_slides" to "service_slides",
 			"watch_on" to "watch_on",

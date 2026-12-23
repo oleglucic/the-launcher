@@ -51,14 +51,14 @@ private object BesideAnchor : PopupPositionProvider {
  * Must be placed inside the anchor's layout (Popup anchors to its parent). Back closes it.
  */
 @Composable
-fun AppMenu(title: String?, entries: List<MenuEntry>, onDismiss: () -> Unit) {
+fun AppMenu(title: String?, entries: List<MenuEntry>, onDismiss: () -> Unit, width: androidx.compose.ui.unit.Dp = 190.dp) {
 	val first = remember { FocusRequester() }
 	Popup(
 		popupPositionProvider = BesideAnchor,
 		onDismissRequest = onDismiss,
 		properties = PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true),
 	) {
-		Tile(Modifier.width(190.dp), shape = LauncherShapes.Panel) {
+		Tile(Modifier.width(width), shape = LauncherShapes.Panel) {
 			Column(Modifier.padding(6.dp)) {
 				if (title != null) {
 					BasicText(
@@ -74,7 +74,8 @@ fun AppMenu(title: String?, entries: List<MenuEntry>, onDismiss: () -> Unit) {
 			}
 		}
 	}
-	LaunchedEffect(entries) { runCatching { first.requestFocus() } }
+	// By name: the actions are new objects each time the screen behind changes, and focus must stay put.
+	LaunchedEffect(entries.map { it.label }) { runCatching { first.requestFocus() } }
 }
 
 @Composable

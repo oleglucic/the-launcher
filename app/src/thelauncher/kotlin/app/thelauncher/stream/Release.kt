@@ -1,6 +1,7 @@
 package app.thelauncher.stream
 
 /** What a release name says about itself. Names are free text: unknown stays unknown, never guessed. */
+@kotlinx.serialization.Serializable
 data class Release(
 	val height: Int?,
 	val codec: String?, // hevc, avc, av1

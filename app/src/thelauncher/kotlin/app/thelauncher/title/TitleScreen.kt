@@ -83,6 +83,7 @@ import app.thelauncher.hero.Trailers
 import app.thelauncher.home.Repos
 import app.thelauncher.home.requestWithRetry
 import app.thelauncher.player.Playback
+import app.thelauncher.progress.Marks
 import app.thelauncher.progress.Ratings
 import app.thelauncher.progress.Watchlist
 import app.thelauncher.sources.StreamingServices
@@ -102,6 +103,8 @@ interface TitleActions {
 	fun service(item: HeroItem)
 	fun trailer(item: HeroItem, video: String?)
 	fun open(item: HeroItem)
+	/** Watched or not, by hand. [episodes] null: a film. */
+	fun mark(details: TitleDetails, episodes: Set<String>?, watched: Boolean)
 }
 
 /**
@@ -152,7 +155,7 @@ fun TitleScreen(details: TitleDetails, loaded: Boolean, visit: Int, openVersions
 				var films by remember(details) { mutableStateOf<List<HeroItem>>(emptyList()) }
 				LaunchedEffect(details) { if (details.collection != null) films = Repos.titles(context).collection(details) }
 				val more = details.episodes.isNotEmpty() || details.cast.isNotEmpty() || details.similar.isNotEmpty()
-				part(0) { Hero(details, visit, openVersions, playFocus, actions, Modifier.height(if (more) 474.dp else 540.dp)) }
+				part(0) { Hero(details, loaded, visit, openVersions, playFocus, actions, Modifier.height(if (more) 474.dp else 540.dp)) }
 				if (item.type != "movie" && details.episodes.isNotEmpty()) part(1) { Episodes(details, visit, actions) }
 				if (details.cast.isNotEmpty()) part(2) {
 					Section(L10n.tr(R.string.title_cast)) { itemsIndexed(details.cast) { _, p -> PersonCard(p) } }
@@ -170,7 +173,7 @@ fun TitleScreen(details: TitleDetails, loaded: Boolean, visit: Int, openVersions
 }
 
 @Composable
-private fun Hero(details: TitleDetails, visit: Int, openVersions: Boolean, playFocus: FocusRequester, actions: TitleActions, modifier: Modifier) {
+private fun Hero(details: TitleDetails, loaded: Boolean, visit: Int, openVersions: Boolean, playFocus: FocusRequester, actions: TitleActions, modifier: Modifier) {
 	val context = LocalContext.current
 	val scope = rememberCoroutineScope()
 	val item = details.item
@@ -178,6 +181,8 @@ private fun Hero(details: TitleDetails, visit: Int, openVersions: Boolean, playF
 	val nuvio = remember(visit) { Trailers.nuvioInstalled(context) }
 	val watched by remember { Repos.history(context).items }.collectAsState()
 	val fromSimkl by remember { Repos.simkl(context).items }.collectAsState()
+	val library by remember { Repos.library(context).entries }.collectAsState()
+	val seen = remember(item.id, watched, library) { Marks.state(item.id, watched, library) }
 	val resume = remember(item.id, visit, watched, fromSimkl) { Playback.resumePoint(context, item.id) }
 	val next = Playback.episodeToPlay(details, resume)
 	val title = Title(item.id, next?.first, next?.second, details.minutes, details.original)
@@ -212,7 +217,7 @@ private fun Hero(details: TitleDetails, visit: Int, openVersions: Boolean, playF
 			Spacer(Modifier.height(8.dp))
 			BasicText(about.joinToString(" · "), Modifier.width(520.dp), style = LauncherType.Label, maxLines = 1, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextTertiary })
 		}
-		if (ours) WhatPlays(title)
+		if (ours) WhatPlays(title, loaded)
 		Spacer(Modifier.height(16.dp))
 		Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LauncherSpacing.Medium)) {
 			val service = item.watchOn?.let(StreamingServices::nameOf)
@@ -261,6 +266,18 @@ private fun Hero(details: TitleDetails, visit: Int, openVersions: Boolean, playF
 					onClick = { scope.launch { list = Watchlist.State(true, Watchlist.toggle(context, item, state.listed)) } },
 				)
 			}
+			val order = remember(details) { details.order }
+			if (item.id.startsWith("tt") && (item.type == "movie" || order.isNotEmpty())) Box {
+				val all = if (item.type == "movie") seen.film else order.all(seen::episode)
+				var choose by remember { mutableStateOf(false) }
+				IconSquareButton(
+					icon = if (all) LauncherIcons.EyeFilled else LauncherIcons.Eye,
+					contentDescription = L10n.tr(if (all) R.string.title_mark_unwatched else R.string.title_mark_watched),
+					// A whole series is asked about first: one press must not change every episode.
+					onClick = { if (item.type == "movie") actions.mark(details, null, !all) else choose = true },
+				)
+				if (choose) MarkMenu(L10n.tr(R.string.title_mark_all), order.toSet(), seen, { set, done -> actions.mark(details, set, done) }) { choose = false }
+			}
 			var mine by remember { mutableStateOf<Int?>(null) }
 			var rating by remember { mutableStateOf(false) }
 			LaunchedEffect(item.id, visit) { mine = Ratings.of(context, item) }
@@ -289,14 +306,15 @@ private fun Hero(details: TitleDetails, visit: Int, openVersions: Boolean, playF
 
 /** What Play would start: picture, sound, and subtitles. Its room is kept, so nothing jumps. */
 @Composable
-private fun WhatPlays(title: Title) {
+private fun WhatPlays(title: Title, loaded: Boolean) {
 	val context = LocalContext.current
 	var badges by remember(title.id) { mutableStateOf<List<String>>(emptyList()) }
 	var languages by remember(title.id) { mutableStateOf<List<String>>(emptyList()) }
-	LaunchedEffect(title.id) {
-		if (!title.id.startsWith("tt")) return@LaunchedEffect
+	LaunchedEffect(title.id, loaded) {
+		// Not before the running time and language are known: the best version is chosen by them.
+		if (!loaded || !title.id.startsWith("tt")) return@LaunchedEffect
 		kotlinx.coroutines.delay(400) // passing through
-		badges = try { Repos.streamFinder(context).find(title).ready.firstOrNull()?.let { Badges.of(it.release) }.orEmpty() } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+		badges = try { Repos.streamFinder(context).find(title).let { found -> found.ready.firstOrNull()?.let { Badges.of(it.release, found.tv) } }.orEmpty() } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
 		if (badges.isEmpty()) return@LaunchedEffect
 		val config = LauncherConfig(context)
 		if (config.subtitleMode == "off") return@LaunchedEffect
@@ -315,6 +333,18 @@ private fun playLabel(episode: Pair<Int, Int>?, started: Boolean): String {
 	val verb = L10n.tr(if (started) R.string.title_resume else R.string.title_play)
 	return if (episode == null) verb else "$verb S${episode.first} E${episode.second}"
 }
+
+/** "Watched" and "Not watched" for [episodes]: only what would change something. */
+@Composable
+private fun MarkMenu(title: String?, episodes: Set<String>, seen: Marks.State, onMark: (Set<String>, Boolean) -> Unit, onClose: () -> Unit) = AppMenu(
+	title = title,
+	entries = buildList {
+		if (episodes.any { !seen.episode(it) }) add(MenuEntry(L10n.tr(R.string.title_mark_watched)) { onClose(); onMark(episodes, true) })
+		if (episodes.any(seen::episode)) add(MenuEntry(L10n.tr(R.string.title_mark_unwatched)) { onClose(); onMark(episodes, false) })
+	},
+	onDismiss = onClose,
+	width = 230.dp,
+)
 
 /** A full-bleed row with its heading; focused cards at either end are never clipped. */
 @Composable
@@ -335,7 +365,10 @@ private fun Episodes(details: TitleDetails, visit: Int, actions: TitleActions) {
 	val context = LocalContext.current
 	val item = details.item
 	val watched by remember { Repos.history(context).items }.collectAsState()
-	val mine = watched.firstOrNull { it.item.id == item.id }
+	val library by remember { Repos.library(context).entries }.collectAsState()
+	val seen = remember(item.id, watched, library) { Marks.state(item.id, watched, library) }
+	val order = remember(details) { details.order }
+	val canMark = item.id.startsWith("tt")
 	val resume = remember(item.id, visit, watched) { Playback.resumePoint(context, item.id) }
 	val next = Playback.episodeToPlay(details, resume)
 	val seasons = details.seasons
@@ -354,7 +387,13 @@ private fun Episodes(details: TitleDetails, visit: Int, actions: TitleActions) {
 				horizontalArrangement = Arrangement.spacedBy(6.dp),
 			) {
 				itemsIndexed(seasons, key = { _, s -> s }) { _, s ->
-					Chip(if (s == 0) L10n.tr(R.string.title_specials) else L10n.tr(R.string.title_season, s), selected = s == season) { season = s }
+					Box {
+						var menu by remember { mutableStateOf(false) }
+						val name = if (s == 0) L10n.tr(R.string.title_specials) else L10n.tr(R.string.title_season, s)
+						val all = remember(details, s) { details.episodes.filter { it.season == s && (it.aired || it.airedAt == null) }.map { "$s:${it.number}" }.toSet() }
+						Chip(name, selected = s == season, onLongClick = if (canMark && all.isNotEmpty()) ({ menu = true }) else null) { season = s }
+						if (menu) MarkMenu(name, all, seen, { set, done -> actions.mark(details, set, done) }) { menu = false }
+					}
 				}
 			}
 		} else {
@@ -371,7 +410,9 @@ private fun Episodes(details: TitleDetails, visit: Int, actions: TitleActions) {
 			horizontalArrangement = Arrangement.spacedBy(14.dp),
 		) {
 			itemsIndexed(episodes, key = { _, e -> "${e.season}:${e.number}" }) { index, e ->
-				val done = mine?.done?.contains("${e.season}:${e.number}") == true
+				val key = "${e.season}:${e.number}"
+				val done = seen.episode(key)
+				var menu by remember { mutableStateOf(false) }
 				val here = resume?.season == e.season && resume?.episode == e.number
 				val known = e.aired || e.airedAt == null
 				EpisodeCard(
@@ -381,8 +422,26 @@ private fun Episodes(details: TitleDetails, visit: Int, actions: TitleActions) {
 						done -> L10n.tr(R.string.title_watched)
 						else -> (e.minutes ?: details.minutes)?.let(Durations::minutes)
 					},
-					progress = when { here && resume?.started == true -> resume?.fraction; done -> 1f; else -> null },
+					progress = if (here && resume?.started == true) resume?.fraction else null,
 					hidden = spoilerFree && !done,
+					watched = done,
+					onLongClick = { if (canMark && known) menu = true },
+					menu = {
+						if (menu) {
+							val close = { menu = false }
+							// Everything up to here, for a series begun somewhere else.
+							val before = order.take(order.indexOf(key) + 1).toSet()
+							AppMenu(
+								title = "S${e.season} E${e.number}",
+								entries = buildList {
+									add(MenuEntry(L10n.tr(if (done) R.string.title_mark_unwatched else R.string.title_mark_watched)) { close(); actions.mark(details, setOf(key), !done) })
+									if (before.count { !seen.episode(it) } > 1) add(MenuEntry(L10n.tr(R.string.title_mark_up_to)) { close(); actions.mark(details, before, true) })
+								},
+								onDismiss = close,
+								width = 230.dp,
+							)
+						}
+					},
 					onClick = {
 						if (known) {
 							if (Playback.ready(context)) actions.play(item, e.season, e.number) else if (Trailers.nuvioInstalled(context)) actions.nuvio(item, e.season, e.number)
@@ -399,7 +458,7 @@ private fun Episodes(details: TitleDetails, visit: Int, actions: TitleActions) {
 }
 
 @Composable
-private fun Chip(text: String, selected: Boolean, onSelect: () -> Unit) {
+internal fun Chip(text: String, selected: Boolean, onLongClick: (() -> Unit)? = null, onSelect: () -> Unit) {
 	val source = remember { MutableInteractionSource() }
 	val progress by animateFocus(source)
 	val focused by source.collectIsFocusedAsState()
@@ -416,7 +475,7 @@ private fun Chip(text: String, selected: Boolean, onSelect: () -> Unit) {
 				val rest = LauncherColors.White.copy(alpha = if (selected) 0.18f else 0f)
 				drawRoundRect(lerp(rest, LauncherColors.White, progress), cornerRadius = CornerRadius(LauncherRadius.Button.toPx()))
 			}
-			.tvClickable(source, onClick = onSelect)
+			.tvClickable(source, onLongClick = onLongClick, onClick = onSelect)
 			.padding(horizontal = 14.dp, vertical = 7.dp),
 		style = LauncherType.Button,
 		maxLines = 1,

@@ -60,6 +60,7 @@ dependencies {
 	implementation(libs.androidx.savedstate)
 	implementation(libs.androidx.tv.material)
 	implementation(libs.coil.compose)
+	implementation(libs.coil.svg)
 	debugImplementation(libs.androidx.compose.ui.tooling)
 
 	// The Launcher: profile recorded by :baselineprofile in CI, installed with the APK

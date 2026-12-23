@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -26,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +48,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.thelauncher.config.LauncherConfig
 import app.thelauncher.designsystem.L10n
 import app.thelauncher.designsystem.LauncherColors
 import app.thelauncher.designsystem.LauncherRadius
@@ -53,12 +57,18 @@ import app.thelauncher.designsystem.LauncherType
 import app.thelauncher.designsystem.component.LauncherIcons
 import app.thelauncher.designsystem.component.animateFocus
 import app.thelauncher.designsystem.component.tvClickable
+import app.thelauncher.diag.Diagnostics
 import app.thelauncher.hero.HeroItem
 import app.thelauncher.home.Repos
 import app.thelauncher.home.requestWithRetry
 import app.thelauncher.settings.QrCode
+import app.thelauncher.progress.Library
+import app.thelauncher.title.Chip
 import app.thelauncher.title.PosterCard
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import nl.ndat.tvlauncher.R
 
 /** Letters on the left, results on the right, changing as you type. [onSpeak]: null when this TV can't listen. */
@@ -71,6 +81,15 @@ fun SearchScreen(text: String, onSpeak: (() -> Unit)?, onClose: () -> Unit, onTe
 	/** null while the first answer is on its way. */
 	var results by remember { mutableStateOf<List<HeroItem>?>(null) }
 	var offline by remember { mutableStateOf(false) }
+	// The user's own lists, next to what's popular. Off: nothing is read.
+	val library = remember { LauncherConfig(context).library }
+	var shelf by rememberSaveable { mutableStateOf<String?>(null) }
+	var shelves by remember { mutableStateOf<Map<String, List<HeroItem>>>(emptyMap()) }
+	if (library) LaunchedEffect(Unit) {
+		combine(Repos.library(context).entries, Repos.history(context).items) { entries, history ->
+			listOf(Library.PLANNED, Library.WATCHING, Library.COMPLETED).associateWith { Library.shelf(it, entries, history) }.filterValues { it.isNotEmpty() }
+		}.flowOn(Dispatchers.Default).collect { shelves = it }
+	}
 	LaunchedEffect(Unit) {
 		requestWithRetry(firstKey)
 		popular = Repos.titles(context).popular()
@@ -119,16 +138,32 @@ fun SearchScreen(text: String, onSpeak: (() -> Unit)?, onClose: () -> Unit, onTe
 		Spacer(Modifier.width(34.dp))
 		Column(Modifier.weight(1f).fillMaxHeight()) {
 			val typed = query.length >= 2
-			val shown = if (typed) results.orEmpty() else popular
+			val open = shelf?.takeIf { it in shelves }
+			val shown = if (typed) results.orEmpty() else open?.let { shelves[it] } ?: popular
 			val note = when {
 				!typed -> L10n.tr(R.string.search_popular)
 				offline -> L10n.tr(R.string.search_offline)
 				results?.isEmpty() == true -> L10n.tr(R.string.search_nothing, query)
 				else -> ""
 			}
-			BasicText(note, Modifier.padding(start = 14.dp), style = LauncherType.SectionTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextSecondary })
+			if (!typed && shelves.isNotEmpty()) LazyRow(
+				Modifier.focusRestorer().focusGroup(),
+				contentPadding = PaddingValues(horizontal = 14.dp),
+				horizontalArrangement = Arrangement.spacedBy(6.dp),
+			) {
+				items(listOf<String?>(null) + shelves.keys, key = { it ?: "popular" }) { key ->
+					val name = when (key) {
+						null -> R.string.search_popular
+						Library.PLANNED -> R.string.library_planned
+						Library.WATCHING -> R.string.library_watching
+						else -> R.string.title_watched
+					}
+					Chip(L10n.tr(name), selected = key == open) { if (shelf != key) { shelf = key; if (key != null) Diagnostics.count("library_open:$key") } }
+				}
+			} else BasicText(note, Modifier.padding(start = 14.dp), style = LauncherType.SectionTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextSecondary })
 			val grid = rememberLazyGridState()
-			LaunchedEffect(shown) { grid.scrollToItem(0) }
+			// A list that changes by itself (something was just marked) stays where it is.
+			LaunchedEffect(open, if (typed) results else null) { grid.scrollToItem(0) }
 			LazyVerticalGrid(
 				columns = GridCells.FixedSize(104.dp),
 				state = grid,

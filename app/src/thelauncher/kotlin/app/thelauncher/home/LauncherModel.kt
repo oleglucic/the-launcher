@@ -101,6 +101,23 @@ class LauncherModel(private val context: Context, private val scope: CoroutineSc
 
 	fun removeProgress(item: ProgressItem) { app.thelauncher.diag.Diagnostics.count("progress_remove"); app.thelauncher.progress.HiddenProgress.remove(context, item); progressEdits.value++ }
 	fun hideShow(item: ProgressItem) { app.thelauncher.diag.Diagnostics.count("progress_hide_show"); app.thelauncher.progress.HiddenProgress.hideShow(context, item); progressEdits.value++ }
+	fun markProgress(item: ProgressItem, watched: Boolean) {
+		scope.launch {
+			kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { app.thelauncher.progress.Marks.card(context, item, watched) }
+			progressEdits.value++
+		}
+	}
+
+	/** Finds the streams of a card before it's opened. */
+	fun lookAhead(item: ProgressItem) {
+		scope.launch(Dispatchers.Default) {
+			val card = app.thelauncher.player.Playback.card(item)?.takeIf { it.id.startsWith("tt") } ?: return@launch
+			val given = app.thelauncher.hero.HeroItem(id = card.id, type = card.type, title = item.title)
+			app.thelauncher.player.Playback.headStart(context, given)
+			val details = Repos.titles(context).details(given) ?: return@launch
+			app.thelauncher.player.Playback.lookAhead(context, details, card.season, card.episode)
+		}
+	}
 	/** Settings may have shown a hidden show again: re-filter on Home resume. */
 	fun refreshProgress() { progressEdits.value++ }
 

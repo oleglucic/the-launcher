@@ -55,6 +55,12 @@ object Repos {
 		history ?: app.thelauncher.player.WatchHistory(context.applicationContext).also { history = it }
 	}
 
+	@Volatile private var library: app.thelauncher.progress.Library? = null
+
+	fun library(context: Context): app.thelauncher.progress.Library = library ?: synchronized(this) {
+		library ?: app.thelauncher.progress.Library(context.applicationContext).also { library = it }
+	}
+
 	@Volatile private var outbox: app.thelauncher.progress.ProgressOutbox? = null
 
 	/** Every service that keeps track of what was watched. A new one (Trakt…) is one more line here. */
@@ -65,6 +71,8 @@ object Repos {
 				simkl(context).progress,
 				app.thelauncher.progress.MdbListProgress(app.thelauncher.config.LauncherConfig(context.applicationContext)),
 			),
+			// Marked by hand: what comes next in Continue watching is Simkl's to say.
+			onMarked = { service -> if (service == "simkl") simkl(context).changedByUs() },
 		).also { outbox = it }
 	}
 

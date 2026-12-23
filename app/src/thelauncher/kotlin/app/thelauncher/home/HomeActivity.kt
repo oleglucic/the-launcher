@@ -95,6 +95,14 @@ class HomeActivity : ComponentActivity() {
 		override fun hide(key: String) = model.hide(key)
 		override fun removeProgress(item: app.thelauncher.progress.ProgressItem) = model.removeProgress(item)
 		override fun hideShow(item: app.thelauncher.progress.ProgressItem) = model.hideShow(item)
+		override fun progressDetails(item: ProgressItem) {
+			val card = app.thelauncher.player.Playback.card(item) ?: return
+			app.thelauncher.diag.Diagnostics.count("continue_watching_details")
+			if (!playerOn.value && app.thelauncher.hero.Trailers.nuvioInstalled(this@HomeActivity)) return start(NuvioLinks.details(card.type, card.id))
+			start(app.thelauncher.title.TitleActivity.intent(this@HomeActivity, HeroItem(id = card.id, type = card.type, title = item.title, backdropUrl = item.artUri)))
+		}
+		override fun markProgress(item: ProgressItem, watched: Boolean) = model.markProgress(item, watched)
+		override fun progressRest(item: ProgressItem) { if (playerOn.value) model.lookAhead(item) }
 		override fun setDockOrder(keys: List<String>) = model.setDockOrder(keys)
 		override fun playHero(item: HeroItem) {
 			app.thelauncher.diag.Diagnostics.count("hero_play")

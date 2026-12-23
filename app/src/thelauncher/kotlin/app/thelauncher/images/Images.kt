@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import androidx.core.content.getSystemService
 import coil.ImageLoader
+import coil.decode.SvgDecoder
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 
@@ -34,6 +35,8 @@ object Images {
 					.maxSizeBytes(150L * 1024 * 1024)
 					.build()
 			}
+			// Badge packs are often drawings; asked only when a picture is one.
+			.components { add(SvgDecoder.Factory()) }
 			.allowHardware(true)
 			.respectCacheHeaders(false) // TMDB/addon images are immutable per URL
 			.build()

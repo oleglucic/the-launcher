@@ -74,7 +74,16 @@ class SubtitleSyncTest {
 	}
 
 	@Test fun badgesFromAName() {
-		fun of(name: String) = Badges.of(Release.parse(name))
+		val sound = setOf("aac", "ac3", "eac3")
+		val heights = mapOf("hevc" to 2160, "avc" to 1080, "av1" to 0)
+		val good = TvAbilities(heights, hevcTenBit = true, hdr = true, dolbyVision = true, audio = sound + "truehd", atmos = setOf("eac3", "truehd"))
+		fun of(name: String, tv: TvAbilities = good) = Badges.of(Release.parse(name), tv)
+		// The same film on a TV with neither Dolby Vision nor Atmos: what it falls back to.
+		val plain = TvAbilities(heights, hevcTenBit = true, hdr = true, dolbyVision = false, audio = sound)
+		assertEquals(listOf("4K", "HDR", "5.1"), of("Dune.2021.2160p.BluRay.DV.HDR.TrueHD.Atmos.7.1.DD5.1.x265-GRP.mkv", plain))
+		assertEquals(listOf("4K", "HDR", "5.1"), of("Dune.2021.2160p.WEB-DL.DV.HDR.DDP5.1.Atmos.H.265-GRP.mkv", plain))
+		val old = TvAbilities(heights, hevcTenBit = true, hdr = false, dolbyVision = false, audio = sound)
+		assertEquals(listOf("4K", "5.1"), of("Dune.2021.2160p.WEB-DL.HDR.DDP5.1.H.265-GRP.mkv", old))
 		assertEquals(listOf("4K", "Dolby Vision", "Atmos", "7.1"), of("Dune.2021.2160p.BluRay.DV.HDR.TrueHD.Atmos.7.1.x265-GRP.mkv"))
 		assertEquals(listOf("1080p", "5.1"), of("Dune.2021.1080p.WEB-DL.DDP5.1.H264-GRP.mkv"))
 		assertEquals(listOf("1080p"), of("Dune.2021.1080p.WEB.H264-GRP.mkv"))

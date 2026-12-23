@@ -19,9 +19,12 @@ import app.thelauncher.hero.Trailers
 import app.thelauncher.home.Repos
 import app.thelauncher.net.Http
 import app.thelauncher.player.Playback
+import app.thelauncher.progress.Marks
 import app.thelauncher.sources.StreamingServices
-import app.thelauncher.stream.Title
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 
 /** Info page of a film or series. Shows what the caller already knows at once, the rest as it arrives. */
@@ -47,14 +50,13 @@ class TitleActivity : ComponentActivity() {
 	}
 
 	private fun load(given: HeroItem) {
+		// Beside the details, not after them.
+		lifecycleScope.launch(Dispatchers.Default) { Playback.headStart(applicationContext, given) }
 		lifecycleScope.launch {
 			val found = Repos.titles(this@TitleActivity).details(given) ?: return@launch
 			details = found
 			// Play's answer is looked up while the page is being read.
-			if (Playback.ready(this@TitleActivity) && found.item.id.startsWith("tt")) {
-				val next = Playback.episodeToPlay(found, Playback.resumePoint(this@TitleActivity, found.item.id))
-				Repos.streamFinder(this@TitleActivity).lookAhead(Title(found.item.id, next?.first, next?.second, found.minutes, found.original))
-			}
+			Playback.lookAhead(this@TitleActivity, found)
 		}
 	}
 
@@ -81,6 +83,12 @@ class TitleActivity : ComponentActivity() {
 		override fun service(item: HeroItem) { item.watchOn?.let { StreamingServices.open(this@TitleActivity, it, item.title) } }
 		override fun trailer(item: HeroItem, video: String?) = Trailers.open(this@TitleActivity, item, video)
 		override fun open(item: HeroItem) = start(intent(this@TitleActivity, item))
+		override fun mark(details: TitleDetails, episodes: Set<String>?, watched: Boolean) {
+			lifecycleScope.launch {
+				// Leaving the page must not leave it half done.
+				withContext(NonCancellable) { if (episodes == null) Marks.film(this@TitleActivity, details.item, watched) else Marks.episodes(this@TitleActivity, details, episodes, watched) }
+			}
+		}
 	}
 
 	private fun start(intent: Intent) {

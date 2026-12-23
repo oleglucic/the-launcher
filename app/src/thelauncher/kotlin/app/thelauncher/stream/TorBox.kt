@@ -17,6 +17,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.net.URLEncoder
 
@@ -45,6 +46,11 @@ class TorBox(context: Context) {
 	private val tokenFile = File(dir, "torbox_token")
 	/** Torrents this launcher added ("id time" per line), so cleanup never touches the user's own. */
 	private val addedFile = File(dir, "torbox_added")
+
+	private val reading = kotlinx.coroutines.sync.Mutex()
+	@Volatile private var mine: Pair<Map<String, Int>, Long>? = null
+	/** Made ahead, each used once: a link that stops working is never handed out again. */
+	private val links = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Long>>()
 
 	@Volatile private var token: String? = runCatching { tokenFile.readText().trim().takeIf { it.isNotEmpty() } }.getOrNull()
 	private val _state = MutableStateFlow<TorBoxState>(if (token == null) TorBoxState.SignedOut else TorBoxState.SignedIn)
@@ -91,6 +97,8 @@ class TorBox(context: Context) {
 	/** Forgets the account completely on this TV. */
 	fun signOut() {
 		token = null
+		mine = null
+		links.clear()
 		tokenFile.delete()
 		addedFile.delete()
 		_state.value = TorBoxState.SignedOut
@@ -108,8 +116,30 @@ class TorBox(context: Context) {
 	 * A playable link for a file of a ready release. [pick] chooses the file from the list TorBox
 	 * gives for the added torrent, because file numbers can differ from the ones an addon knows.
 	 */
-	suspend fun link(hash: String, pick: (List<RemoteFile>) -> RemoteFile?): String {
-		val id = owned(hash) ?: add(hash, onlyIfReady = true)
+	suspend fun link(hash: String, wanted: String?, pick: (List<RemoteFile>) -> RemoteFile?): String {
+		links.remove("$hash|$wanted")?.let { (link, at) -> if (android.os.SystemClock.elapsedRealtime() - at < LINK_MS) return link }
+		val started = System.nanoTime()
+		val known = owned(hash)
+		val made = try {
+			make(known ?: add(hash, onlyIfReady = true), pick)
+		} catch (e: TorBoxException) {
+			// Removed on torbox.app since we last looked: add it again.
+			if (known == null) throw e
+			mine = null
+			make(owned(hash) ?: add(hash, onlyIfReady = true), pick)
+		}
+		Diagnostics.timing("streams_link_ms", (System.nanoTime() - started) / 1_000_000)
+		return made
+	}
+
+	/** Ahead of Play. Something already in the account gets its link now; nothing is added just for looking at a page. */
+	suspend fun warm(hash: String, wanted: String?, pick: (List<RemoteFile>) -> RemoteFile?) {
+		if (links.containsKey("$hash|$wanted")) return
+		val id = owned(hash) ?: return
+		links["$hash|$wanted"] = make(id, pick) to android.os.SystemClock.elapsedRealtime()
+	}
+
+	private suspend fun make(id: Int, pick: (List<RemoteFile>) -> RemoteFile?): String {
 		var found: List<RemoteFile> = emptyList()
 		for (attempt in 0 until 4) {
 			if (attempt > 0) delay(400L * attempt)
@@ -135,6 +165,7 @@ class TorBox(context: Context) {
 	/** Gives up on a release this launcher added; never touches the user's own. */
 	suspend fun drop(id: Int) {
 		if (id !in added()) return
+		mine = null
 		val body = buildJsonObject { put("torrent_id", id); put("operation", "delete") }.toString()
 		authed("POST", "/torrents/controltorrent", body.toByteArray(), "application/json")
 		saveAdded(added() - id)
@@ -142,6 +173,7 @@ class TorBox(context: Context) {
 
 	/** Removes what this launcher added and nobody played for [days] days. */
 	suspend fun cleanUp(days: Int = 30) {
+		mine = null
 		val limit = System.currentTimeMillis() - days * 86_400_000L
 		for ((id, time) in added()) {
 			if (time > limit) continue
@@ -165,11 +197,18 @@ class TorBox(context: Context) {
 
 	/** Our id for a torrent that's already in the account (the user's own included). */
 	private suspend fun owned(hash: String): Int? =
-		(authed("GET", "/torrents/mylist?files=false&bypass_cache=true") as? JsonArray).orEmpty()
-			.mapNotNull { it as? JsonObject }
-			.firstOrNull { it.str("hash").equals(hash, ignoreCase = true) }
-			?.str("id")?.toIntOrNull()
+		account()[hash.lowercase()]
 			?.also { id -> if (id in added()) saveAdded(added() + (id to System.currentTimeMillis())) } // played again: keep longer
+
+	/** Everything in the account, id by hash. Read once for a page and the Play that follows it. */
+	private suspend fun account(): Map<String, Int> = reading.withLock {
+		mine?.takeIf { android.os.SystemClock.elapsedRealtime() - it.second < ACCOUNT_MS }?.first
+			?: (authed("GET", "/torrents/mylist?files=false&bypass_cache=true") as? JsonArray).orEmpty()
+				.mapNotNull { it as? JsonObject }
+				.mapNotNull { o -> (o.str("hash")?.lowercase() ?: return@mapNotNull null) to (o.str("id")?.toIntOrNull() ?: return@mapNotNull null) }
+				.toMap()
+				.also { mine = it to android.os.SystemClock.elapsedRealtime() }
+	}
 
 	private suspend fun add(hash: String, onlyIfReady: Boolean): Int {
 		require(HASH.matches(hash)) { "Bad hash" }
@@ -179,6 +218,7 @@ class TorBox(context: Context) {
 		val data = authed("POST", "/torrents/createtorrent", body, type) as? JsonObject
 		val id = data?.str("torrent_id")?.toIntOrNull() ?: throw TorBoxException("NOT_ADDED")
 		saveAdded(added() + (id to System.currentTimeMillis()))
+		mine = mine?.let { (ids, at) -> ids + (hash.lowercase() to id) to at }
 		return id
 	}
 
@@ -223,6 +263,9 @@ class TorBox(context: Context) {
 
 	companion object {
 		private const val API = "https://api.torbox.app/v1/api"
+		/** Short, so something the user adds on another device meanwhile is still recognised as theirs. */
+		private const val ACCOUNT_MS = 120_000L
+		private const val LINK_MS = 1_800_000L
 		private val CODE = Regex("[A-Z_]{3,60}")
 		val HASH = Regex("[0-9a-fA-F]{40}")
 	}

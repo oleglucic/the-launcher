@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.Immutable
 import app.thelauncher.hero.HeroItem
 import app.thelauncher.net.Http
+import app.thelauncher.progress.marked
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -53,6 +54,28 @@ class WatchHistory(context: Context) {
 	fun finish(item: HeroItem, season: Int?, episode: Int?, next: Pair<Int, Int>?) = change(item) { old ->
 		val done = old?.done.orEmpty() + (if (season != null) setOf("$season:$episode") else emptySet())
 		Watched(slim(item), next?.first ?: season, next?.second ?: episode, 0, 0, System.currentTimeMillis(), done, finished = next == null)
+	}
+
+	fun markFilm(item: HeroItem) = change(item) { Watched(slim(item), at = System.currentTimeMillis(), finished = true) }
+
+	/** [elsewhere]: episodes another service knows as watched. */
+	fun markEpisodes(item: HeroItem, episodes: Set<String>, watched: Boolean, order: List<String>, elsewhere: Set<String>) {
+		_items.update { list ->
+			val new = marked(list.firstOrNull { it.item.id == item.id }, slim(item), episodes, watched, order, elsewhere, System.currentTimeMillis())
+			(listOfNotNull(new) + list.filter { it.item.id != item.id }).take(MAX)
+		}
+		write()
+	}
+
+	/** Forgets how far a film or episode got; a series goes on from the same episode, if any was watched. */
+	fun reset(imdb: String, season: Int?, episode: Int?) {
+		_items.update { list ->
+			list.mapNotNull { w ->
+				if (w.item.id != imdb || w.season != season || w.episode != episode) w
+				else w.copy(positionMs = 0, durationMs = 0, at = System.currentTimeMillis()).takeIf { it.done.isNotEmpty() }
+			}
+		}
+		write()
 	}
 
 	fun remove(imdb: String) { _items.update { list -> list.filter { it.item.id != imdb } }; write() }

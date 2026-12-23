@@ -132,7 +132,7 @@
 	<string name="settings_hidden_apps">Hidden apps</string>
 	<string name="settings_show_again">Show again</string>
 	<string name="settings_hidden_shows">Hidden shows</string>
-	<string name="progress_remove_from_row">Remove from row</string>
+	<string name="progress_remove_from_row">Remove from Continue watching</string>
 	<string name="progress_hide_this_show">Hide this show</string>
 	<string name="pin_enter">Enter PIN</string>
 	<string name="pin_choose">Choose a 4-digit PIN</string>
@@ -303,4 +303,15 @@
 	<string name="title_rating_none">No rating</string>
 	<string name="title_rating_hint">Left and right choose, OK saves</string>
 	<string name="title_rating_failed">Simkl didn\'t save it. OK tries again</string>
+	<string name="title_mark_watched">Mark as watched</string>
+	<string name="title_mark_unwatched">Mark as not watched</string>
+	<string name="title_mark_up_to">Watched up to here</string>
+	<string name="title_mark_all">All episodes</string>
+	<string name="progress_details">Details</string>
+	<string name="progress_mark_watched">Mark %1$s as watched</string>
+	<string name="progress_mark_unwatched">Mark %1$s as not watched</string>
+	<string name="library_planned">Watchlist</string>
+	<string name="library_watching">Watching</string>
+	<string name="settings_library">My library in search</string>
+	<string name="settings_library_hint">Your watchlist, what you\'re watching and what you\'ve watched, above the posters</string>
 </resources>

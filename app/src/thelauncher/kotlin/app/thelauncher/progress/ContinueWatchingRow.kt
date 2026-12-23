@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -56,6 +57,9 @@ fun ContinueWatchingRow(
 	onOpen: (ProgressItem) -> Unit,
 	onRemove: (ProgressItem) -> Unit,
 	onHideShow: (ProgressItem) -> Unit,
+	onDetails: (ProgressItem) -> Unit,
+	onMark: (ProgressItem, Boolean) -> Unit,
+	onRest: (ProgressItem) -> Unit,
 	onConnectSimkl: () -> Unit,
 	onDown: () -> Unit,
 	modifier: Modifier = Modifier,
@@ -79,7 +83,7 @@ fun ContinueWatchingRow(
 					if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) { onDown(); true } else false
 				},
 		) {
-			items(items, key = { it.key }, contentType = { "cw" }) { item -> Card(item, onOpen, onRemove, onHideShow) }
+			items(items, key = { it.key }, contentType = { "cw" }) { item -> Card(item, onOpen, onRemove, onHideShow, onDetails, onMark, onRest) }
 			// Offer Simkl after what's already there (Android's own list works without it).
 			if (simkl is SimklState.SignedOut || simkl is SimklState.Pin) {
 				item(key = "simkl", contentType = "simkl") { ConnectSimklCard(simkl, onConnectSimkl) }
@@ -89,10 +93,23 @@ fun ContinueWatchingRow(
 }
 
 @Composable
-private fun Card(item: ProgressItem, onOpen: (ProgressItem) -> Unit, onRemove: (ProgressItem) -> Unit, onHideShow: (ProgressItem) -> Unit) {
+private fun Card(
+	item: ProgressItem,
+	onOpen: (ProgressItem) -> Unit,
+	onRemove: (ProgressItem) -> Unit,
+	onHideShow: (ProgressItem) -> Unit,
+	onDetails: (ProgressItem) -> Unit,
+	onMark: (ProgressItem, Boolean) -> Unit,
+	onRest: (ProgressItem) -> Unit,
+) {
 	val context = LocalContext.current
 	val interaction = remember { MutableInteractionSource() }
 	var menu by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+	val focused by interaction.collectIsFocusedAsState()
+	androidx.compose.runtime.LaunchedEffect(focused, item.key) {
+		// Not while passing by: resting on a card says it's probably next.
+		if (focused) { kotlinx.coroutines.delay(900); onRest(item) }
+	}
 	Box(
 		Modifier
 			.launcherFocus(interaction, cornerRadius = LauncherRadius.Card)
@@ -103,16 +120,29 @@ private fun Card(item: ProgressItem, onOpen: (ProgressItem) -> Unit, onRemove: (
 			}
 			.tvClickable(interaction, onLongClick = { menu = true }) { onOpen(item) },
 	) {
-		// Hold OK: take it off the row, or hide the whole show.
+		// Hold OK: about the title, or take it off the row. Other apps' cards say too little for the first three.
 		if (menu) {
 			val close = { menu = false }
 			app.thelauncher.allapps.AppMenu(
 				title = null,
-				entries = listOf(
-					app.thelauncher.allapps.MenuEntry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.progress_remove_from_row)) { close(); onRemove(item) },
-					app.thelauncher.allapps.MenuEntry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.progress_hide_this_show)) { close(); onHideShow(item) },
-				),
+				entries = buildList {
+					val card = app.thelauncher.player.Playback.card(item)
+					fun entry(text: String, action: () -> Unit) = add(app.thelauncher.allapps.MenuEntry(text) { close(); action() })
+					if (card != null) {
+						entry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.progress_details)) { onDetails(item) }
+						val here = if (card.season != null && card.episode != null) "S${card.season} E${card.episode}" else null
+						if (card.type == "movie" || here != null) {
+							entry(if (here != null) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.progress_mark_watched, here) else app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.title_mark_watched)) { onMark(item, true) }
+						}
+						val undo = Marks.undoes(item, card)?.let { (s, e) -> "S$s E$e" }
+						if (undo != null) entry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.progress_mark_unwatched, undo)) { onMark(item, false) }
+						else if (card.type == "movie" && item.progress != null) entry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.title_mark_unwatched)) { onMark(item, false) }
+					}
+					add(app.thelauncher.allapps.MenuEntry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.progress_remove_from_row)) { close(); onRemove(item) })
+					add(app.thelauncher.allapps.MenuEntry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.progress_hide_this_show)) { close(); onHideShow(item) })
+				},
 				onDismiss = close,
+				width = 250.dp,
 			)
 		}
 		Tile(Modifier.fillMaxSize()) {}

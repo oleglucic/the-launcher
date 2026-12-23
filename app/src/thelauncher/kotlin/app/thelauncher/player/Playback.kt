@@ -24,6 +24,20 @@ object Playback {
 	/** TorBox connected and at least one stream addon: Play and Info are ours everywhere. */
 	fun ready(context: Context): Boolean = Repos.torBox(context).signedIn && LauncherConfig(context).streamAddons.isNotEmpty()
 
+	/** Only the title is known yet: asks the sources already. A series: where it was left, else its first episode. */
+	fun headStart(context: Context, item: HeroItem) {
+		if (!ready(context) || !item.id.startsWith("tt")) return
+		val next = episodeToPlay(TitleDetails(item), resumePoint(context, item.id))
+		Repos.streamFinder(context).headStart(app.thelauncher.stream.Title(item.id, next?.first, next?.second))
+	}
+
+	/** Looks up what Play would start for [details], so its answer is waiting. */
+	fun lookAhead(context: Context, details: TitleDetails, season: Int? = null, episode: Int? = null) {
+		if (!ready(context) || !details.item.id.startsWith("tt")) return
+		val next = if (season != null && episode != null) season to episode else episodeToPlay(details, resumePoint(context, details.item.id))
+		Repos.streamFinder(context).lookAhead(app.thelauncher.stream.Title(details.item.id, next?.first, next?.second, details.minutes, details.original))
+	}
+
 	/** What a Continue watching card stands for, read from its link to Nuvio. */
 	class Card(val id: String, val type: String, val season: Int?, val episode: Int?)
 

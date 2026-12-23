@@ -19,6 +19,8 @@ class TvAbilities internal constructor(
 	val hdr: Boolean,
 	val dolbyVision: Boolean,
 	private val audio: Set<String>,
+	/** Formats whose Atmos part really comes out as Atmos: "eac3", "truehd". */
+	private val atmos: Set<String> = emptySet(),
 ) {
 	fun canShow(r: Release): Boolean {
 		val height = r.height ?: 1080
@@ -32,6 +34,11 @@ class TvAbilities internal constructor(
 
 	/** False only when every sound format the name mentions is one this TV can't play. */
 	fun canHear(r: Release): Boolean = r.audio.isEmpty() || r.audio.any { it in audio }
+
+	fun plays(format: String): Boolean = format in audio
+
+	/** Streaming Atmos is Dolby Digital Plus, disc Atmos is TrueHD; a name that says neither is the first. */
+	fun hearsAtmos(format: String): Boolean = format in atmos
 
 	/** For reports: what this TV can do, e.g. "hevc 2160, avc 1080" and "aac, ac3". */
 	val picture: String get() = heights.filter { it.value > 0 }.map { "${it.key} ${it.value}" }.joinToString()
@@ -69,12 +76,17 @@ class TvAbilities internal constructor(
 				decoders.any { d -> mimes.any { it in d.supportedTypes } } ||
 					PASSED_ON[name]?.let { output?.supportsEncoding(it) } == true && !SoundRefusals.has(context, mimes.first())
 			}.keys
+			val atmos = setOfNotNull(
+				"eac3".takeIf { decoders.any { d -> "audio/eac3-joc" in d.supportedTypes } || output?.supportsEncoding(C.ENCODING_E_AC3_JOC) == true },
+				"truehd".takeIf { output?.supportsEncoding(C.ENCODING_DOLBY_TRUEHD) == true && !SoundRefusals.has(context, "audio/true-hd") },
+			)
 			return TvAbilities(
 				heights = heights,
 				hevcTenBit = tenBit,
 				hdr = Display.HdrCapabilities.HDR_TYPE_HDR10 in types || Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS in types,
 				dolbyVision = Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION in types && hardware.any { "video/dolby-vision" in it.supportedTypes },
 				audio = audio,
+				atmos = atmos,
 			)
 		}
 	}

@@ -285,6 +285,8 @@ class SettingsActivity : ComponentActivity() {
 					put("extra_addons", config.raw("extra_addons").orEmpty())
 					put("stream_addons", config.raw("stream_addons").orEmpty())
 					put("subtitle_addons", config.raw("subtitle_addons").orEmpty())
+					put("badges_url", config.badges?.takeIf { it.startsWith("https://") }.orEmpty())
+					put("badges_file", config.badges?.startsWith("{") == true)
 					put("mdblist_set", config.raw("mdblist_key") != null)
 					put("extras", buildJsonObject {
 						put("hero_layout", if (config.fullScreenHero) "full" else "classic")
@@ -346,6 +348,23 @@ class SettingsActivity : ComponentActivity() {
 				val body = runCatching { Http.json.parseToJsonElement(req.body).jsonObject }.getOrNull() ?: return err("Bad request")
 				val url = body["catalog_url"].str().orEmpty()
 				if (url.isNotEmpty() && !url.startsWith("https://")) return err("The addon URL must start with https://")
+				if (body.containsKey("badges_url")) {
+					// A link, or the text of a pack.
+					val link = body["badges_url"].str().orEmpty().removePrefix("\uFEFF").trim()
+					if (link.isEmpty() || link == "-") config.set("badges_url", "")
+					else if (link != config.badges) {
+						if (!link.startsWith("https://") && !link.startsWith("{")) return err("The badge link must start with https://")
+						val count = try {
+							app.thelauncher.stream.BadgePack.check(this@SettingsActivity, link)
+						} catch (e: kotlinx.coroutines.CancellationException) {
+							throw e
+						} catch (e: Exception) {
+							return err("These badges can't be read. They must be a badge list (.json)")
+						}
+						if (count == 0) return err("This badge list has no pictures for quality or sound")
+						config.set("badges_url", link)
+					}
+				}
 				config.save(url, body["catalog_names"].str().orEmpty(), body["tmdb_key"].str())
 				body["translator_key"].str()?.let { config.set("translator_key", it) }
 				body["translator_region"].str()?.let { config.set("translator_region", it) }
@@ -572,6 +591,7 @@ private fun SettingsScreen(
 						}
 					}
 					onOff("search", nl.ndat.tvlauncher.R.string.search_title, nl.ndat.tvlauncher.R.string.settings_search_hint)
+					if (config.search) onOff("library", nl.ndat.tvlauncher.R.string.settings_library, nl.ndat.tvlauncher.R.string.settings_library_hint)
 					if (config.search && app.thelauncher.search.VoiceInput.available(context)) onOff("voice_search", nl.ndat.tvlauncher.R.string.settings_voice_search, nl.ndat.tvlauncher.R.string.settings_voice_search_hint)
 					onOff("service_slides", nl.ndat.tvlauncher.R.string.settings_service_slides, nl.ndat.tvlauncher.R.string.settings_service_slides_hint)
 					// The hero's play button: which app it opens first (OK steps through the three).

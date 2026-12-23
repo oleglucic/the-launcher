@@ -74,6 +74,10 @@ interface HomeActions {
 	fun hide(key: String)
 	fun removeProgress(item: ProgressItem)
 	fun hideShow(item: ProgressItem)
+	fun progressDetails(item: ProgressItem)
+	fun markProgress(item: ProgressItem, watched: Boolean)
+	/** The selection stays on this card: get ready to play it. */
+	fun progressRest(item: ProgressItem)
 	fun setDockOrder(keys: List<String>)
 	fun playHero(item: HeroItem)
 	fun infoHero(item: HeroItem)
@@ -551,6 +555,9 @@ private fun HomeContent(
 						onOpen = onOpenProgress,
 						onRemove = onRemoveProgress,
 						onHideShow = onHideShow,
+						onDetails = actions::progressDetails,
+						onMark = actions::markProgress,
+						onRest = actions::progressRest,
 						onConnectSimkl = onConnectSimkl,
 						onDown = onOpenAllApps,
 						modifier = Modifier.onFocusChanged { rowFocused = it.hasFocus },

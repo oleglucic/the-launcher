@@ -12,8 +12,7 @@ object Http {
 
 	suspend fun get(url: String, timeoutMs: Int = 10_000, headers: Map<String, String> = emptyMap()): String = withContext(Dispatchers.IO) {
 		require(url.startsWith("https://")) { "HTTPS only" }
-		val connection = URL(url).openConnection() as HttpURLConnection
-		try {
+		(URL(url).openConnection() as HttpURLConnection).answered { connection ->
 			connection.connectTimeout = timeoutMs
 			connection.readTimeout = timeoutMs
 			connection.setRequestProperty("Accept", "application/json")
@@ -26,8 +25,19 @@ object Http {
 			if (code != 200) app.thelauncher.diag.Diagnostics.netFail("http_$code", connection.url.host)
 			check(code == 200) { "HTTP $code" }
 			readCapped(connection.inputStream)
+		}
+	}
+
+	/**
+	 * Read to the end, a connection goes back to the system's pool: the next call to that server skips
+	 * the secure handshake, which costs a slow TV a noticeable part of a second each time.
+	 */
+	private inline fun <T> HttpURLConnection.answered(block: (HttpURLConnection) -> T): T {
+		var whole = false
+		try {
+			return block(this).also { whole = true }
 		} finally {
-			connection.disconnect()
+			if (!whole) disconnect()
 		}
 	}
 
@@ -90,8 +100,7 @@ object Http {
 		timeoutMs: Int = 10_000,
 	): Pair<Int, String> = withContext(Dispatchers.IO) {
 		require(url.startsWith("https://")) { "HTTPS only" }
-		val connection = URL(url).openConnection() as HttpURLConnection
-		try {
+		(URL(url).openConnection() as HttpURLConnection).answered { connection ->
 			connection.connectTimeout = timeoutMs
 			connection.readTimeout = timeoutMs
 			connection.requestMethod = method
@@ -106,8 +115,6 @@ object Http {
 			val code = answer(connection)
 			val stream = if (code in 200..299) connection.inputStream else connection.errorStream
 			code to (stream?.let(::readCapped) ?: "")
-		} finally {
-			connection.disconnect()
 		}
 	}
 

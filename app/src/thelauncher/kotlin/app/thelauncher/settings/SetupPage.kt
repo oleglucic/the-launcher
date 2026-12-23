@@ -72,6 +72,10 @@ internal object SetupPage {
     <label for="subs">Your subtitle addons (optional), one per line</label>
     <textarea id="subs" rows="2" style="width:100%;padding:11px 12px;border-radius:6px;border:1px solid #2a2a2a;background:#0a0a0a;color:#fff;font-size:15px" autocapitalize="off" spellcheck="false" placeholder="https://…/manifest.json"></textarea>
     <div id="credits"></div>
+    <label for="badges">Your own quality badges (optional): link to a Fusion or Nuvio badge list (Pastebin and GitHub work too)</label>
+    <input id="badges" type="text" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="https://…/badges.json">
+    <label for="badgefile">Or a badge file (.json) from this device</label>
+    <input id="badgefile" type="file" accept=".json,.txt,application/json,text/plain" onchange="badgePack(this)">
     <button class="secondary" onclick="browse()">Browse addons</button>
     <div id="browse"></div>
     <p class="hint">Best set up without any debrid key: they only list releases, TorBox says which are ready and the launcher picks. Needs a TorBox account with a paid plan, connected on the TV in Launcher settings. The launcher comes without any stream addon: you add your own, and use them for what you may watch.</p>
@@ -267,6 +271,13 @@ async function credits() {
     box.appendChild(row);
   });
 }
+let pack = "", badgeLink = "";
+async function badgePack(input) {
+  const text = input.files[0] ? (await input.files[0].text()).trim() : "";
+  if (text.length > 45000) { input.value = ""; pack = ""; return toast("This file is too big. Use a link instead."); }
+  pack = text;
+  if (pack) toast("Press Save to put these badges on the TV.");
+}
 async function save() {
   const boxes = [...document.querySelectorAll("#cats input")];
   const picked = boxes.filter(b => b.checked).map(b => b.dataset.name);
@@ -282,6 +293,8 @@ async function save() {
   const us = document.getElementById("unsplash").value.trim(); if (us) body.unsplash_key = us;
   body.extra_addons = document.getElementById("addons").value.trim();
   body.stream_addons = document.getElementById("streams").value.trim();
+  const bl = document.getElementById("badges").value.trim();
+  if (pack) body.badges_url = pack; else if (bl || badgeLink) body.badges_url = bl;
   body.subtitle_addons = document.getElementById("subs").value.trim();
   const md = document.getElementById("mdb").value.trim(); if (md) body.mdblist_key = md;
   body.extras = {};
@@ -305,6 +318,8 @@ api("/api/state").then(s => {
   document.getElementById("cap").value = s.screensaver_caption || "always";
   document.getElementById("addons").value = s.extra_addons || "";
   document.getElementById("streams").value = s.stream_addons || "";
+  document.getElementById("badges").value = badgeLink = s.badges_url || "";
+  if (s.badges_file) document.getElementById("badges").placeholder = "Your badge file is on the TV (enter - to remove it)";
   document.getElementById("subs").value = s.subtitle_addons || "";
   if (s.stream_addons || s.subtitle_addons) credits();
   if (s.mdblist_set) document.getElementById("mdb").placeholder = "Saved (enter a new key to replace)";

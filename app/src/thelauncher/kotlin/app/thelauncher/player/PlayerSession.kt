@@ -32,10 +32,13 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import app.thelauncher.diag.Diagnostics
 import app.thelauncher.stream.Badges
 import app.thelauncher.stream.SoundRefusals
+import app.thelauncher.stream.TvAbilities
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -117,6 +120,8 @@ class PlayerSession(
 
 	private val main = Handler(Looper.getMainLooper())
 	private val scope = MainScope()
+	/** What this TV can show, for honest badges. Read beside the film: it takes a slow TV a moment. */
+	val abilities = scope.async(Dispatchers.Default) { runCatching { TvAbilities.read(context) }.getOrNull() }
 	private var opening: Job? = null
 	private var offlineSince = 0L
 	/** A film played while Android said "no internet" (its check is blocked on some networks): don't believe it. */
@@ -500,7 +505,7 @@ class PlayerSession(
 			updateWatching()
 			Diagnostics.timing("player_first_frame_ms", SystemClock.elapsedRealtime() - openedAt)
 			// What people really see and hear; and was it the first choice?
-			Badges.of(tracks, streamName).forEach { Diagnostics.count("player_shows:$it") }
+			scope.launch { abilities.await()?.let { tv -> Badges.of(tracks, streamName, tv).forEach { Diagnostics.count("player_shows:$it") } } }
 			Diagnostics.count("player_choice:${index + 1}")
 		}
 

@@ -306,7 +306,7 @@ class PlayerActivity : ComponentActivity() {
 		intent.getStringArrayExtra(EXTRA_URLS)?.let { urls -> return urls.filter { it.startsWith("https://") }.map { url -> Stream { url } } }
 		val hash = intent.getStringExtra(EXTRA_HASH) ?: return null
 		val torBox = Repos.torBox(this)
-		return if (TorBox.HASH.matches(hash)) listOf(Stream { torBox.link(hash) { Files.pick(it, null, null, null) } }) else emptyList()
+		return if (TorBox.HASH.matches(hash)) listOf(Stream { torBox.link(hash, null) { Files.pick(it, null, null, null) } }) else emptyList()
 	}
 
 	private fun everySecond() {

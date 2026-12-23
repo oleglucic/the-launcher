@@ -16,6 +16,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.File
@@ -40,6 +41,9 @@ interface ProgressService {
 	/** [action]: start, pause or stop. */
 	suspend fun send(action: String, watching: Watching, percent: Double): Reply
 
+	/** Set by hand. [action]: [ProgressOutbox.WATCHED], UNWATCHED or RESET. [episodes] ("season:episode"): empty for a film. */
+	suspend fun mark(action: String, watching: Watching, episodes: List<String>, at: Long): Reply
+
 	enum class Reply {
 		Done,
 		/** Network or service trouble: again later. */
@@ -59,7 +63,7 @@ interface ProgressService {
  * As the services ask: one call per user action, never on a timer. "Start" only lights up "Watching
  * now", so it's sent once and never kept.
  */
-class ProgressOutbox(context: Context, private val services: List<ProgressService>) {
+class ProgressOutbox(context: Context, private val services: List<ProgressService>, private val onMarked: (service: String) -> Unit = {}) {
 	@Serializable
 	private data class Entry(
 		val watching: Watching,
@@ -70,7 +74,11 @@ class ProgressOutbox(context: Context, private val services: List<ProgressServic
 		/** Still playing: not to be sent yet. */
 		val live: Boolean = false,
 		val action: String = "stop",
-	)
+		/** For marks: "season:episode". */
+		val episodes: List<String> = emptyList(),
+	) {
+		val isMark: Boolean get() = action == WATCHED || action == UNWATCHED || action == RESET
+	}
 
 	private val file = File(context.applicationContext.noBackupFilesDir, "progress_outbox.json")
 	private val format = ListSerializer(Entry.serializer())
@@ -106,6 +114,23 @@ class ProgressOutbox(context: Context, private val services: List<ProgressServic
 
 	fun stopped(watching: Watching, percent: Double) { put(Entry(watching, percent, System.currentTimeMillis(), targets())); flush() }
 
+	/** Set by hand: takes the place of everything still waiting about the same film or episodes. */
+	fun marked(watching: Watching, episodes: List<String>, action: String) {
+		val entry = Entry(watching, if (action == WATCHED) 100.0 else 0.0, System.currentTimeMillis(), targets(), action = action, episodes = episodes)
+		synchronized(lock) {
+			entries = entries.filterNot { e ->
+				e.watching.imdb == watching.imdb && when {
+					episodes.isEmpty() -> e.watching.key == watching.key && e.episodes.isEmpty()
+					e.isMark && e.episodes.isNotEmpty() -> episodes.containsAll(e.episodes)
+					else -> "${e.watching.season}:${e.watching.episode}" in episodes
+				}
+			}
+			if (entry.waiting.isNotEmpty()) entries = (entries + entry).takeLast(MAX)
+			write()
+		}
+		flush()
+	}
+
 	fun clear() = synchronized(lock) { entries = emptyList(); write() }
 
 	/** Sends what's waiting; what fails is tried again after a while, and whenever Home comes back. */
@@ -129,7 +154,7 @@ class ProgressOutbox(context: Context, private val services: List<ProgressServic
 		// Written down late: a pause or stop has already said more.
 		if (entry.live && entries.any { it.watching.key == entry.watching.key && it.at > entry.at }) return@synchronized
 		// Only the newest position of a title matters, but a finished watch is never overwritten.
-		entries = entries.filter { it.watching.key != entry.watching.key || !it.live && it.percent >= WatchHistory.DONE_PERCENT && entry.percent < it.percent } + entry
+		entries = entries.filter { it.watching.key != entry.watching.key || it.isMark || !it.live && it.percent >= WatchHistory.DONE_PERCENT && entry.percent < it.percent } + entry
 		if (entries.size > MAX) entries = entries.takeLast(MAX)
 		write()
 	}
@@ -137,24 +162,31 @@ class ProgressOutbox(context: Context, private val services: List<ProgressServic
 	/** True when nothing is left that a retry could help. */
 	private suspend fun sendAll(): Boolean = sending.withLock {
 		var again = false
+		/** "service imdb": what comes later about a title must not overtake what is stuck. */
+		val stuck = mutableSetOf<String>()
 		for (entry in synchronized(lock) { entries.filter { !it.live } }) {
 			for (id in entry.waiting) {
+				if (synchronized(lock) { entries.none { it.watching.key == entry.watching.key && it.at == entry.at } }) break // replaced meanwhile
+				val title = "$id ${entry.watching.imdb}"
+				if (title in stuck) continue
 				val service = services.firstOrNull { it.id == id }
 				val reply = when {
 					service == null -> ProgressService.Reply.Refused
 					!service.connected -> ProgressService.Reply.SignIn
 					else -> try {
-						service.send(entry.action, entry.watching, entry.percent)
+						if (entry.isMark) service.mark(entry.action, entry.watching, entry.episodes, entry.at)
+						else service.send(entry.action, entry.watching, entry.percent)
 					} catch (e: kotlinx.coroutines.CancellationException) {
 						throw e
 					} catch (e: Exception) {
 						ProgressService.Reply.Later
 					}
 				}
-				Diagnostics.count("progress_sent:$id:$reply")
+				Diagnostics.count((if (entry.isMark) "mark_sent:" else "progress_sent:") + "$id:$reply")
+				if (entry.isMark && reply == ProgressService.Reply.Done) onMarked(id)
 				when (reply) {
 					ProgressService.Reply.Done, ProgressService.Reply.Refused -> settle(entry, id)
-					ProgressService.Reply.Later -> again = true
+					ProgressService.Reply.Later -> { again = true; stuck += title }
 					ProgressService.Reply.SignIn -> Unit
 				}
 			}
@@ -178,10 +210,13 @@ class ProgressOutbox(context: Context, private val services: List<ProgressServic
 		}
 	}
 
-	private companion object {
-		const val MAX = 200
-		const val MAX_AGE_MS = 60L * 24 * 60 * 60 * 1000
-		val RETRY_MS = listOf(0L, 25_000L, 60_000L, 300_000L, 900_000L, 1_800_000L)
+	companion object {
+		const val WATCHED = "watched"
+		const val UNWATCHED = "unwatched"
+		const val RESET = "reset"
+		private const val MAX = 200
+		private const val MAX_AGE_MS = 60L * 24 * 60 * 60 * 1000
+		private val RETRY_MS = listOf(0L, 25_000L, 60_000L, 300_000L, 900_000L, 1_800_000L)
 	}
 }
 
@@ -204,6 +239,25 @@ internal fun Watching.body(percent: Double, nested: Boolean): JsonObject = build
 	if (!nested && season != null) put("episode", buildJsonObject { put("season", season); put("number", episode) })
 }
 
+/** The body of "watched" and "not watched", the same for Simkl and MDBList. Episodes are always named one by one. */
+internal fun Watching.markBody(episodes: List<String>, at: Long?): JsonObject = buildJsonObject {
+	val time = at?.let { java.time.Instant.ofEpochMilli(it).truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString() }
+	put(if (episodes.isEmpty()) "movies" else "shows", buildJsonArray {
+		add(buildJsonObject {
+			put("ids", buildJsonObject { put("imdb", imdb) })
+			if (episodes.isEmpty()) time?.let { put("watched_at", it) }
+			else put("seasons", buildJsonArray {
+				episodes.map { it.substringBefore(':').toInt() to it.substringAfter(':').toInt() }.sortedWith(compareBy({ it.first }, { it.second })).groupBy { it.first }.forEach { (season, list) ->
+					add(buildJsonObject {
+						put("number", season)
+						put("episodes", buildJsonArray { list.forEach { (_, number) -> add(buildJsonObject { put("number", number); time?.let { put("watched_at", it) } }) } })
+					})
+				}
+			})
+		})
+	})
+}
+
 /** MDBList, with the user's own API key (phone page). */
 class MdbListProgress(private val config: LauncherConfig) : ProgressService {
 	override val id = "mdblist"
@@ -215,6 +269,20 @@ class MdbListProgress(private val config: LauncherConfig) : ProgressService {
 			"POST", "https://api.mdblist.com/scrobble/$action?apikey=$key&min_progress=${WatchHistory.DONE_PERCENT}",
 			body = watching.body(percent, nested = true).toString().toByteArray(), contentType = "application/json",
 		)
+		return reply(code)
+	}
+
+	override suspend fun mark(action: String, watching: Watching, episodes: List<String>, at: Long): ProgressService.Reply {
+		val key = java.net.URLEncoder.encode(config.raw("mdblist_key").orEmpty(), "UTF-8")
+		val (path, body) = when (action) {
+			ProgressOutbox.WATCHED -> "sync/watched" to watching.markBody(episodes, at)
+			ProgressOutbox.UNWATCHED -> "sync/watched/remove" to watching.markBody(episodes, null)
+			else -> "scrobble/clear" to watching.body(0.0, nested = true)
+		}
+		return reply(Http.request("POST", "https://api.mdblist.com/$path?apikey=$key", body = body.toString().toByteArray(), contentType = "application/json").first)
+	}
+
+	private fun reply(code: Int): ProgressService.Reply {
 		return when (code) {
 			in 200..299, 409 -> ProgressService.Reply.Done
 			401, 403 -> ProgressService.Reply.SignIn

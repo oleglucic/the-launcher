@@ -44,6 +44,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -91,6 +92,7 @@ import app.thelauncher.designsystem.component.animateFocus
 import app.thelauncher.designsystem.component.tvClickable
 import app.thelauncher.images.Images
 import app.thelauncher.stream.Badges
+import app.thelauncher.stream.TvAbilities
 import app.thelauncher.stream.Lang
 import app.thelauncher.title.Segment
 import coil.compose.AsyncImage
@@ -258,7 +260,8 @@ private fun Paused(session: PlayerSession, ui: PlayerUi) {
 			if (ui.subheading.isNotBlank()) BasicText(ui.subheading, Modifier.padding(top = 4.dp), style = LauncherType.SectionTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextPrimary })
 			Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
 				listOfNotNull(details?.item?.year, details?.item?.runtime).forEach { BasicText(it, style = LauncherType.HeroMeta, color = { LauncherColors.TextSecondary }) }
-				MediaBadges(listOfNotNull(details?.certificate) + Badges.of(session.tracks, session.streamName))
+				val tv by produceState<TvAbilities?>(null, session) { value = session.abilities.await() }
+				MediaBadges(listOfNotNull(details?.certificate) + tv?.let { Badges.of(session.tracks, session.streamName, it) }.orEmpty())
 			}
 			val text = ui.episode?.overview ?: details?.item?.description
 			if (!text.isNullOrBlank()) BasicText(text, Modifier.padding(top = 12.dp), style = LauncherType.Body, maxLines = 4, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextSecondary })

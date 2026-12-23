@@ -8,11 +8,14 @@ import androidx.core.content.edit
 import app.thelauncher.config.LauncherConfig
 import app.thelauncher.hero.HeroRepository
 import app.thelauncher.hero.NuvioLinks
+import app.thelauncher.home.Repos
 import app.thelauncher.net.Http
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.ListSerializer
@@ -150,6 +153,7 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 	fun signOut() {
 		prefs.edit { remove(KEY_TOKEN); remove(KEY_REFRESH); remove(KEY_EXPIRES); remove(KEY_ACTIVITY); remove(KEY_WRITE) }
 		SimklLists.clear(appContext)
+		background.launch { Repos.library(appContext).clear() }
 		_state.value = currentState()
 	}
 
@@ -159,8 +163,18 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 		override val connected: Boolean get() = token != null && config.simklClientId != null
 
 		override suspend fun send(action: String, watching: Watching, percent: Double): ProgressService.Reply {
-			val (code, body) = write("scrobble/$action", "&min_progress=${app.thelauncher.player.WatchHistory.DONE_PERCENT}", watching.body(percent, nested = false))
-				?: return ProgressService.Reply.SignIn
+			return reply(write("scrobble/$action", "&min_progress=${app.thelauncher.player.WatchHistory.DONE_PERCENT}", watching.body(percent, nested = false)))
+		}
+
+		override suspend fun mark(action: String, watching: Watching, episodes: List<String>, at: Long): ProgressService.Reply = when (action) {
+			ProgressOutbox.WATCHED -> reply(write("sync/history", "", watching.markBody(episodes, at)))
+			// A film without its "watched" leaves Simkl's lists; of a series only these episodes are taken back.
+			ProgressOutbox.UNWATCHED -> reply(write("sync/history/remove", "", watching.markBody(episodes, null)))
+			else -> dropPaused(watching)
+		}
+
+		private fun reply(answer: Pair<Int, String>?): ProgressService.Reply {
+			val (code, body) = answer ?: return ProgressService.Reply.SignIn
 			return when {
 				// 409: already marked as watched within the last hour.
 				code in 200..299 || code == 409 -> ProgressService.Reply.Done
@@ -171,6 +185,41 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 				else -> ProgressService.Reply.Later
 			}
 		}
+	}
+
+	/** Takes a half-watched film or episode off Simkl's "paused" list. */
+	private suspend fun dropPaused(watching: Watching): ProgressService.Reply {
+		val clientId = config.simklClientId ?: return ProgressService.Reply.SignIn
+		if (!canWrite) return ProgressService.Reply.SignIn
+		val token = validToken(clientId) ?: return ProgressService.Reply.SignIn
+		val headers = mapOf("simkl-api-key" to clientId, "Authorization" to "Bearer $token")
+		val (code, text) = Http.request("GET", "$API/sync/playback?client_id=$clientId&$APP", headers = headers)
+		if (code == 401 || code == 403) return ProgressService.Reply.SignIn
+		if (code !in 200..299) return ProgressService.Reply.Later
+		val id = (Http.json.parseToJsonElement(text) as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.firstOrNull { o ->
+			val ids = ((o["movie"] ?: o["show"]) as? JsonObject)?.get("ids") as? JsonObject
+			val episode = o["episode"] as? JsonObject
+			ids?.str("imdb") == watching.imdb && episode?.str("season")?.toIntOrNull() == watching.season &&
+				(episode?.str("number") ?: episode?.str("episode"))?.toIntOrNull() == watching.episode
+		}?.str("id") ?: return ProgressService.Reply.Done
+		val (gone, _) = Http.request("DELETE", "$API/sync/playback/$id?client_id=$clientId&$APP", headers = headers)
+		return if (gone in 200..299 || gone == 404) ProgressService.Reply.Done else ProgressService.Reply.Later
+	}
+
+	/** Its card says something the user has just changed. */
+	fun forget(imdb: String) {
+		_items.update { list -> list.filter { app.thelauncher.player.Playback.card(it)?.id != imdb } }
+		runCatching { cacheFile.writeText(Http.json.encodeToString(ListSerializer(Cached.serializer()), _items.value.map(Cached::from))) }
+	}
+
+	private val background = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+	private var following: kotlinx.coroutines.Job? = null
+
+	/** We changed something there: read the new state once, after the last of several changes. */
+	@Synchronized
+	fun changedByUs() {
+		following?.cancel()
+		following = background.launch { delay(4_000); refresh(force = true) }
 	}
 
 	/** Adds to "Plan to watch"; [undo] takes back what was added by mistake. */
@@ -233,7 +282,7 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 			val all = activities.str("all")
 			// Cards saved by an older version (old link format) are refetched once.
 			val upToDate = _items.value.all { it.intentUri == null || it.intentUri.contains("launchMode") } &&
-				java.io.File(appContext.filesDir, "simkl_seen.json").exists() && Ratings.known(appContext) // lists not fetched yet (new version)
+				Repos.library(appContext).upTo(all) // else not fetched yet (new version)
 			if (!force && upToDate && all != null && all == prefs.getString(KEY_ACTIVITY, null) && _items.value.isNotEmpty()) {
 				prefs.edit { putLong(KEY_AT, now) }
 				// Nothing new on Simkl, but fill in TMDB art for cached cards that lack it.
@@ -243,7 +292,7 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 				return@runCatching
 			}
 			// Watchlist and watched titles for the hero (only when Simkl reports a change).
-			SimklLists.fetch(appContext, clientId, APP, headers, app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.hero_from_watchlist))
+			Repos.library(appContext).sync(activities, "client_id=$clientId&$APP", headers)
 			hero.simklChanged()
 			val paused = (Http.json.parseToJsonElement(Http.get("$API/sync/playback?client_id=$clientId&$APP", headers = headers)) as? JsonArray).orEmpty()
 				.mapNotNull { it as? JsonObject }
@@ -251,7 +300,6 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 			val watching = (Http.json.parseToJsonElement(Http.get("$API/sync/all-items/shows/watching?client_id=$clientId&$APP", headers = headers)) as? JsonObject)
 				?.get("shows").let { it as? JsonArray }.orEmpty()
 				.mapNotNull { it as? JsonObject }
-				.also { shows -> Ratings.learn(appContext, shows.mapNotNull { SimklLists.rating(it, "show") }.toMap()) }
 				.mapNotNull { nextUp(it) }
 			// A paused episode beats "next up" for the same show.
 			val pausedShows = paused.map { it.first }.toSet()
