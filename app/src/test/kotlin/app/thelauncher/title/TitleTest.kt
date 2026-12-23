@@ -30,6 +30,15 @@ class TitleTest {
 		assertEquals(listOf(1, 2, 0), show.seasons)
 	}
 
+	@Test fun ratingsArePlainAgesOutsideAmerica() {
+		assertEquals("14+", TitleRepository.age("TV-14", american = false))
+		assertEquals("TV-14", TitleRepository.age("TV-14", american = true))
+		assertEquals("12+", TitleRepository.age("12A", american = false))
+		assertEquals("16+", TitleRepository.age("16", american = false))
+		assertEquals("PG", TitleRepository.age("PG", american = false))
+		assertNull(TitleRepository.age("NR", american = false))
+	}
+
 	@Test fun oneTitleFromTwoServicesIsOneResult() {
 		val tmdb = HeroItem(id = "tmdb:603", type = "movie", title = "The Matrix", year = "1999", posterUrl = "better")
 		val cinemeta = HeroItem(id = "tt0133093", type = "movie", title = "The Matrix", year = "1999", posterUrl = "plain")

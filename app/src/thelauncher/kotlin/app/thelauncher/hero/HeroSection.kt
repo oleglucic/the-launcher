@@ -202,8 +202,8 @@ fun HeroContent(
 			label = "heroText",
 		) { shown ->
 			Column {
-				Box(Modifier.height(96.dp).widthIn(max = 460.dp), contentAlignment = Alignment.BottomStart) {
-					HeroTitle(shown)
+				Box(Modifier.height(96.dp).widthIn(max = if (shown?.logoUrl != null) 300.dp else 460.dp), contentAlignment = Alignment.BottomStart) {
+					HeroTitle(shown, 72.dp)
 				}
 				Spacer(Modifier.height(14.dp))
 				val meta = listOfNotNull(
@@ -326,7 +326,7 @@ fun HeroContent(
 }
 
 @Composable
-internal fun HeroTitle(item: HeroItem?) {
+internal fun HeroTitle(item: HeroItem?, logoHeight: androidx.compose.ui.unit.Dp = 90.dp) {
 	val context = LocalContext.current
 	if (item == null) return
 	var logoFailed by remember(item.logoUrl) { mutableStateOf(false) }
@@ -339,7 +339,7 @@ internal fun HeroTitle(item: HeroItem?) {
 			contentScale = ContentScale.Fit,
 			alignment = Alignment.BottomStart,
 			onError = { logoFailed = true },
-			modifier = Modifier.fillMaxWidth().height(90.dp),
+			modifier = Modifier.fillMaxWidth().height(logoHeight),
 		)
 	} else {
 		BasicText(item.title, style = LauncherType.HeroTitle, color = { LauncherColors.TextPrimary }, maxLines = 2, overflow = TextOverflow.Ellipsis)

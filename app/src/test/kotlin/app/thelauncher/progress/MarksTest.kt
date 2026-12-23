@@ -19,6 +19,19 @@ class MarksTest {
 	private fun mark(old: Watched?, episodes: Set<String>, watched: Boolean, elsewhere: Set<String> = emptySet()) =
 		WatchHistory.marked(old, show, episodes, watched, order, elsewhere, 5)
 
+	@Test fun `what was watched elsewhere since isn't open any more`() {
+		val started = Watched(film, positionMs = 1_000, durationMs = 10_000, at = 1_000_000)
+		val episode = Watched(show, 1, 2, positionMs = 1_000, durationMs = 10_000, at = 1_000_000)
+		fun open(vararg entries: LibraryEntry) = app.thelauncher.player.Playback.stillOpen(listOf(started, episode), entries.toList())
+		val seen = LibraryEntry("1", "tt2", "movie", "Film", status = Library.COMPLETED, at = 2_000_000)
+		assertEquals(listOf(episode), open(seen))
+		// Watched before, now being watched again.
+		assertEquals(listOf(started, episode), open(seen.copy(at = 500_000)))
+		val series = LibraryEntry("2", "tt1", "series", "Show", status = Library.WATCHING, watched = setOf("1:1"), at = 2_000_000)
+		assertEquals(listOf(started, episode), open(series))
+		assertEquals(listOf(started), open(series.copy(watched = setOf("1:1", "1:2"))))
+	}
+
 	@Test fun `goes on after the last watched episode, across seasons`() {
 		val w = mark(null, setOf("1:3"), true)!!
 		assertEquals(2 to 1, w.season to w.episode)

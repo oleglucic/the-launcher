@@ -38,16 +38,20 @@ class LauncherModel(private val context: Context, private val scope: CoroutineSc
 	val spotify = Repos.spotify(context)
 
 	/**
-	 * Continue watching: Nuvio's own Watch Next rows if Android lets us read them (live via
-	 * ContentObserver), otherwise Simkl, which Nuvio syncs to.
+	 * Continue watching: Simkl, which Nuvio syncs to; without it, the TV's own Watch Next rows as
+	 * far as Android lets us read them (live via ContentObserver).
 	 */
 	/** Bumped when a card is removed or a show hidden, so the row updates at once. */
 	private val progressEdits = MutableStateFlow(0)
 
-	val progress: StateFlow<List<ProgressItem>> = combine(continueWatching.items(), simkl.items, simkl.state, Repos.history(context).items, progressEdits) { watchNext, fromSimkl, simklState, history, _ ->
-		// Simkl connected: Nuvio's rows, else Simkl. Not connected: Android's own Continue watching,
+	/** Without what has since been watched on another device. */
+	private val open = combine(Repos.history(context).items, Repos.library(context).entries) { mine, library -> app.thelauncher.player.Playback.stillOpen(mine, library) }
+
+	val progress: StateFlow<List<ProgressItem>> = combine(continueWatching.items(), simkl.items, simkl.state, open, progressEdits) { watchNext, fromSimkl, simklState, history, _ ->
+		// Simkl connected: Simkl, which hears from every device (Nuvio's rows on this TV can be weeks old).
+		// Nuvio's only while Simkl has nothing. Not connected: Android's own Continue watching,
 		// every app that publishes to it (Nuvio, Netflix, Prime Video…).
-		val all = if (simklState is app.thelauncher.progress.SimklState.SignedIn) watchNext.filter { it.fromNuvio }.ifEmpty { fromSimkl }
+		val all = if (simklState is app.thelauncher.progress.SimklState.SignedIn) fromSimkl.ifEmpty { watchNext.filter { it.fromNuvio } }
 		else watchNext
 		app.thelauncher.progress.HiddenProgress.filter(context, app.thelauncher.player.Playback.merge(history, all))
 	}.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, emptyList())

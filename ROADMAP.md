@@ -271,10 +271,11 @@ works: cheaply, natively, automatically. Replaces Nuvio with a built-in, unclutt
 - Only the user's own accounts and services; the launcher ships no sources. Nuvio stays supported
   until this is ready; personal config (addons, debrid keys) never in the repo/APK.
 
-## Settings overhaul (do at the end, requested 2026-12-17)
+## Settings overhaul (requested 2026-12-17, again 2026-12-23: "this is too much"; first big job after New Year)
 Rework Launcher settings as a whole once the features settle: clear grouping and order, every
 feature's toggle in one place (and on the phone page), consistent row types (switch, choice,
 action), descriptions, search maybe, and the same polish everywhere (motion, focus, frosted panel).
+Main point: far fewer rows. Smart defaults stay, rare options move behind "Advanced" or only to the phone page.
 The 0.8.7 round only fixed scrolling (QR reachable), motion and the YouTube rows.
 
 ## Music screensaver rework (requested 2026-12-18)
@@ -390,6 +391,11 @@ what's missing.
 work via config (adb / setup file), Trakt public lists wait for a TRAKT_CLIENT_ID CI secret. To do
 when connecting: phone-page fields, Trakt device-code sign-in, Trakt watchlist/history for the
 seen filter, MDBList "Top 10 on <service>" lists for the service slides.
+
+## Poster badges like Netflix (asked 2026-12-23)
+Small labels on posters and wide cards: "Top 10", "New series", "New season", "New episode", "Leaving
+soon" and the like. Only from data we really have (Simkl's calendar, TMDB dates, MDBList's Top 10
+lists), one at most per card, same lettering as the picture and sound badges, with a setting.
 
 ## Custom icons (asked 2026-12-21)
 Our own icon set instead of borrowed glyphs: Quick settings tiles, hero buttons, dock/All apps

@@ -67,6 +67,16 @@ object Playback {
 		return (mine.filter { !it.finished }.map(::row) + others.filter { ids[it] !in covered }).sortedByDescending { it.lastEngagement }
 	}
 
+	/** [history] without started films and episodes that Simkl says were watched later, somewhere else. */
+	fun stillOpen(history: List<Watched>, library: List<app.thelauncher.progress.LibraryEntry>): List<Watched> {
+		val entries = library.associateBy { it.id }
+		return history.filterNot { w ->
+			val entry = entries[w.item.id] ?: return@filterNot false
+			!w.finished && w.positionMs > 0 && entry.at > w.at + 60_000 &&
+				(entry.status == app.thelauncher.progress.Library.COMPLETED || "${w.season}:${w.episode}" in entry.watched)
+		}
+	}
+
 	private fun row(w: Watched): ProgressItem {
 		val label = if (w.season != null) "S${w.season} E${w.episode}" else null
 		val started = w.positionMs > 0

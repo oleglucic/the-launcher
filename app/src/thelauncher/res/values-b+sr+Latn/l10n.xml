@@ -213,6 +213,7 @@
 	<string name="title_episodes">Epizode</string>
 	<string name="title_season">Sezona %1$d</string>
 	<string name="title_specials">Specijali</string>
+	<string name="title_about">O naslovu</string>
 	<string name="title_directed_by">Režija: %1$s</string>
 	<string name="title_made_by">Autori: %1$s</string>
 	<string name="title_airs">Izlazi %1$s</string>

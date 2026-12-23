@@ -335,8 +335,7 @@ class TitleRepository(context: Context) {
 			(r.str("iso_3166_1") ?: return@mapNotNull null) to rating
 		}.toMap()
 		val order = if (L10n.serbian) listOf("RS", "HR", "DE", "US") else listOf(java.util.Locale.getDefault().country, "US", "GB", "DE")
-		val found = order.firstNotNullOfOrNull { byCountry[it] }?.takeIf { it != "NR" && it != "0" } ?: return null
-		return if (found.all(Char::isDigit)) "$found+" else found
+		return order.firstNotNullOfOrNull { byCountry[it] }?.let { age(it, american = !L10n.serbian && order.first() == "US") }
 	}
 
 	private suspend fun tmdbSearch(key: String, text: String): List<HeroItem> =
@@ -374,6 +373,22 @@ class TitleRepository(context: Context) {
 	}
 
 	companion object {
+		/** As Netflix shows it: plain ages ("14+"), and the American names only in America. */
+		internal fun age(rating: String, american: Boolean): String? = when {
+			rating == "NR" || rating == "0" || rating.isBlank() -> null
+			rating.all(Char::isDigit) -> "$rating+"
+			american -> rating
+			else -> when (rating) {
+				"12A" -> "12+"
+				"PG-13" -> "13+"
+				"TV-14" -> "14+"
+				"R", "TV-MA" -> "17+"
+				"NC-17" -> "18+"
+				"TV-Y7" -> "7+"
+				else -> rating
+			}
+		}
+
 		private const val CINEMETA = "https://v3-cinemeta.strem.io"
 		/** "Episode 5" says nothing the number doesn't. */
 		private val NUMBERED = Regex("(?:Episode|Epizoda|Епизода)\\s*#?\\d+(?:\\.\\d+)?\\.?", RegexOption.IGNORE_CASE)

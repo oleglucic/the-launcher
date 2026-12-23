@@ -213,6 +213,7 @@
 	<string name="title_episodes">Episodes</string>
 	<string name="title_season">Season %1$d</string>
 	<string name="title_specials">Specials</string>
+	<string name="title_about">About</string>
 	<string name="title_directed_by">Directed by %1$s</string>
 	<string name="title_made_by">Created by %1$s</string>
 	<string name="title_airs">Airs %1$s</string>

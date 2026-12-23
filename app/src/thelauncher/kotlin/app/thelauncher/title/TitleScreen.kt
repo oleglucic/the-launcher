@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
@@ -75,6 +76,8 @@ import app.thelauncher.stream.Lang
 import app.thelauncher.designsystem.component.LauncherIcons
 import app.thelauncher.designsystem.component.PillButton
 import app.thelauncher.designsystem.component.animateFocus
+import app.thelauncher.designsystem.component.Tile
+import app.thelauncher.designsystem.component.launcherFocus
 import app.thelauncher.designsystem.component.tvClickable
 import app.thelauncher.hero.HeroBackdrop
 import app.thelauncher.hero.HeroItem
@@ -154,18 +157,19 @@ fun TitleScreen(details: TitleDetails, loaded: Boolean, visit: Int, openVersions
 
 				var films by remember(details) { mutableStateOf<List<HeroItem>>(emptyList()) }
 				LaunchedEffect(details) { if (details.collection != null) films = Repos.titles(context).collection(details) }
-				val more = details.episodes.isNotEmpty() || details.cast.isNotEmpty() || details.similar.isNotEmpty()
+				val more = details.episodes.isNotEmpty() || details.cast.isNotEmpty() || details.similar.isNotEmpty() || !item.description.isNullOrBlank()
 				part(0) { Hero(details, loaded, visit, openVersions, playFocus, actions, Modifier.height(if (more) 474.dp else 540.dp)) }
 				if (item.type != "movie" && details.episodes.isNotEmpty()) part(1) { Episodes(details, visit, actions) }
 				if (details.cast.isNotEmpty()) part(2) {
 					Section(L10n.tr(R.string.title_cast)) { itemsIndexed(details.cast) { _, p -> PersonCard(p) } }
 				}
 				if (films.isNotEmpty()) part(4) {
-					Section(details.collection?.second.orEmpty()) { itemsIndexed(films, key = { _, i -> i.id }) { _, i -> PosterCard(i, { actions.open(i) }) } }
+					Section(details.collection?.second.orEmpty()) { itemsIndexed(films, key = { _, i -> i.id }) { _, i -> WideCard(i, { actions.open(i) }) } }
 				}
 				if (details.similar.isNotEmpty()) part(3) {
-					Section(L10n.tr(R.string.title_similar)) { itemsIndexed(details.similar, key = { _, i -> i.id }) { _, i -> PosterCard(i, { actions.open(i) }) } }
+					Section(L10n.tr(R.string.title_similar)) { itemsIndexed(details.similar, key = { _, i -> i.id }) { _, i -> WideCard(i, { actions.open(i) }) } }
 				}
+				if (!item.description.isNullOrBlank()) part(5) { About(details) }
 				Spacer(Modifier.height(LauncherSpacing.XLarge))
 			}
 		}
@@ -193,7 +197,8 @@ private fun Hero(details: TitleDetails, loaded: Boolean, visit: Int, openVersion
 
 	Column(modifier.padding(horizontal = LauncherSpacing.SafeHorizontal).padding(top = LauncherSpacing.SafeVertical)) {
 		Spacer(Modifier.weight(1f))
-		Box(Modifier.height(96.dp).widthIn(max = 460.dp), contentAlignment = Alignment.BottomStart) { HeroTitle(item) }
+		// Wide logos are held by the width, tall ones by the height: none shouts over the picture.
+		Box(Modifier.heightIn(min = 64.dp).widthIn(max = if (item.logoUrl != null) 270.dp else 460.dp), contentAlignment = Alignment.BottomStart) { HeroTitle(item, 64.dp) }
 		var scores by remember(details) { mutableStateOf<List<String>>(emptyList()) }
 		LaunchedEffect(details) { scores = Repos.titles(context).scores(details) }
 		Spacer(Modifier.height(14.dp))
@@ -201,22 +206,14 @@ private fun Hero(details: TitleDetails, loaded: Boolean, visit: Int, openVersion
 			details.certificate?.let { MediaBadges(listOf(it)) }
 			listOfNotNull(
 				item.year,
-				item.genres.takeIf { it.isNotEmpty() }?.joinToString(", "),
+				item.genres.take(2).takeIf { it.isNotEmpty() }?.joinToString(", "),
 				item.runtime,
 				item.rating?.let { "IMDb $it" },
 			).plus(scores).forEach { BasicText(it, style = LauncherType.HeroMeta, maxLines = 1, color = { LauncherColors.TextPrimary.copy(alpha = 0.85f) }) }
 		}
-		Spacer(Modifier.height(8.dp))
-		BasicText(item.description.orEmpty(), Modifier.width(520.dp), style = LauncherType.Body, minLines = 2, maxLines = 4, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextSecondary })
-		val about = listOfNotNull(
-			details.makers.takeIf { it.isNotEmpty() }?.let { L10n.tr(if (item.type == "movie") R.string.title_directed_by else R.string.title_made_by, it.joinToString(", ")) },
-			details.studios.firstOrNull(),
-			details.countries.take(2).map { java.util.Locale("", it).getDisplayCountry(L10n.dateLocale) }.filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.joinToString(", "),
-		)
-		if (about.isNotEmpty()) {
-			Spacer(Modifier.height(8.dp))
-			BasicText(about.joinToString(" · "), Modifier.width(520.dp), style = LauncherType.Label, maxLines = 1, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextTertiary })
-		}
+		Spacer(Modifier.height(10.dp))
+		// Two lines to decide by; all of it is under About.
+		BasicText(item.description.orEmpty(), Modifier.width(460.dp), style = LauncherType.Body, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextSecondary })
 		if (ours) WhatPlays(title, loaded)
 		Spacer(Modifier.height(16.dp))
 		Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LauncherSpacing.Medium)) {
@@ -345,6 +342,29 @@ private fun MarkMenu(title: String?, episodes: Set<String>, seen: Marks.State, o
 	onDismiss = onClose,
 	width = 230.dp,
 )
+
+/** The whole story and who made it, for those who want to read: the top of the page stays calm. */
+@Composable
+private fun About(details: TitleDetails) {
+	val item = details.item
+	val source = remember { MutableInteractionSource() }
+	Column(Modifier.padding(horizontal = LauncherSpacing.SafeHorizontal).padding(bottom = 10.dp)) {
+		BasicText(L10n.tr(R.string.title_about), style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
+		Spacer(Modifier.height(12.dp))
+		Box(Modifier.launcherFocus(source, cornerRadius = LauncherRadius.Card).width(620.dp).tvClickable(source) {}) {
+			Tile(Modifier.matchParentSize()) {}
+			Column(Modifier.padding(16.dp)) {
+				BasicText(item.description.orEmpty(), style = LauncherType.Body, color = { LauncherColors.TextSecondary })
+				val facts = listOfNotNull(
+					details.makers.takeIf { it.isNotEmpty() }?.let { L10n.tr(if (item.type == "movie") R.string.title_directed_by else R.string.title_made_by, it.joinToString(", ")) },
+					details.studios.firstOrNull(),
+					details.countries.take(2).map { java.util.Locale("", it).getDisplayCountry(L10n.dateLocale) }.filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.joinToString(", "),
+				)
+				if (facts.isNotEmpty()) BasicText(facts.joinToString(" · "), Modifier.padding(top = 10.dp), style = LauncherType.Label, color = { LauncherColors.TextTertiary })
+			}
+		}
+	}
+}
 
 /** A full-bleed row with its heading; focused cards at either end are never clipped. */
 @Composable

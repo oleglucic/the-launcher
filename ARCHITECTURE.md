@@ -92,7 +92,7 @@ Dependency rule: `feature → core + integration interfaces`, `integration → c
 |---|---|---|---|
 | "Top picks for you" catalog | Stremio addon (`/catalog/{type}/{id}.json`) | Room `catalog_item` | every 6 h + on app start if older than 6 h |
 | Backdrops, title logos, metadata | TMDB (by TMDB/IMDb ID from the catalog) | Room `metadata` + Coil disk cache | when new items arrive; metadata kept 30 days |
-| Continue watching / next episodes | 1st: Watch Next provider (Nuvio). 2nd: Simkl API | Room `progress` | Simkl every 30 min while TV is on; Watch Next on change |
+| Continue watching / next episodes | 1st: Simkl API (hears from every device). 2nd: Watch Next provider (Nuvio) | Room `progress` | Simkl every 30 min while TV is on; Watch Next on change |
 | Now playing (music/video) | MediaSession of Spotify / Nuvio | in memory (StateFlow) | live callbacks, no polling |
 | Up next queue | `MediaController.getQueue()` (fallback: Spotify Web API, opt-in) | in memory | live |
 | Weather | Open-Meteo | DataStore | every 60 min |
@@ -290,7 +290,7 @@ If a target is missed, simplify (fewer layers, shorter animations, precomputed b
 3. **Design system:** colors, type, glass, focus, motion tokens, marquee, components (screenshot-tested).
 4. **Top bar + dock:** clock/date, weather, icon database, wordmark focus pill, PS input switching and status dot.
 4b. **All apps + dock customization:** slide-up All apps screen, banners grid, long-press menu, add/remove/reorder dock.
-5. **Idle hero + rows:** Stremio catalog, TMDB enrichment, carousel, Continue watching (Watch Next → Simkl fallback).
+5. **Idle hero + rows:** Stremio catalog, TMDB enrichment, carousel, Continue watching (Simkl → Watch Next fallback).
 6. **Now playing:** media session listener, music hero, Up next, ambient palette; then video-paused hero.
 7. **Self-updater + upstream sync + Renovate.**
 8. **Performance pass on the TV:** baseline/startup profiles from CI, measurements on the VOX, fixes.

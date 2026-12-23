@@ -87,6 +87,30 @@ fun PosterCard(item: HeroItem, onClick: () -> Unit, modifier: Modifier = Modifie
 	}
 }
 
+/** Wide picture with the name under it, for the rows of the details page: less tall, so more fits. */
+@Composable
+internal fun WideCard(item: HeroItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
+	val source = remember { MutableInteractionSource() }
+	val context = LocalContext.current
+	val seen by remember { Repos.library(context).watched }.collectAsState()
+	Column(modifier.width(178.dp)) {
+		Box(
+			Modifier
+				.launcherFocus(source, cornerRadius = LauncherRadius.Card)
+				.size(178.dp, 100.dp)
+				.tvClickable(source, onClick = onClick),
+		) {
+			Tile(Modifier.fillMaxSize()) {}
+			// Without a wide picture, the middle of the poster.
+			Picture(item.backdropUrl ?: item.posterUrl, 356, 200, Modifier.fillMaxSize().clip(LauncherShapes.Card))
+			if (item.id in seen) SeenTick(Modifier.align(Alignment.TopEnd))
+		}
+		Spacer(Modifier.height(8.dp))
+		BasicText(item.title, style = LauncherType.CardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextPrimary })
+		BasicText(item.year.orEmpty(), style = LauncherType.CardSubtitle, maxLines = 1, color = { LauncherColors.TextTertiary })
+	}
+}
+
 /** [hidden]: spoiler-free, the picture is only a soft blur. [menu] opens next to the picture. */
 @Composable
 internal fun EpisodeCard(episode: Episode, caption: String?, progress: Float?, hidden: Boolean, watched: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier, menu: @Composable () -> Unit = {}) {

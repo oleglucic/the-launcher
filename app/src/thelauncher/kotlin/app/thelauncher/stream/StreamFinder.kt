@@ -171,7 +171,7 @@ class StreamFinder(context: Context, private val torBox: TorBox) {
 		val found = rank(all, answered, title, speed)
 		Diagnostics.timing("streams_found_ms", (System.nanoTime() - started) / 1_000_000)
 		tidyUp()
-		if (found.ready.isNotEmpty()) memory.write(key, (found.ready + found.unprepared).filter { it.hash != null })
+		if (found.ready.isNotEmpty()) memory.write(key, found.ready + found.unprepared)
 		found
 	}
 
