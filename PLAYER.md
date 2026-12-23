@@ -58,7 +58,7 @@ Opening an info page already does steps 1-3. Nothing is added to the TorBox acco
 | Titles | Cinemeta is the base (no key). With a TMDB key, TMDB fills in what Cinemeta lacks: roles and photos of the cast, similar titles, original language, Serbian text, better pictures, episode texts |
 | Next episode | Play and the episode list agree: where it was left, else the one after the last episode watched here or on Simkl, else the first. The list never moves by itself while someone is choosing in it |
 | Poster menu | Holding OK on a poster in search or under More like this slides a menu out of its right side (left at the edge), over its neighbours: Play or Resume, Details, My list, watched. A title is only taken off My list when that loses no history or rating on Simkl |
-| Info page | Backdrop, logo, description, rating, cast, Play or Resume, trailer, My list, seasons and episodes, similar titles as posters (without a poster: the wide picture, darkened, with the logo) |
+| Info page | Backdrop, logo, description, rating, cast, Play or Resume, trailer, My list, seasons and episodes, similar titles as posters, the film series as wide cards (the picture, darkened, with the logo; so are similar titles without a poster) |
 
 Nothing is remembered about a TV's failures: every film is judged fresh, and a failed stream is skipped only while that film is being watched. One bad file or a slow evening must not hold a TV back.
 

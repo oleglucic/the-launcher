@@ -65,10 +65,10 @@ fun Modifier.launcherFocus(
 				// Glow: ONE soft white halo, really blurred (BlurMaskFilter, GPU on Android 9+), so it
 				// fades smoothly instead of the banded look of stacked outlines. A dark shadow would be
 				// invisible on the black Home.
-				val blur = (if (bright) 16.dp else 14.dp).toPx()
-				val spread = (if (bright) 4.dp else 2.dp).toPx()
+				val blur = (if (bright) 18.dp else 14.dp).toPx()
+				val spread = 1.dp.toPx()
 				drawIntoCanvas { canvas ->
-					glowPaint.color = android.graphics.Color.argb((p * (if (bright) 0.62f else 0.22f) * 255).toInt(), 255, 255, 255)
+					glowPaint.color = android.graphics.Color.argb((p * (if (bright) 0.32f else 0.12f) * 255).toInt(), 255, 255, 255)
 					if (glowPaint.maskFilter == null || lastBlur != blur) {
 						glowPaint.maskFilter = android.graphics.BlurMaskFilter(blur, android.graphics.BlurMaskFilter.Blur.NORMAL)
 						lastBlur = blur

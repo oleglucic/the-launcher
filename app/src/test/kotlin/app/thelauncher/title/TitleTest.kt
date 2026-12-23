@@ -87,6 +87,13 @@ class TitleTest {
 		assertEquals(1 to 2, Playback.episodeToPlay(series, ResumePoint(1, 2, 5_000, 0.1f, 0)) { it == "2:1" })
 	}
 
+	@Test fun aTextCutOffAtItsSourceEndsWithAWholeSentence() {
+		assertEquals("Paul leaves home.", TitleRepository.whole("Paul leaves home. On the desert planet he must..."))
+		assertEquals("Paul leaves home.", TitleRepository.whole("Paul leaves home. On the desert planet he must…"))
+		assertEquals("He must...", TitleRepository.whole("He must..."))
+		assertEquals("All of it.", TitleRepository.whole("All of it. "))
+	}
+
 	@Test fun theShortTextFitsTwoLines() {
 		val short = "A young heir travels to the most dangerous planet in the universe."
 		val long = "Paul leaves home with his family for a desert planet. " + "There, he meets a people who have waited for him for a very long time. ".repeat(4)

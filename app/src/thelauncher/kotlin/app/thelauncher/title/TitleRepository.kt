@@ -93,6 +93,7 @@ class TitleRepository(context: Context) {
 		override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, TitleDetails>?) = size > 12
 	}
 
+	private val logos = android.util.LruCache<String, String>(100)
 	private val seasonCache = android.util.LruCache<String, List<Episode>>(12)
 
 	/** null only when neither service could be reached (or knows the title). */
@@ -120,7 +121,7 @@ class TitleRepository(context: Context) {
 		val minutes = extra?.minutes ?: meta?.str("runtime")?.let { Regex("\\d+").find(it)?.value?.toIntOrNull() }
 		val description = extra?.overview ?: meta?.str("description")?.let { english -> if (L10n.serbian) translator.toSerbian(english) ?: english else english }
 		// Every text there is in the user's language.
-		val texts = listOfNotNull(description) + extra?.texts.orEmpty() + listOfNotNull(meta?.str("description")?.takeIf { !L10n.serbian })
+		val texts = (listOfNotNull(description) + extra?.texts.orEmpty() + listOfNotNull(meta?.str("description")?.takeIf { !L10n.serbian })).map(::whole)
 		val episodes = meta.objects("videos").mapNotNull(::episode).distinctBy { it.season to it.number }
 		return TitleDetails(
 			item = item.copy(
@@ -193,6 +194,20 @@ class TitleRepository(context: Context) {
 
 	private fun person(p: JsonObject) = p.str("name")?.let { name ->
 		Person(name, (p.str("character") ?: p.objects("roles").firstNotNullOfOrNull { it.str("character") })?.let(L10n::toLatin), p.str("profile_path")?.let { "${Tmdb.IMG}/w185$it" })
+	}
+
+	/** Lists come without logos: this asks for one title's. Empty: it has none. */
+	suspend fun logo(item: HeroItem): String = withContext(Dispatchers.Default) {
+		item.logoUrl?.let { return@withContext it }
+		val cacheKey = item.type + item.id
+		logos.get(cacheKey)?.let { return@withContext it }
+		val fallback = if (item.id.startsWith("tt")) "https://images.metahub.space/logo/medium/${item.id}/img" else ""
+		val key = config.tmdbKey ?: return@withContext fallback
+		val images = quietly("tmdb") {
+			val (kind, id) = Tmdb.resolve(key, item.id, item.type)
+			get("${Tmdb.API}/$kind/$id/images?api_key=$key&include_image_language=en,null")
+		} ?: return@withContext fallback
+		(Tmdb.pictures(images).logo ?: fallback).also { logos.put(cacheKey, it) }
 	}
 
 	/** TMDB's picture of one episode; null without the user's key. */
@@ -443,6 +458,13 @@ class TitleRepository(context: Context) {
 		private const val BRIEF = 140
 		private val SENTENCE = Regex("(?<=[.!?])\\s+(?=[\\p{Lu}\"“„])")
 		private val ABBREVIATION = Regex("(?:\\b(?:Mr|Mrs|Ms|Dr|St|Jr|Sr|vs|No)|\\b\\p{Lu})\\.$")
+
+		/** Some texts come cut off ("he must…"): without the broken sentence, if anything is left. */
+		internal fun whole(text: String): String {
+			val t = text.trim()
+			if (!t.endsWith("...") && !t.endsWith("…")) return t
+			return t.split(SENTENCE).dropLast(1).joinToString(" ").trim().takeIf { it.isNotEmpty() && !it.endsWith("...") && !it.endsWith("…") } ?: t
+		}
 
 		/** The fullest text that fits, else the whole sentences that do, else the shortest one. */
 		internal fun brief(texts: List<String>): String? {

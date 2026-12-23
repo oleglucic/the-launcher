@@ -172,7 +172,7 @@ fun TitleScreen(details: TitleDetails, loaded: Boolean, visit: Int, openVersions
 					Section(L10n.tr(R.string.title_cast)) { itemsIndexed(cast) { _, p -> PersonCard(p) } }
 				}
 				if (films.isNotEmpty()) part(4) {
-					Section(details.collection?.second.orEmpty()) { itemsIndexed(films, key = { _, i -> i.id }) { _, i -> WideCard(i, { actions.open(i) }) } }
+					Section(details.collection?.second.orEmpty()) { itemsIndexed(films, key = { _, i -> i.id }) { _, i -> MenuPoster(i, actions::open, wide = true) } }
 				}
 				if (details.similar.isNotEmpty()) part(3) {
 					Section(L10n.tr(R.string.title_similar)) { itemsIndexed(details.similar, key = { _, i -> i.id }) { _, i -> MenuPoster(i, actions::open) } }
@@ -370,7 +370,7 @@ private fun About(details: TitleDetails) {
 						column.forEach { (name, value) ->
 							Column {
 								BasicText(L10n.tr(name), style = LauncherType.Label, color = { LauncherColors.TextTertiary })
-								BasicText(value, Modifier.padding(top = 2.dp), style = LauncherType.CardTitle, maxLines = 2, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextPrimary })
+								BasicText(value, Modifier.padding(top = 2.dp), style = LauncherType.CardTitle, color = { LauncherColors.TextPrimary })
 							}
 						}
 					}

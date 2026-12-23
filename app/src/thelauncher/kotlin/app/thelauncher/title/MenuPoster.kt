@@ -35,7 +35,7 @@ private class PosterState(val list: Watchlist.State, val watched: Boolean, val p
 
 /** A poster whose menu (hold OK, or the menu key) slides out beside it, over its neighbours. */
 @Composable
-internal fun MenuPoster(item: HeroItem, onOpen: (HeroItem) -> Unit, modifier: Modifier = Modifier, onFocus: () -> Unit = {}) {
+internal fun MenuPoster(item: HeroItem, onOpen: (HeroItem) -> Unit, modifier: Modifier = Modifier, wide: Boolean = false, onFocus: () -> Unit = {}) {
 	val context = LocalContext.current
 	val scope = rememberCoroutineScope()
 	var menu by remember { mutableStateOf<PosterState?>(null) }
@@ -58,6 +58,7 @@ internal fun MenuPoster(item: HeroItem, onOpen: (HeroItem) -> Unit, modifier: Mo
 			},
 		onLongClick = ::open,
 		menuOpen = menu != null,
+		wide = wide,
 	) {
 		val state = menu ?: return@PosterCard
 		val film = item.type == "movie"
@@ -81,7 +82,7 @@ internal fun MenuPoster(item: HeroItem, onOpen: (HeroItem) -> Unit, modifier: Mo
 			},
 			onDismiss = { menu = null },
 			width = 230.dp,
-			joined = 156.dp,
+			joined = if (wide) 100.dp else 156.dp,
 		)
 	}
 }

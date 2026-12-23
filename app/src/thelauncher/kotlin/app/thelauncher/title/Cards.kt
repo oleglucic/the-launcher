@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,7 +77,7 @@ internal fun SeenTick(modifier: Modifier = Modifier) {
  * [menu], held open by [menuOpen], is placed against the poster's resting frame, not the grown one.
  */
 @Composable
-fun PosterCard(item: HeroItem, onClick: () -> Unit, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, menuOpen: Boolean = false, menu: @Composable () -> Unit = {}) {
+fun PosterCard(item: HeroItem, onClick: () -> Unit, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, menuOpen: Boolean = false, wide: Boolean = false, menu: @Composable () -> Unit = {}) {
 	val source = remember { MutableInteractionSource() }
 	val context = LocalContext.current
 	val seen by remember { Repos.library(context).watched }.collectAsState()
@@ -85,53 +86,33 @@ fun PosterCard(item: HeroItem, onClick: () -> Unit, modifier: Modifier = Modifie
 			Modifier
 				.tvClickable(source, onLongClick = onLongClick, onClick = onClick)
 				.launcherFocus(source, cornerRadius = LauncherRadius.Card, held = menuOpen)
-				.size(104.dp, 156.dp),
+				.size(if (wide) 178.dp else 104.dp, if (wide) 100.dp else 156.dp),
 		) {
 			Tile(Modifier.fillMaxSize()) {
 				BasicText(item.title, Modifier.align(Alignment.Center).padding(8.dp), style = LauncherType.CardTitle.copy(textAlign = TextAlign.Center), maxLines = 4, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextSecondary })
 			}
 			var bare by remember(item.posterUrl) { mutableStateOf(item.posterUrl == null) }
-			if (!bare) Picture(item.posterUrl, 210, 315, Modifier.fillMaxSize().clip(LauncherShapes.Card)) { bare = true }
-			else if (item.backdropUrl != null) MadePoster(item)
+			val onPicture = item.backdropUrl != null && (wide || bare)
+			if (onPicture) LogoOnPicture(item, wide)
+			else if (!bare) Picture(item.posterUrl, 210, 315, Modifier.fillMaxSize().clip(LauncherShapes.Card)) { bare = true }
 			if (item.id in seen) SeenTick(Modifier.align(Alignment.TopEnd))
 		}
 		if (menuOpen) menu()
 	}
 }
 
-/** For titles without a poster: the middle of the wide picture, darkened, with the logo or the name on it. */
+/** The wide picture, darkened, with the logo (or the name, when there's none) on it. */
 @Composable
-private fun MadePoster(item: HeroItem) = Box(Modifier.fillMaxSize().clip(LauncherShapes.Card), contentAlignment = Alignment.Center) {
-	Picture(item.backdropUrl, 356, 315, Modifier.fillMaxSize())
-	Box(Modifier.fillMaxSize().background(LauncherColors.Black.copy(alpha = 0.42f)))
-	val logo = item.logoUrl ?: "https://images.metahub.space/logo/medium/${item.id}/img".takeIf { item.id.startsWith("tt") }
-	var noLogo by remember(logo) { mutableStateOf(logo == null) }
-	if (!noLogo) Picture(logo, 170, 120, Modifier.size(84.dp, 60.dp), ContentScale.Fit) { noLogo = true }
-	else BasicText(item.title, Modifier.padding(8.dp), style = LauncherType.CardTitle.copy(textAlign = TextAlign.Center), maxLines = 4, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextPrimary })
-}
-
-/** Wide picture with the name under it, for the rows of the details page: less tall, so more fits. */
-@Composable
-internal fun WideCard(item: HeroItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
-	val source = remember { MutableInteractionSource() }
+private fun LogoOnPicture(item: HeroItem, wide: Boolean) = Box(Modifier.fillMaxSize().clip(LauncherShapes.Card), contentAlignment = Alignment.Center) {
 	val context = LocalContext.current
-	val seen by remember { Repos.library(context).watched }.collectAsState()
-	Column(modifier.aboveOthers(source).width(178.dp)) {
-		Box(
-			Modifier
-				.tvClickable(source, onClick = onClick)
-				.launcherFocus(source, cornerRadius = LauncherRadius.Card)
-				.size(178.dp, 100.dp),
-		) {
-			Tile(Modifier.fillMaxSize()) {}
-			// Without a wide picture, the middle of the poster.
-			Picture(item.backdropUrl ?: item.posterUrl, 356, 200, Modifier.fillMaxSize().clip(LauncherShapes.Card))
-			if (item.id in seen) SeenTick(Modifier.align(Alignment.TopEnd))
-		}
-		Spacer(Modifier.height(8.dp))
-		BasicText(item.title, style = LauncherType.CardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextPrimary })
-		BasicText(item.year.orEmpty(), style = LauncherType.CardSubtitle, maxLines = 1, color = { LauncherColors.TextTertiary })
-	}
+	Picture(item.backdropUrl, 356, if (wide) 200 else 315, Modifier.fillMaxSize())
+	Box(Modifier.fillMaxSize().background(LauncherColors.Black.copy(alpha = 0.42f)))
+	// null: not known yet, nothing is written so the name doesn't flash before the logo.
+	var logo by remember(item.id) { mutableStateOf(item.logoUrl) }
+	LaunchedEffect(item.id) { logo = Repos.titles(context).logo(item) }
+	val url = logo
+	if (!url.isNullOrEmpty()) Picture(url, 250, 120, if (wide) Modifier.size(124.dp, 56.dp) else Modifier.size(84.dp, 60.dp), ContentScale.Fit) { logo = "" }
+	else if (url != null) BasicText(item.title, Modifier.padding(8.dp), style = LauncherType.CardTitle.copy(textAlign = TextAlign.Center), maxLines = 4, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextPrimary })
 }
 
 /** [hidden]: spoiler-free, the picture is only a soft blur. [menu] opens next to the picture. */
