@@ -1,12 +1,9 @@
 package app.thelauncher.designsystem.component
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,7 +19,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.thelauncher.designsystem.LauncherColors
 import app.thelauncher.designsystem.LauncherType
@@ -33,17 +29,14 @@ import coil.request.ImageRequest
 import coil.size.Dimension
 import coil.size.Size
 
-private val Plate = RoundedCornerShape(3.dp)
 private val Ink = LauncherColors.White.copy(alpha = 0.9f)
 private val Word = LauncherType.Label.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Ink)
-private val Rating = LauncherType.Time.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp, letterSpacing = 0.02.em, color = Ink)
 /** Second half of a name in a light weight, like the companies write it. */
 private val SPLIT = mapOf("Dolby Vision" to ("Dolby" to "Vision"), "Atmos" to ("Dolby" to "Atmos"))
-private val PLAIN = setOf("4K", "1080p", "720p", "HDR", "TrueHD", "DTS", "5.1", "6.1", "7.1")
 
 /**
- * Picture and sound at a glance: plain white lettering without plates, all of one height. Only the
- * age rating has its usual thin frame. Own lettering: the companies' logos are theirs, so they come
+ * Picture, sound and age rating at a glance: plain white lettering without plates or frames, all of
+ * one height. Own lettering: the companies' logos are theirs, so they come
  * only with a pack the user adds (see [BadgePack]).
  */
 @Composable
@@ -72,8 +65,7 @@ fun MediaBadges(names: List<String>, modifier: Modifier = Modifier) {
 				val (company, kind) = SPLIT.getValue(name)
 				BasicText(company, style = Word, maxLines = 1)
 				BasicText(kind, style = Word.copy(fontWeight = FontWeight.Normal), maxLines = 1)
-			} else if (name in PLAIN) BasicText(name, style = Word, maxLines = 1)
-			else BasicText(name, Modifier.border(1.dp, LauncherColors.White.copy(alpha = 0.42f), Plate).padding(horizontal = 5.dp, vertical = 1.dp), style = Rating, maxLines = 1)
+			} else BasicText(name, style = Word, maxLines = 1)
 		}
 	}
 }

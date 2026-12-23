@@ -466,16 +466,25 @@ private fun SubtitleLanguages(session: PlayerSession, subtitles: PlayerSubtitles
 	val current = subtitles.shown?.language ?: inFile.firstOrNull { it.selected && !subtitles.quiet }?.let { it.language.orEmpty() }
 	val all = remember(inFile, subtitles.online) {
 		val found = (inFile.map { it.language.orEmpty() } + subtitles.online.map { it.language }).distinct()
-		// The user's own languages first, the others by name.
+		// The user's own languages first, then the file's, the others by name.
 		found.map { it to (Lang.name(it) ?: L10n.tr(R.string.player_unknown)) }
 			.sortedWith(compareBy<Pair<String, String>>({ (l, _) -> subtitles.languages.indexOf(l).let { if (it < 0) Int.MAX_VALUE else it } }, { it.second }))
 	}
+	// What a file or the user speaks for is short; dozens of others wait behind one row, as on Netflix.
+	var others by remember { mutableStateOf(false) }
+	// As it was on opening: a row must not move away from under the focus when it's picked.
+	val before = remember { current }
+	val near = remember(all) { all.filter { (l, _) -> l == before || l in subtitles.languages || inFile.any { it.language.orEmpty() == l } } }
+	val firstOther = remember { FocusRequester() }
+	LaunchedEffect(others) { if (others) runCatching { firstOther.requestFocus() } }
 	PanelTitle(L10n.tr(R.string.player_subtitles))
 	TrackRow(L10n.tr(R.string.player_off), current == null, if (current == null) Modifier.focusRequester(focus) else Modifier) { subtitles.turnOff(session) }
-	all.forEach { (language, name) ->
-		val on = language == current
-		TrackRow(name, on, if (on) Modifier.focusRequester(focus) else Modifier, onLongClick = { onHold(language) }) { if (!on) subtitles.pick(session, language) }
-	}
+	@Composable fun row(language: String, name: String, modifier: Modifier) =
+		TrackRow(name, language == current, modifier, onLongClick = { onHold(language) }) { if (language != current) subtitles.pick(session, language) }
+	near.forEach { (language, name) -> row(language, name, if (language == current) Modifier.focusRequester(focus) else Modifier) }
+	val rest = all - near.toSet()
+	if (rest.isNotEmpty() && !others) TrackRow(L10n.tr(R.string.player_other_languages), false, Modifier) { others = true }
+	if (others) rest.forEachIndexed { i, (language, name) -> row(language, name, if (i == 0) Modifier.focusRequester(firstOther) else Modifier) }
 	Spacer(Modifier.height(10.dp))
 	TrackRow(L10n.tr(R.string.player_subtitle_size, L10n.tr(SIZES.getValue(subtitles.size))), false, Modifier) { subtitles.nextSize() }
 	if (all.isNotEmpty()) Heading(R.string.player_versions_hint)

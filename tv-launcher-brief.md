@@ -61,7 +61,7 @@ You are helping me (Oleg) turn my Android TV into a fast, minimal, beautiful set
 - **Opening it:** from the last row on Home (Continue watching), press **Down** once more and the whole Home slides up out of view while the All apps screen slides up from the bottom (one continuous vertical motion, ~350 ms, transform only). **Up** from the first row of apps (or Back) slides Home back down, focus returns to where it was.
 - **Layout:** pitch black; only the title **"All apps"** at the top left (serif, like the other titles), no clock, date or weather. A quiet hint on the right: "Hold OK on an app for more options".
 - **Grid:** 5 columns of **the apps' own Android TV banners** (16:9, from `PackageManager.getApplicationBanner()`), app name underneath. Apps without a banner get a neutral dark tile with the app's monochrome icon from our icon database (or its themed icon), name underneath. HDMI inputs (e.g. "PlayStation (HDMI 2)") appear as tiles too. Sorted: dock apps first in dock order, then the rest alphabetically. Apps that are in the dock show a small "In dock" badge.
-- **Focus:** banner scales ~8% with a white ring; name brightens.
+- **Focus:** banner scales ~8% with a soft white glow, never an outline; name brightens.
 - **Long press OK (or the remote's menu/options key)** on an app opens a small menu next to it: **Add to dock / Remove from dock**, **Move in dock** (only for dock apps), **App info**, **Uninstall** (system confirmation). Uninstall is hidden for system apps.
 - **Customizing the dock:**
   - Add/remove from the All apps menu as above. Dock limit: 8 apps (enough to stay calm in the top bar); adding a 9th asks which one to replace.
@@ -98,7 +98,7 @@ You are helping me (Oleg) turn my Android TV into a fast, minimal, beautiful set
 Use Compose animation APIs. Only animate transform (scale/translate) and opacity, plus color where noted. Target smooth 60 fps on this TV, and measure it (`dumpsys gfxinfo`). Respect Android's "Remove animations" / animator duration scale setting.
 
 - **Long titles glide (marquee):** if a song, episode or movie title is wider than its space, wait about 2 s, scroll it left slowly (around 30–40 dp/s), pause about 2 s at the end, then fade back to the start and repeat. Soft fade masks on both edges. Use `Modifier.basicMarquee()` with these settings. Short titles never move. Stop marqueeing while the screen is idle or in ambient mode, after a few loops, or when the item scrolls off screen.
-- **Focus (D-pad):** focused items scale up about 8% with a soft glow, ~150 ms ease-out; unfocus ~120 ms. The focus ring and glow fade in, never pop.
+- **Focus (D-pad):** focused items scale up about 8% with a soft glow, ~150 ms ease-out; unfocus ~120 ms. The glow fades in, never pops; no outlines.
 - **Dock:** the focused icon morphs into the white wordmark pill (width grows while the icon crossfades into the wordmark, ~220 ms, gentle spring, no bounce). Neighbouring icons slide smoothly to make room. No glow.
 - **Hero carousel:** auto-advances every ~8 s while Home is idle (paused while you're navigating). Backdrops crossfade (~600 ms). Title logo and text fade and slide up slightly, staggered ~60 ms. The dots animate their width.
 - **Now Playing appears / disappears:** the panel fades in and slides up slightly (~300 ms); the hero content crossfades between "Top picks", "music playing" and "video paused" states.

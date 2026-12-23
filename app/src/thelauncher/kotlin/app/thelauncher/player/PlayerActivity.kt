@@ -234,7 +234,7 @@ class PlayerActivity : ComponentActivity() {
 		var share = fraction
 		if (item.type != "movie" && (season == null || episode == null)) {
 			val resume = Playback.resumePoint(this, item.id)
-			val which = Playback.episodeToPlay(details, resume)
+			val which = Playback.episodeToPlay(details, resume, Playback.marks(this, item.id)::episode)
 			season = which?.first
 			episode = which?.second
 			if (resume != null && resume.season == season && resume.episode == episode) { at = resume.positionMs; share = resume.fraction }

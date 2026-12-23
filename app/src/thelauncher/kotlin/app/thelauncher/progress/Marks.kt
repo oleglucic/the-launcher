@@ -52,6 +52,12 @@ object Marks {
 		Repos.outbox(context).marked(watching(item), episodes.toList(), if (watched) ProgressOutbox.WATCHED else ProgressOutbox.UNWATCHED)
 	}
 
+	/** A film, or every episode of a series: from the menu of a poster, where only the title is known. */
+	suspend fun title(context: Context, given: HeroItem, watched: Boolean) {
+		val details = Repos.titles(context).details(given) ?: TitleDetails(given)
+		if (details.item.type == "movie") film(context, details.item, watched) else episodes(context, details, details.order.toSet(), watched)
+	}
+
 	/** Started but not finished: back to the beginning, as if it had never been opened. */
 	private suspend fun reset(context: Context, item: HeroItem, season: Int?, episode: Int?) = withContext(Dispatchers.IO) {
 		Diagnostics.count("mark_reset")

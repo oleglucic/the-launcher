@@ -27,18 +27,15 @@ object LauncherColors {
 
 	/** Subtle solid surface for tiles on plain black (no glass there, per design rules). */
 	val Tile = Color(0xFF101112)
-	val TileBorder = Color(0x14FFFFFF)
 
 	/** Glass: only on top of imagery (hero, now playing). */
 	val GlassFill = Color(0x12FFFFFF)
 	val GlassFillStrong = Color(0x1FFFFFFF)
-	val GlassBorder = Color(0x1FFFFFFF)
 
 	/** Buttons at rest: a solid translucent fill that reads on any backdrop (no hairline glass). */
 	val ButtonRestOnImagery = Color(0x38FFFFFF)
 	val ButtonRestOnBlack = Color(0xFF1E1F21)
 
-	val FocusRing = Color(0xFFFFFFFF)
 	val ProgressTrack = Color(0x33FFFFFF)
 	val ProgressFill = Color(0xFFFFFFFF)
 	val StatusOn = Color(0xFF3DDC84) // PlayStation "on" dot

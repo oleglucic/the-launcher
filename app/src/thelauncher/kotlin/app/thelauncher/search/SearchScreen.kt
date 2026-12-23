@@ -20,7 +20,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -61,10 +61,11 @@ import app.thelauncher.diag.Diagnostics
 import app.thelauncher.hero.HeroItem
 import app.thelauncher.home.Repos
 import app.thelauncher.home.requestWithRetry
-import app.thelauncher.settings.QrCode
 import app.thelauncher.progress.Library
+import app.thelauncher.progress.Watchlist
+import app.thelauncher.settings.QrCode
 import app.thelauncher.title.Chip
-import app.thelauncher.title.PosterCard
+import app.thelauncher.title.MenuPoster
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
@@ -86,10 +87,18 @@ fun SearchScreen(text: String, onSpeak: (() -> Unit)?, onClose: () -> Unit, onTe
 	var shelf by rememberSaveable { mutableStateOf<String?>(null) }
 	var shelves by remember { mutableStateOf<Map<String, List<HeroItem>>>(emptyMap()) }
 	if (library) LaunchedEffect(Unit) {
+		val saves = Watchlist.on(context)
 		combine(Repos.library(context).entries, Repos.history(context).items) { entries, history ->
-			listOf(Library.PLANNED, Library.WATCHING, Library.COMPLETED).associateWith { Library.shelf(it, entries, history) }.filterValues { it.isNotEmpty() }
+			listOf(Library.PLANNED, Library.WATCHING, Library.COMPLETED).associateWith { Library.shelf(it, entries, history) }
+				// My list is there from the start: how else would anyone know about it.
+				.filter { (status, titles) -> titles.isNotEmpty() || status == Library.PLANNED && saves }
 		}.flowOn(Dispatchers.Default).collect { shelves = it }
 	}
+	/** The poster with the focus, and where it stood. Forgotten with the next arrow key. Not a state: moving along must redraw nothing. */
+	val at = remember { Spot() }
+	var landAt by remember { mutableStateOf(-1) }
+	val landing = remember { FocusRequester() }
+	val chips = remember { FocusRequester() }
 	LaunchedEffect(Unit) {
 		requestWithRetry(firstKey)
 		popular = Repos.titles(context).popular()
@@ -102,7 +111,7 @@ fun SearchScreen(text: String, onSpeak: (() -> Unit)?, onClose: () -> Unit, onTe
 		offline = found == null
 		results = found.orEmpty()
 	}
-	Row(Modifier.fillMaxSize().background(LauncherColors.Black).padding(start = LauncherSpacing.SafeHorizontal, top = LauncherSpacing.SafeVertical)) {
+	Row(Modifier.fillMaxSize().background(LauncherColors.Black).onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key in ARROWS) at.key = null; false }.padding(start = LauncherSpacing.SafeHorizontal, top = LauncherSpacing.SafeVertical)) {
 		Column(Modifier.width(240.dp).fillMaxHeight()) {
 			BasicText(
 				text.ifEmpty { L10n.tr(R.string.search_hint) },
@@ -147,14 +156,14 @@ fun SearchScreen(text: String, onSpeak: (() -> Unit)?, onClose: () -> Unit, onTe
 				else -> ""
 			}
 			if (!typed && shelves.isNotEmpty()) LazyRow(
-				Modifier.focusRestorer().focusGroup(),
+				Modifier.focusRequester(chips).focusRestorer().focusGroup(),
 				contentPadding = PaddingValues(horizontal = 14.dp),
 				horizontalArrangement = Arrangement.spacedBy(6.dp),
 			) {
 				items(listOf<String?>(null) + shelves.keys, key = { it ?: "popular" }) { key ->
 					val name = when (key) {
 						null -> R.string.search_popular
-						Library.PLANNED -> R.string.library_planned
+						Library.PLANNED -> R.string.my_list
 						Library.WATCHING -> R.string.library_watching
 						else -> R.string.title_watched
 					}
@@ -164,19 +173,38 @@ fun SearchScreen(text: String, onSpeak: (() -> Unit)?, onClose: () -> Unit, onTe
 			val grid = rememberLazyGridState()
 			// A list that changes by itself (something was just marked) stays where it is.
 			LaunchedEffect(open, if (typed) results else null) { grid.scrollToItem(0) }
+			// Taken off the list it was on: the focus goes to the title that moved into its place.
+			LaunchedEffect(shown) {
+				val key = at.key ?: return@LaunchedEffect
+				if (shown.any { it.type + it.id == key }) return@LaunchedEffect
+				landAt = at.index.coerceAtMost(shown.lastIndex)
+				requestWithRetry(if (shown.isEmpty()) chips else landing)
+			}
+			if (!typed && open == Library.PLANNED && shown.isEmpty()) {
+				BasicText(L10n.tr(R.string.my_list_empty), Modifier.padding(start = 28.dp, top = 24.dp), style = LauncherType.Body, color = { LauncherColors.TextSecondary })
+			}
 			LazyVerticalGrid(
 				columns = GridCells.FixedSize(104.dp),
 				state = grid,
-				contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = LauncherSpacing.SafeVertical),
+				contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 24.dp, bottom = LauncherSpacing.SafeVertical),
 				horizontalArrangement = Arrangement.spacedBy(12.dp),
 				verticalArrangement = Arrangement.spacedBy(16.dp),
 				modifier = Modifier.fillMaxSize().focusGroup(),
 			) {
-				items(shown, key = { it.type + it.id }, contentType = { "poster" }) { item -> PosterCard(item, { onOpen(item) }) }
+				itemsIndexed(shown, key = { _, it -> it.type + it.id }, contentType = { _, _ -> "poster" }) { i, item ->
+					MenuPoster(
+						item, onOpen, if (i == landAt) Modifier.focusRequester(landing) else Modifier,
+						onFocus = { at.key = item.type + item.id; at.index = i },
+					)
+				}
 			}
 		}
 	}
 }
+
+private val ARROWS = setOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight)
+
+private class Spot(var key: String? = null, var index: Int = 0)
 
 private const val KEYS = "abcdefghijklmnopqrstuvwxyz1234567890"
 

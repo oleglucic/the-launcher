@@ -116,8 +116,7 @@ class Library(context: Context) {
 					val changed = read(ask("all-items?$EPISODES&$from"), ratings)
 					if (rated != before.rated) read(ask("ratings?$from"), ratings)
 					val still = if (removed != before.removed) ids(ask("all-items?extended=simkl_ids_only")) else null
-					val fresh = changed.map { it.simkl }.toSet()
-					now = changed + before.entries.filter { it.simkl !in fresh && (still == null || it.simkl in still) }
+					now = together(changed, before.entries, still)
 				}
 				Ratings.learn(appContext, ratings)
 				save(Saved(all, removed, rated, now.distinctBy { it.simkl }.sortedByDescending { it.at }))
@@ -141,6 +140,20 @@ class Library(context: Context) {
 			val old = saved.entries.firstOrNull { it.id == item.id }
 			val new = marked(old, item, episodes, watched, order, System.currentTimeMillis())
 			save(saved.copy(entries = listOfNotNull(new) + saved.entries.filter { it.id != item.id }))
+		}
+	}
+
+	/** What is known about a title, by IMDb or "tmdb:" id. */
+	suspend fun entry(id: String): LibraryEntry? {
+		loading.join()
+		return saved.entries.firstOrNull { it.id == id || it.tmdb != null && id == "tmdb:" + it.tmdb }
+	}
+
+	/** On or off My list, shown at once. The services were told by [Watchlist]. */
+	fun plan(item: HeroItem, on: Boolean) {
+		scope.launch {
+			loading.join()
+			mutex.withLock { save(saved.copy(entries = planned(saved.entries, item, on, System.currentTimeMillis()))) }
 		}
 	}
 
@@ -196,6 +209,19 @@ class Library(context: Context) {
 					tmdb = ids.str("tmdb"),
 				)
 			}
+		}
+
+		/** [changed] replaces what we had, also what was only noted here so far. [still]: Simkl ids left on its lists, null when nothing was removed. */
+		internal fun together(changed: List<LibraryEntry>, before: List<LibraryEntry>, still: Set<String>?): List<LibraryEntry> {
+			val fresh = changed.flatMap { listOf(it.simkl, it.id) }.toSet()
+			return changed + before.filter { it.simkl !in fresh && it.id !in fresh && (still == null || it.simkl in still) }
+		}
+
+		internal fun planned(entries: List<LibraryEntry>, item: HeroItem, on: Boolean, now: Long): List<LibraryEntry> {
+			val others = entries.filter { it.id != item.id }
+			if (!on) return others
+			val old = entries.firstOrNull { it.id == item.id } ?: LibraryEntry("new:" + item.id, item.id, item.type, item.title, item.year, status = PLANNED)
+			return listOf(old.copy(status = PLANNED, at = now)) + others
 		}
 
 		/** [episodes] null: a film. null when nothing of the title has been watched any more. */

@@ -199,10 +199,10 @@ private fun SampleCard(card: SampleCardData) {
 	val interaction = remember { MutableInteractionSource() }
 	Box(
 		Modifier
+			.clickable(interactionSource = interaction, indication = null) {}
 			.launcherFocus(interaction, cornerRadius = app.thelauncher.designsystem.LauncherRadius.Card)
 			.size(width = 161.dp, height = 90.dp)
-			.background(Brush.verticalGradient(card.colors), LauncherShapes.Card)
-			.clickable(interactionSource = interaction, indication = null) {},
+			.background(Brush.verticalGradient(card.colors), LauncherShapes.Card),
 	) {
 		Box(Modifier.fillMaxSize().bottomScrim(LauncherShapes.Card))
 		Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 9.dp, vertical = 8.dp)) {

@@ -77,6 +77,7 @@ class LauncherConfig(context: Context) {
 
 	/** The user's own lists above the posters in search. */
 	val library: Boolean get() = on("library")
+	val episodePictures: Boolean get() = on("episode_pictures")
 
 	/** The user's own badge pictures (see BadgePack): a link, or the pack itself. null: ours. */
 	val badges: String? get() = prefs.getString("badges_url", null)?.trim()?.takeIf { it.startsWith("https://") || it.startsWith("{") }
@@ -239,6 +240,7 @@ class LauncherConfig(context: Context) {
 			"skip_segments" to "skip_segments",
 			"search" to "search",
 			"library" to "library",
+			"episode_pictures" to "episode_pictures",
 			"voice_search" to "voice_search",
 			"service_slides" to "service_slides",
 			"watch_on" to "watch_on",

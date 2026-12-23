@@ -39,6 +39,7 @@ import app.thelauncher.designsystem.LauncherSpacing
 import app.thelauncher.designsystem.LauncherType
 import app.thelauncher.designsystem.component.ProgressBar
 import app.thelauncher.designsystem.component.Tile
+import app.thelauncher.designsystem.component.aboveOthers
 import app.thelauncher.designsystem.component.bottomScrim
 import app.thelauncher.designsystem.component.launcherFocus
 import app.thelauncher.designsystem.component.tvClickable
@@ -112,13 +113,14 @@ private fun Card(
 	}
 	Box(
 		Modifier
-			.launcherFocus(interaction, cornerRadius = LauncherRadius.Card)
-			.size(CardWidth, CardHeight)
+			.aboveOthers(interaction, held = menu)
 			.onPreviewKeyEvent { e ->
 				val n = e.nativeKeyEvent
 				if (n.keyCode == android.view.KeyEvent.KEYCODE_MENU && n.action == android.view.KeyEvent.ACTION_DOWN && n.repeatCount == 0) { menu = true; true } else false
 			}
-			.tvClickable(interaction, onLongClick = { menu = true }) { onOpen(item) },
+			.tvClickable(interaction, onLongClick = { menu = true }) { onOpen(item) }
+			.launcherFocus(interaction, cornerRadius = LauncherRadius.Card, held = menu)
+			.size(CardWidth, CardHeight),
 	) {
 		// Hold OK: about the title, or take it off the row. Other apps' cards say too little for the first three.
 		if (menu) {
@@ -146,11 +148,21 @@ private fun Card(
 			)
 		}
 		Tile(Modifier.fillMaxSize()) {}
-		if (item.artUri != null) {
+		val still = if (app.thelauncher.config.LauncherConfig(context).episodePictures) app.thelauncher.player.Playback.still(item) else null
+		var noStill by remember(still) { androidx.compose.runtime.mutableStateOf(still in withoutStill) }
+		// The episode itself; the show's picture when nobody has one (it hasn't aired yet, say).
+		val picture = foundStills[still] ?: still?.takeIf { !noStill } ?: item.artUri
+		androidx.compose.runtime.LaunchedEffect(still, noStill) {
+			if (!noStill || still == null || still in foundStills || !askedTmdb.add(still)) return@LaunchedEffect
+			val card = app.thelauncher.player.Playback.card(item) ?: return@LaunchedEffect
+			app.thelauncher.home.Repos.titles(context).still(app.thelauncher.hero.HeroItem(id = card.id, type = card.type, title = item.title), card.season ?: return@LaunchedEffect, card.episode ?: return@LaunchedEffect)?.let { foundStills[still] = it }
+		}
+		if (picture != null) {
 			// Spoiler-free: an episode's picture decoded tiny, so it scales up as a soft blur (works on every Android).
-			val spoilerFree = item.episode && app.thelauncher.config.LauncherConfig(context).spoilerFree
+			val spoilerFree = (item.episode || picture != item.artUri) && app.thelauncher.config.LauncherConfig(context).spoilerFree
 			AsyncImage(
-				model = ImageRequest.Builder(context).data(item.artUri).size(if (spoilerFree) 20 else 300, if (spoilerFree) 11 else 169).crossfade(200).build(),
+				onError = { if (picture == still) { withoutStill += picture; noStill = true } },
+				model = ImageRequest.Builder(context).data(picture).size(if (spoilerFree) 20 else 300, if (spoilerFree) 11 else 169).crossfade(200).build(),
 				imageLoader = Images.loader(context),
 				contentDescription = null,
 				contentScale = ContentScale.Crop,
@@ -170,15 +182,21 @@ private fun Card(
 	}
 }
 
+/** Not asked for again until the launcher restarts. Main thread only. */
+private val withoutStill = mutableSetOf<String?>()
+private val askedTmdb = mutableSetOf<String>()
+/** TMDB's picture where the usual address has none. */
+private val foundStills = androidx.compose.runtime.mutableStateMapOf<String?, String>()
+
 /** Sign-in card: OK shows a code to enter at simkl.com/pin (Simkl's TV sign-in). */
 @Composable
 private fun ConnectSimklCard(state: SimklState, onConnect: () -> Unit) {
 	val interaction = remember { MutableInteractionSource() }
 	Box(
 		Modifier
+			.tvClickable(interaction, onClick = onConnect)
 			.launcherFocus(interaction, cornerRadius = LauncherRadius.Card)
-			.size(CardWidth * 1.4f, CardHeight)
-			.tvClickable(interaction, onClick = onConnect),
+			.size(CardWidth * 1.4f, CardHeight),
 	) {
 		app.thelauncher.designsystem.component.GlassPanel(Modifier.fillMaxSize(), shape = app.thelauncher.designsystem.LauncherShapes.Card, strong = true, corner = app.thelauncher.designsystem.LauncherRadius.Card) {}
 		Column(Modifier.align(Alignment.CenterStart).padding(horizontal = 12.dp)) {

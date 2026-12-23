@@ -27,14 +27,19 @@ object Playback {
 	/** Only the title is known yet: asks the sources already. A series: where it was left, else its first episode. */
 	fun headStart(context: Context, item: HeroItem) {
 		if (!ready(context) || !item.id.startsWith("tt")) return
-		val next = episodeToPlay(TitleDetails(item), resumePoint(context, item.id))
+		val resume = resumePoint(context, item.id)
+		// Watched elsewhere: which episode is next is only known with the list of episodes.
+		if (item.type != "movie" && resume?.season == null && marks(context, item.id).any) return
+		val next = episodeToPlay(TitleDetails(item), resume)
 		Repos.streamFinder(context).headStart(app.thelauncher.stream.Title(item.id, next?.first, next?.second))
 	}
+
+	fun marks(context: Context, id: String) = app.thelauncher.progress.Marks.state(id, Repos.history(context).items.value, Repos.library(context).entries.value)
 
 	/** Looks up what Play would start for [details], so its answer is waiting. */
 	fun lookAhead(context: Context, details: TitleDetails, season: Int? = null, episode: Int? = null) {
 		if (!ready(context) || !details.item.id.startsWith("tt")) return
-		val next = if (season != null && episode != null) season to episode else episodeToPlay(details, resumePoint(context, details.item.id))
+		val next = if (season != null && episode != null) season to episode else episodeToPlay(details, resumePoint(context, details.item.id), marks(context, details.item.id)::episode)
 		Repos.streamFinder(context).lookAhead(app.thelauncher.stream.Title(details.item.id, next?.first, next?.second, details.minutes, details.original))
 	}
 
@@ -56,6 +61,12 @@ object Playback {
 		val type = if (intent.getStringExtra("contentType") == "movie") "movie" else "series"
 		return Card(id, type, number("season").takeIf { type == "series" }, number("episode").takeIf { type == "series" })
 	}
+
+	/** Address of a picture from the very episode a card is about; null for films and titles without an IMDb id. */
+	fun still(item: ProgressItem): String? = card(item)?.let { still(it.id, it.season, it.episode) }
+
+	internal fun still(id: String, season: Int?, episode: Int?): String? =
+		if (id.startsWith("tt") && season != null && episode != null) "https://episodes.metahub.space/$id/$season/$episode/w500.jpg" else null
 
 	/** Continue watching: this TV's own history and [others], one card per title, the newest wins. */
 	fun merge(history: List<Watched>, others: List<ProgressItem>): List<ProgressItem> {
@@ -107,11 +118,12 @@ object Playback {
 		}
 	}
 
-	/** The episode Play starts for a series: where it was left, else the very first one. */
-	fun episodeToPlay(details: TitleDetails, resume: ResumePoint?): Pair<Int, Int>? = when {
+	/** The episode Play starts for a series: where it was left, else the one after the last [seen] ("season:episode"), else the very first. */
+	fun episodeToPlay(details: TitleDetails, resume: ResumePoint?, seen: (String) -> Boolean = { false }): Pair<Int, Int>? = when {
 		details.item.type == "movie" -> null
 		resume?.season != null && resume.episode != null -> resume.season to resume.episode
-		else -> details.episodes.filter { it.season > 0 }.minWithOrNull(compareBy({ it.season }, { it.number }))?.let { it.season to it.number } ?: (1 to 1)
+		else -> details.order.let { order -> order.indexOfLast(seen).takeIf { it >= 0 }?.let { order.getOrNull(it + 1) } }?.split(':')?.let { (s, e) -> s.toInt() to e.toInt() }
+			?: details.episodes.filter { it.season > 0 }.minWithOrNull(compareBy({ it.season }, { it.number }))?.let { it.season to it.number } ?: (1 to 1)
 	}
 
 	/**

@@ -132,7 +132,7 @@ private fun BigDockTile(
 	Box(
 		modifier
 			.size(BigTileWidth, BigTileHeight)
-			.launcherFocus(interaction, cornerRadius = LauncherRadius.Card, ring = false)
+			.launcherFocus(interaction, cornerRadius = LauncherRadius.Card, bright = false)
 			.frostedSurface(LauncherRadius.Card)
 			.drawBehind {
 				// Rest: frosted glass over the hero (translucent white + hairline). Focused: white.

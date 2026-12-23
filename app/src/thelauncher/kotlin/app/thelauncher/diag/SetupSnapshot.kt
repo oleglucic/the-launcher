@@ -44,6 +44,7 @@ object SetupSnapshot {
 			// Search and player.
 			put("search", c.search)
 			put("library", c.library)
+			put("episode_pictures", c.episodePictures)
 			put("own_badges", c.badges != null)
 			put("voice_search", app.thelauncher.search.VoiceInput.on(context))
 			put("torbox", app.thelauncher.home.Repos.torBox(context).signedIn)

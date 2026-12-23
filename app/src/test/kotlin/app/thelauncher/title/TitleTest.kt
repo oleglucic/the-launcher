@@ -1,6 +1,8 @@
 package app.thelauncher.title
 
 import app.thelauncher.hero.HeroItem
+import app.thelauncher.player.Playback
+import app.thelauncher.player.ResumePoint
 import app.thelauncher.stream.Candidate
 import app.thelauncher.stream.Lang
 import app.thelauncher.stream.OnlineSubtitle
@@ -68,5 +70,28 @@ class TitleTest {
 		val plain = candidate("Film.2021.720p.WEB-DL.AAC.H.264.mkv")
 		assertEquals(plain.name, Ranking.sort(listOf(italian, plain), tv, 100.0, Title("tt1", minutes = 100), wanted = listOf("sr", "en")).first().name)
 		assertEquals(italian.name, Ranking.sort(listOf(italian, plain), tv, 100.0, Title("tt1", minutes = 100), wanted = listOf("it")).first().name)
+	}
+
+	private val series = TitleDetails(
+		HeroItem(id = "tt1", type = "series", title = "Series"),
+		episodes = listOf(Episode(0, 1), Episode(1, 1), Episode(1, 2), Episode(2, 1), Episode(2, 2, airedAt = Long.MAX_VALUE)),
+	)
+
+	@Test fun playGoesOnAfterTheLastWatchedEpisode() {
+		assertEquals(1 to 1, Playback.episodeToPlay(series, null))
+		assertEquals(2 to 1, Playback.episodeToPlay(series, null) { it in setOf("1:1", "1:2") })
+		// A gap in what was marked doesn't send anyone back.
+		assertEquals(2 to 1, Playback.episodeToPlay(series, null) { it == "1:2" })
+		// All seen that's out: from the start, never one that hasn't aired.
+		assertEquals(1 to 1, Playback.episodeToPlay(series, null) { true })
+		assertEquals(1 to 2, Playback.episodeToPlay(series, ResumePoint(1, 2, 5_000, 0.1f, 0)) { it == "2:1" })
+	}
+
+	@Test fun theShortTextFitsTwoLines() {
+		val short = "A young heir travels to the most dangerous planet in the universe."
+		val long = "Paul leaves home with his family for a desert planet. " + "There, he meets a people who have waited for him for a very long time. ".repeat(4)
+		assertEquals(short, TitleRepository.brief(listOf(long, short)))
+		assertEquals("Paul leaves home with his family for a desert planet. There, he meets a people who have waited for him for a very long time.", TitleRepository.brief(listOf(long)))
+		assertNull(TitleRepository.brief(emptyList()))
 	}
 }

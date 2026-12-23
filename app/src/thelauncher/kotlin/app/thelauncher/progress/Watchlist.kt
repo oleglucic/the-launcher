@@ -14,28 +14,34 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** "Watch later" on every connected service at once. */
+/** My list: "watch later" on every connected service at once. */
 object Watchlist {
-	/** Added since the launcher started: these can be taken back, also on Simkl. */
-	private val added = mutableSetOf<String>()
-
 	private fun simkl(context: Context) = Repos.simkl(context).let { it.progress.connected && !it.needsReconnect }
 	private fun mdbList(context: Context) = LauncherConfig(context).raw("mdblist_key")
 
-	/** Reads files: not on the main thread. */
-	class State(val available: Boolean, val listed: Boolean)
+	/** There is a service that keeps the list. Reads files: not on the main thread. */
+	suspend fun on(context: Context): Boolean = withContext(Dispatchers.IO) { simkl(context) || mdbList(context) != null }
+
+	/** [removable]: taking it off loses nothing. */
+	class State(val available: Boolean, val listed: Boolean, val removable: Boolean)
 
 	suspend fun state(context: Context, item: HeroItem): State = withContext(Dispatchers.IO) {
-		val listed = item.id in added || SimklLists.watchlist(context).any { it.id == item.id }
+		val entry = Repos.library(context).entry(item.id)
+		val listed = entry?.status == Library.PLANNED
 		// Simkl keeps one status per title: adding something already started would undo "watching".
-		val started = Playback.resumePoint(context, item.id) != null || item.id in SimklLists.seen(context)
-		State(item.id.startsWith("tt") && (simkl(context) || mdbList(context) != null) && (listed || !started), listed)
+		val started = Playback.resumePoint(context, item.id) != null || entry?.status == Library.COMPLETED || entry?.status == Library.WATCHING
+		State(
+			available = item.id.startsWith("tt") && on(context) && (listed || !started),
+			listed = listed,
+			// On Simkl, removing also clears the title's history and rating.
+			removable = listed && entry?.watched.isNullOrEmpty() && (Ratings.of(context, item) ?: 0) == 0,
+		)
 	}
 
-	/** Returns whether the title is on the list now. */
-	suspend fun toggle(context: Context, item: HeroItem, listed: Boolean): Boolean {
-		// On Simkl, removing also clears the title's history: only what was added just now is taken back.
-		if (listed && item.id !in added) return true
+	/** On the list or off it, whichever it isn't in [state]. */
+	suspend fun toggle(context: Context, item: HeroItem, state: State) {
+		val listed = state.listed
+		if (!state.available || listed && !state.removable) return
 		val done = mutableListOf<Boolean>()
 		if (simkl(context)) done += quietly { Repos.simkl(context).watchlist(item.id, item.type, undo = listed) }
 		mdbList(context)?.let { key ->
@@ -49,9 +55,9 @@ object Watchlist {
 				).first in 200..299
 			}
 		}
-		if (done.none { it }) { Diagnostics.count("watchlist_fail"); return listed }
-		if (listed) added -= item.id else added += item.id
-		return !listed
+		if (done.none { it }) { Diagnostics.count("watchlist_fail"); return }
+		Diagnostics.count(if (listed) "my_list_removed" else "my_list_added")
+		Repos.library(context).plan(item, !listed)
 	}
 
 	private suspend fun quietly(block: suspend () -> Boolean): Boolean = try {

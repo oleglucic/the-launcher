@@ -87,6 +87,23 @@ class MarksTest {
 		assertEquals(listOf("tt3"), Library.shelf(Library.PLANNED, entries, history).map { it.id })
 	}
 
+	@Test fun `My list gains and loses a title at once, and Simkl's answer replaces the note`() {
+		val seen = LibraryEntry("8", "tt9", "movie", "Seen", status = Library.COMPLETED)
+		val with = Library.planned(listOf(seen), film, true, 5)
+		assertEquals(listOf("tt2", "tt9"), with.map { it.id })
+		assertEquals(listOf("tt2"), Library.shelf(Library.PLANNED, with, emptyList()).map { it.id })
+		assertEquals(listOf(seen), Library.planned(with, film, false, 6))
+		val watched = LibraryEntry("70", "tt2", "movie", "Film", status = Library.COMPLETED)
+		assertEquals(listOf(watched, seen), Library.together(listOf(watched), with, null))
+		assertEquals(listOf(watched), Library.together(listOf(watched), with, setOf("70")))
+	}
+
+	@Test fun `only episodes have a picture of their own`() {
+		assertEquals("https://episodes.metahub.space/tt1/2/3/w500.jpg", app.thelauncher.player.Playback.still("tt1", 2, 3))
+		assertNull(app.thelauncher.player.Playback.still("tt2", null, null))
+		assertNull(app.thelauncher.player.Playback.still("tmdb:5", 1, 1))
+	}
+
 	@Test fun `reads Simkl's lists`() {
 		val answer = Json.parseToJsonElement(
 			"""{"shows":[{"last_watched_at":"2026-05-15T00:35:15Z","user_rating":8,"status":"watching","show":{"title":"Show","year":2010,"ids":{"simkl":2090,"imdb":"tt1","tmdb":"5"}},"seasons":[{"number":1,"episodes":[{"number":2},{"number":3}]}]}],

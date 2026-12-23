@@ -19,6 +19,8 @@ import java.net.URLEncoder
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import nl.ndat.tvlauncher.R
 
 @Immutable
 data class Episode(
@@ -54,11 +56,14 @@ data class TitleDetails(
 	val similar: List<HeroItem> = emptyList(),
 	/** Age rating as printed where the user lives: "16+", "PG-13" (TMDB only, like the rest below). */
 	val certificate: String? = null,
-	val studios: List<String> = emptyList(),
-	/** Two letters each. */
-	val countries: List<String> = emptyList(),
 	/** The series of films this one belongs to: TMDB id and name. */
 	val collection: Pair<String, String>? = null,
+	/** Fits two lines, for the top of the page; [story] is the longest text there is. */
+	val brief: String? = null,
+	val story: String? = null,
+	val tagline: String? = null,
+	/** For About: name (a string resource) and value, most interesting first. */
+	val facts: List<Pair<Int, String>> = emptyList(),
 ) {
 	/** Specials (season 0) last. */
 	val seasons: List<Int> get() = episodes.map { it.season }.distinct().sortedBy { if (it == 0) Int.MAX_VALUE else it }
@@ -88,6 +93,8 @@ class TitleRepository(context: Context) {
 		override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, TitleDetails>?) = size > 12
 	}
 
+	private val seasonCache = android.util.LruCache<String, List<Episode>>(12)
+
 	/** null only when neither service could be reached (or knows the title). */
 	suspend fun details(item: HeroItem): TitleDetails? = withContext(Dispatchers.Default) {
 		val cacheKey = item.id + L10n.serbian
@@ -112,6 +119,8 @@ class TitleRepository(context: Context) {
 		val genres = extra?.genres.orEmpty().ifEmpty { meta?.strings("genres").orEmpty() }
 		val minutes = extra?.minutes ?: meta?.str("runtime")?.let { Regex("\\d+").find(it)?.value?.toIntOrNull() }
 		val description = extra?.overview ?: meta?.str("description")?.let { english -> if (L10n.serbian) translator.toSerbian(english) ?: english else english }
+		// Every text there is in the user's language.
+		val texts = listOfNotNull(description) + extra?.texts.orEmpty() + listOfNotNull(meta?.str("description")?.takeIf { !L10n.serbian })
 		val episodes = meta.objects("videos").mapNotNull(::episode).distinctBy { it.season to it.number }
 		return TitleDetails(
 			item = item.copy(
@@ -137,10 +146,59 @@ class TitleRepository(context: Context) {
 			episodes = episodes.ifEmpty { extra?.episodes.orEmpty() },
 			similar = extra?.similar.orEmpty().ifEmpty { meta?.strings("genres")?.firstOrNull()?.let { quietly("cinemeta") { list(item.type, "genre", it) } }.orEmpty().filter { it.id != imdb }.take(20) }.distinctBy { it.id },
 			certificate = extra?.certificate,
-			studios = extra?.studios.orEmpty(),
-			countries = extra?.countries.orEmpty(),
 			collection = extra?.collection,
+			brief = brief(texts),
+			story = texts.maxByOrNull { it.length },
+			tagline = extra?.raw?.str("tagline")?.let(L10n::toLatin),
+			facts = facts(item.type == "movie", extra, meta),
 		)
+	}
+
+	private fun facts(film: Boolean, extra: Extra?, meta: JsonObject?): List<Pair<Int, String>> {
+		val d = extra?.raw
+		val crew = (d?.get("credits") as? JsonObject).objects("crew")
+		fun crew(vararg jobs: String) = crew.filter { it.str("job") in jobs }.mapNotNull { it.str("name") }
+		fun names(list: List<String>, max: Int = 3) = list.distinct().take(max).takeIf { it.isNotEmpty() }?.joinToString(", ")
+		fun day(text: String?) = date(text)?.let { DateTimeFormatter.ofPattern(if (L10n.serbian) "d. MMMM yyyy." else "d MMMM yyyy", L10n.dateLocale).format(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC)) }
+		fun money(key: String) = d?.str(key)?.toLongOrNull()?.takeIf { it >= 100_000 }
+			?.let { "$" + android.icu.text.CompactDecimalFormat.getInstance(L10n.dateLocale, android.icu.text.CompactDecimalFormat.CompactStyle.LONG).format(it) }
+		val makers = extra?.makers.orEmpty().ifEmpty { meta?.strings("director").orEmpty() }
+		val from = (d?.str("first_air_date") ?: meta?.str("released"))?.take(4)
+		val to = if (d?.str("status") in ENDED) d?.str("last_air_date")?.take(4) else ""
+		return listOf(
+			(if (film) R.string.fact_director else R.string.fact_creator) to names(makers),
+			R.string.fact_writers to names(crew("Screenplay", "Writer", "Story").ifEmpty { meta?.strings("writer").orEmpty() } - makers.toSet()),
+			R.string.fact_music to names(crew("Original Music Composer")),
+			(if (film) R.string.fact_released else R.string.fact_aired) to if (film) day(d?.str("release_date") ?: meta?.str("released")) else from?.let { if (to == it) it else "$it – ${to.orEmpty()}".trim() },
+			R.string.fact_seasons to d?.str("number_of_seasons").takeIf { !film },
+			R.string.fact_episodes to d?.str("number_of_episodes").takeIf { !film },
+			R.string.fact_genres to names(extra?.genres.orEmpty().ifEmpty { meta?.strings("genres").orEmpty() }, 5),
+			R.string.fact_awards to meta?.str("awards")?.takeIf { !L10n.serbian && it != "N/A" },
+			R.string.fact_network to names(d.objects("networks").mapNotNull { it.str("name") }, 2),
+			R.string.fact_studio to names(d.objects("production_companies").mapNotNull { it.str("name") }),
+			R.string.fact_country to (names(extra?.countries.orEmpty().map { java.util.Locale("", it).getDisplayCountry(L10n.dateLocale) }.filter { it.isNotBlank() }) ?: meta?.str("country")),
+			R.string.fact_language to app.thelauncher.stream.Lang.name(extra?.original),
+			R.string.fact_original_title to (d?.str("original_title") ?: d?.str("original_name"))?.takeIf { it != (d?.str("title") ?: d?.str("name")) },
+			R.string.fact_budget to money("budget"),
+			R.string.fact_box_office to money("revenue"),
+		).mapNotNull { (name, value) -> value?.takeIf { it.isNotBlank() }?.let { name to it } }.take(12)
+	}
+
+	/** Everyone who played in a series, not only in its last season. Empty: nothing more is known. */
+	suspend fun everyone(details: TitleDetails): List<Person> = withContext(Dispatchers.Default) {
+		val key = config.tmdbKey ?: return@withContext emptyList()
+		val id = details.tmdb?.takeIf { details.item.type != "movie" } ?: return@withContext emptyList()
+		quietly("tmdb") { get("${Tmdb.API}/tv/$id/aggregate_credits?api_key=$key&language=${language()}") }.objects("cast").take(MAX_CAST).mapNotNull(::person)
+	}
+
+	private fun person(p: JsonObject) = p.str("name")?.let { name ->
+		Person(name, (p.str("character") ?: p.objects("roles").firstNotNullOfOrNull { it.str("character") })?.let(L10n::toLatin), p.str("profile_path")?.let { "${Tmdb.IMG}/w185$it" })
+	}
+
+	/** TMDB's picture of one episode; null without the user's key. */
+	suspend fun still(series: HeroItem, season: Int, episode: Int): String? {
+		if (config.tmdbKey == null) return null
+		return season(details(series) ?: return null, season).firstOrNull { it.number == episode }?.picture?.takeIf { it.startsWith(Tmdb.IMG) }
 	}
 
 	/** The other films of the same series, oldest first. */
@@ -181,6 +239,8 @@ class TitleRepository(context: Context) {
 		val key = config.tmdbKey
 		val id = details.tmdb
 		if (key == null || id == null) return@withContext known
+		val cacheKey = "$id:$season:${L10n.serbian}"
+		seasonCache.get(cacheKey)?.let { return@withContext it }
 		val more = quietly("tmdb") { get("${Tmdb.API}/tv/$id/season/$season?api_key=$key&language=${language()}") }.objects("episodes").mapNotNull { e ->
 			Episode(
 				season = season,
@@ -202,7 +262,8 @@ class TitleRepository(context: Context) {
 				minutes = other.minutes,
 			)
 		}
-		merged + more.values.filter { m -> known.none { it.number == m.number } }.sortedBy { it.number }
+		(merged + more.values.filter { m -> known.none { it.number == m.number } }.sortedBy { it.number })
+			.also { if (more.isNotEmpty()) seasonCache.put(cacheKey, it) }
 	}
 
 	/** Most watched films and series right now, mixed. */
@@ -281,16 +342,18 @@ class TitleRepository(context: Context) {
 		val episodes: List<Episode>,
 		val similar: List<HeroItem>,
 		val certificate: String?,
-		val studios: List<String>,
 		val countries: List<String>,
 		val collection: Pair<String, String>?,
+		/** Descriptions in the user's language, one for each country that wrote its own. */
+		val texts: List<String>,
+		val raw: JsonObject,
 	)
 
 	private suspend fun tmdb(key: String, item: HeroItem): Extra {
 		val (kind, id) = Tmdb.resolve(key, item.id, item.type)
 		// One request for everything.
 		val d = get(
-			"${Tmdb.API}/$kind/$id?api_key=$key&language=${language()}&append_to_response=images,external_ids,credits,recommendations,videos,${if (kind == "movie") "release_dates" else "content_ratings"}" +
+			"${Tmdb.API}/$kind/$id?api_key=$key&language=${language()}&append_to_response=images,external_ids,credits,recommendations,videos,translations,${if (kind == "movie") "release_dates" else "content_ratings"}" +
 				"&include_image_language=en,null&include_video_language=en,null",
 		)
 		val english = if (L10n.serbian && d.str("overview") == null) quietly("tmdb") { get("${Tmdb.API}/$kind/$id?api_key=$key&language=en-US") }?.str("overview") else null
@@ -310,9 +373,7 @@ class TitleRepository(context: Context) {
 			logo = pictures.logo,
 			poster = d.str("poster_path")?.let { "${Tmdb.IMG}/w342$it" },
 			makers = (d.objects("created_by") + credits.objects("crew").filter { it.str("job") == "Director" }).mapNotNull { it.str("name") }.distinct(),
-			cast = credits.objects("cast").take(16).mapNotNull { p ->
-				Person(p.str("name") ?: return@mapNotNull null, p.str("character")?.let(L10n::toLatin), p.str("profile_path")?.let { "${Tmdb.IMG}/w185$it" })
-			},
+			cast = credits.objects("cast").take(MAX_CAST).mapNotNull(::person),
 			trailer = (videos.firstOrNull { it.str("official") == "true" } ?: videos.firstOrNull())?.str("key"),
 			episodes = d.objects("seasons").flatMap { s ->
 				val season = s.str("season_number")?.toIntOrNull() ?: return@flatMap emptyList()
@@ -321,10 +382,11 @@ class TitleRepository(context: Context) {
 			},
 			similar = (d["recommendations"] as? JsonObject).objects("results").mapNotNull { tmdbItem(it, kind) },
 			certificate = certificate(d),
-			studios = d.objects("networks").ifEmpty { d.objects("production_companies") }.mapNotNull { it.str("name") }.take(2),
 			countries = d.objects("production_countries").mapNotNull { it.str("iso_3166_1") }.take(2),
 			collection = (d["belongs_to_collection"] as? JsonObject)?.let { c -> c.str("id")?.let { it to (c.str("name")?.let(L10n::toLatin) ?: return@let null) } },
-
+			texts = (d["translations"] as? JsonObject).objects("translations").filter { it.str("iso_639_1") == if (L10n.serbian) "sr" else "en" }
+				.mapNotNull { (it["data"] as? JsonObject)?.str("overview")?.let(L10n::toLatin) },
+			raw = d,
 		)
 	}
 
@@ -350,7 +412,8 @@ class TitleRepository(context: Context) {
 			year = (o.str("release_date") ?: o.str("first_air_date"))?.take(4),
 			description = o.str("overview")?.let(L10n::toLatin),
 			backdropUrl = o.str("backdrop_path")?.let { "${Tmdb.IMG}/w780$it" },
-			posterUrl = (o.str("poster_path") ?: return null).let { "${Tmdb.IMG}/w342$it" },
+			// In search, a title without a poster is mostly noise; elsewhere the wide picture will do.
+			posterUrl = o.str("poster_path")?.let { "${Tmdb.IMG}/w342$it" } ?: if (kind == null || o.str("backdrop_path") == null) return null else null,
 		)
 	}
 
@@ -373,6 +436,24 @@ class TitleRepository(context: Context) {
 	}
 
 	companion object {
+		private const val MAX_CAST = 40
+		private val ENDED = setOf("Ended", "Canceled")
+
+		/** What fits in two lines of the details page. */
+		private const val BRIEF = 140
+		private val SENTENCE = Regex("(?<=[.!?])\\s+(?=[\\p{Lu}\"“„])")
+		private val ABBREVIATION = Regex("(?:\\b(?:Mr|Mrs|Ms|Dr|St|Jr|Sr|vs|No)|\\b\\p{Lu})\\.$")
+
+		/** The fullest text that fits, else the whole sentences that do, else the shortest one. */
+		internal fun brief(texts: List<String>): String? {
+			val all = texts.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+			all.filter { it.length in 50..BRIEF }.maxByOrNull { it.length }?.let { return it }
+			return all.mapNotNull { text ->
+				val parts = text.split(SENTENCE)
+				(parts.size - 1 downTo 1).map { parts.take(it).joinToString(" ") }.firstOrNull { it.length in 50..BRIEF && !ABBREVIATION.containsMatchIn(it) }
+			}.maxByOrNull { it.length } ?: all.minByOrNull { it.length }
+		}
+
 		/** As Netflix shows it: plain ages ("14+"), and the American names only in America. */
 		internal fun age(rating: String, american: Boolean): String? = when {
 			rating == "NR" || rating == "0" || rating.isBlank() -> null

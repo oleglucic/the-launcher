@@ -648,6 +648,7 @@ private fun SettingsScreen(
 					}
 
 					Header(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.progress_continue_watching))
+					onOff("episode_pictures", nl.ndat.tvlauncher.R.string.settings_episode_pictures, nl.ndat.tvlauncher.R.string.settings_episode_pictures_hint)
 					SettingRow(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_spoiler_free), if (config.spoilerFree) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_on) else app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_off), hint = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_spoiler_free_hint)) {
 						config.set(app.thelauncher.config.LauncherConfig.KEY_SPOILER_FREE, if (config.spoilerFree) "off" else "on"); tick++
 					}

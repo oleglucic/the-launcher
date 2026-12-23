@@ -33,13 +33,14 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.TreeSet
 
 /**
- * Picks subtitles: from the file first, then online, then the same in English. Only when they're
+ * Picks subtitles: from the file first, then online, then the same in English. Shown only when they're
  * needed, unless the settings or the user say otherwise. Online ones are drawn by the player
  * screen from [at], which is what makes their timing adjustable.
  * [choice]: what was picked by hand for the episode before.
@@ -55,7 +56,7 @@ class PlayerSubtitles(private val context: Context, private val scope: Coroutine
 	/** In the order the user is likely to want them. */
 	val languages: List<String> = (Lang.withRelatives(wanted) + "en").distinct()
 
-	/** Found online, best fit first; empty until asked for. */
+	/** Found online in every language, the user's own first, best fit first. Looked up for every film once it runs. */
 	var online by mutableStateOf<List<OnlineSubtitle>>(emptyList())
 		private set
 	/** The downloaded one on screen. */
@@ -86,6 +87,8 @@ class PlayerSubtitles(private val context: Context, private val scope: Coroutine
 	fun tracksChanged(session: PlayerSession, tracks: Tracks) {
 		if (tracks.isEmpty || decidedFor == session.index) return
 		decidedFor = session.index
+		// After the start, which needs the connection for itself: the subtitle panel is then complete at once.
+		scope.launch { delay(LOOK_AFTER_MS); load(session) }
 		if (mode == "off") return file(session, null)
 		shown?.let { kept ->
 			// Another file: the same words, perhaps at other times.
@@ -205,8 +208,8 @@ class PlayerSubtitles(private val context: Context, private val scope: Coroutine
 		val all = asked.await()
 		if (all.isEmpty()) search = null // ask again next time
 		everything = all
-		val list = SubtitleFinder.sort(all.filter { it.language in languages }, session.streamName)
-			.sortedBy { languages.indexOf(it.language) }
+		val list = SubtitleFinder.sort(all, session.streamName)
+			.sortedBy { s -> languages.indexOf(s.language).let { if (it < 0) languages.size else it } }
 		online = list
 		return list
 	}
@@ -295,6 +298,7 @@ class PlayerSubtitles(private val context: Context, private val scope: Coroutine
 	private fun starts(list: List<CuesWithTiming>) = list.filter { it.cues.isNotEmpty() }.map { it.startTimeUs / 1000 }.distinct().toLongArray()
 
 	private companion object {
+		const val LOOK_AFTER_MS = 4_000L
 		const val HEARD_ENOUGH = 60
 		const val OFF = "off"
 	}

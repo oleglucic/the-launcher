@@ -24,7 +24,6 @@ fun LauncherTheme(content: @Composable () -> Unit) {
 			surfaceVariant = LauncherColors.Tile,
 			primary = LauncherColors.White,
 			onPrimary = LauncherColors.OnFocus,
-			border = LauncherColors.FocusRing,
 		),
 		shapes = Shapes(
 			small = LauncherShapes.Card,

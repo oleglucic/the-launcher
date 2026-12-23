@@ -1,7 +1,6 @@
 package app.thelauncher.designsystem.component
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
@@ -9,7 +8,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.unit.dp
 import app.thelauncher.designsystem.LauncherColors
 import app.thelauncher.designsystem.LauncherShapes
 
@@ -50,8 +48,7 @@ fun Tile(
 ) {
 	Box(
 		modifier = modifier
-			.background(LauncherColors.Tile, shape)
-			.border(1.dp, LauncherColors.TileBorder, shape),
+			.background(LauncherColors.Tile, shape),
 		content = content,
 	)
 }

@@ -19,7 +19,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
@@ -53,13 +52,13 @@ fun PillButton(
 	val restFill = if (onImagery) app.thelauncher.designsystem.Glass.fill else LauncherColors.ButtonRestOnBlack
 	Row(
 		modifier = modifier
-			.launcherFocus(interactionSource, cornerRadius = LauncherRadius.Button, scale = LauncherMotion.DockFocusScale, ring = false)
+			.tvClickable(interactionSource, onLongClick = onLongClick, onClick = onClick)
+			.launcherFocus(interactionSource, cornerRadius = LauncherRadius.Button, scale = LauncherMotion.DockFocusScale, bright = false)
 			.height(LauncherSpacing.ButtonHeight)
 			.then(if (onImagery) Modifier.frostedSurface(LauncherRadius.Button) else Modifier)
 			.drawBehind {
 				drawRoundRect(color = lerp(restFill, LauncherColors.White, progress), cornerRadius = CornerRadius(LauncherRadius.Button.toPx()))
 			}
-			.tvClickable(interactionSource, onLongClick = onLongClick, onClick = onClick)
 			.padding(start = if (icon != null) 14.dp else 20.dp, end = 20.dp),
 		verticalAlignment = Alignment.CenterVertically,
 		horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -95,13 +94,13 @@ fun IconSquareButton(
 	val restFill = if (onImagery) app.thelauncher.designsystem.Glass.fill else LauncherColors.ButtonRestOnBlack
 	Box(
 		modifier = modifier
-			.launcherFocus(interactionSource, cornerRadius = LauncherRadius.Button, scale = LauncherMotion.DockFocusScale, ring = false)
+			.tvClickable(interactionSource, onClick = onClick)
+			.launcherFocus(interactionSource, cornerRadius = LauncherRadius.Button, scale = LauncherMotion.DockFocusScale, bright = false)
 			.size(LauncherSpacing.ButtonHeight)
 			.then(if (onImagery) Modifier.frostedSurface(LauncherRadius.Button) else Modifier)
 			.drawBehind {
 				drawRoundRect(color = lerp(restFill, LauncherColors.White, progress), cornerRadius = CornerRadius(LauncherRadius.Button.toPx()))
-			}
-			.tvClickable(interactionSource, onClick = onClick),
+			},
 		contentAlignment = Alignment.Center,
 	) {
 		Image(
@@ -133,13 +132,12 @@ fun CircleIconButton(
 
 	Box(
 		modifier = modifier
-			.launcherFocus(interactionSource, cornerRadius = size / 2, ring = large)
+			.clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+			.launcherFocus(interactionSource, cornerRadius = size / 2, bright = large)
 			.size(size)
 			.drawBehind {
 				drawCircle(color = lerp(restFill, LauncherColors.White, progress))
-				drawCircle(color = lerp(LauncherColors.GlassBorder, LauncherColors.White, progress), style = Stroke(1.dp.toPx()))
-			}
-			.clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
+			},
 		contentAlignment = Alignment.Center,
 	) {
 		Image(

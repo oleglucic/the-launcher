@@ -57,6 +57,7 @@ import app.thelauncher.designsystem.LauncherShapes
 import app.thelauncher.designsystem.LauncherSpacing
 import app.thelauncher.designsystem.LauncherType
 import app.thelauncher.designsystem.component.Tile
+import app.thelauncher.designsystem.component.aboveOthers
 import app.thelauncher.designsystem.component.animateFocus
 import app.thelauncher.designsystem.component.launcherFocus
 import app.thelauncher.designsystem.component.tvClickable
@@ -214,17 +215,17 @@ private fun AppTile(
 			?: Art.Fallback(if (IconDatabase[item.key] == null) Banners.monochromeIcon(context, item, h / 2) else null)
 	}
 
-	Column(modifier) {
+	Column(modifier.aboveOthers(interaction)) {
 		Box(
 			Modifier
-				.launcherFocus(interaction, cornerRadius = LauncherRadius.Card)
-				.fillMaxWidth()
-				.aspectRatio(16f / 9f)
 				.onPreviewKeyEvent { e ->
 					val n = e.nativeKeyEvent
 					if (n.keyCode == android.view.KeyEvent.KEYCODE_MENU && n.action == android.view.KeyEvent.ACTION_DOWN && n.repeatCount == 0) { onMenu(); true } else false
 				}
-				.tvClickable(interactionSource = interaction, onLongClick = onMenu, onClick = onOpen),
+				.tvClickable(interactionSource = interaction, onLongClick = onMenu, onClick = onOpen)
+				.launcherFocus(interaction, cornerRadius = LauncherRadius.Card)
+				.fillMaxWidth()
+				.aspectRatio(16f / 9f),
 		) {
 			when (val a = art) {
 				is Art.Banner -> Image(
