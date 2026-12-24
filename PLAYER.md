@@ -7,7 +7,7 @@ Built for any TV: it has to check itself on hardware we never tested.
 
 1. **Find.** Ask every stream addon the user added, all at once. Merge duplicates, field by field. Nobody is waited for and nobody is left out: with every answer the list is ranked again, for up to a minute, also while the film already plays. Play takes the best one known at that moment and waits (up to 20 s) only while there is nothing at all. RemuxDB (open, no key, only the IMDb number is sent, can be turned off) says what is really inside the files: it beats the names.
 2. **Check.** TorBox says which releases are ready (cached).
-3. **Rank.** What the TV can decode, measured speed (a stream should need at most about 60% of it), sound and language. Sharpness first, then sound the TV can really play (Atmos, disc sound, 5.1), data rate, HDR and source; together these never outweigh a step in sharpness.
+3. **Rank.** What the TV can decode, measured speed (a stream should need at most about 60% of it), sound and language. Sharpness first, then HDR on a TV that shows it (worth more than a bigger file, unless it is starved: under about 3 Mbit/s at 1080p it counts nothing, full from 6; viewing tests say so), sound the TV can really play (Atmos, disc sound, 5.1), data rate, source, and who made it (the lists of TRaSH Guides). 4K surely without HDR comes after 1080p with it; together these never outweigh a step in sharpness.
 4. **Play.** Best first, the rest as fallbacks, continuing at the same position.
 5. **Improve.** When a late answer brings something clearly better (a step sharper, or real sound instead of stereo) in the first 3 minutes, it takes over at the same moment of the film.
 

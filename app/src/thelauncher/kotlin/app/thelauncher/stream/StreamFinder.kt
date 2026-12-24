@@ -104,7 +104,7 @@ class StreamFinder(context: Context, private val torBox: TorBox) {
 		if (config.raw("file_facts") == "off" || config.streamAddons.isEmpty() || !title.imdb.startsWith("tt")) null else RemuxDb.ask(title.id)
 
 	/** The number goes up when releases are described better than before: what was remembered is then asked for again. */
-	private fun key(title: Title) = "3|" + title.id + "|" + config.raw("file_facts") + "|" + config.raw("film_cut") + "|" + config.raw("show_all_streams") + "|" + config.streamAddons.hashCode()
+	private fun key(title: Title) = "4|" + title.id + "|" + config.raw("file_facts") + "|" + config.raw("film_cut") + "|" + config.raw("show_all_streams") + "|" + config.streamAddons.hashCode()
 
 	/** Started when an info page has loaded or an episode nears its end, so Play has its answer waiting. */
 	fun lookAhead(title: Title, measure: Boolean = true) {
@@ -450,7 +450,7 @@ class StreamFinder(context: Context, private val torBox: TorBox) {
 object Ranking {
 	/** Without a measurement: enough for ordinary 1080p, not for 4K. */
 	private const val UNKNOWN_SPEED = 20.0
-	private const val OTHER_CUT = -280.0
+	private const val OTHER_CUT = -500.0
 
 	/** Worth a change while the film runs: a sharper picture, or real sound instead of stereo. Not a bigger file. */
 	fun worthSwitching(now: Release, better: Release, tv: TvAbilities): Boolean {
@@ -479,15 +479,22 @@ object Ranking {
 		val allowed = mbit * if (height > 1080) 0.5 else 0.6
 		// Doesn't fit: below everything that does, the lightest first.
 		if (need > allowed) return -need
-		// Everything below together stays under one step of this: sound never costs sharpness.
-		val picture = when { height > 1080 -> 520.0; height > 720 -> 390.0; height > 480 -> 260.0; else -> 130.0 }
+		// Everything below together stays under one step of this: none of it costs a step in sharpness.
+		val picture = when { height > 1080 -> 1_000.0; height > 720 -> 750.0; height > 480 -> 500.0; else -> 250.0 }
 		// Same height: more data looks better, with quickly shrinking returns; tiny files look bad.
 		val good = when { height > 1080 -> 25.0; height > 720 -> 8.0; else -> 4.0 } * if (r.codec == "hevc" || r.codec == "av1") 0.7 else 1.0
 		val quality = 40.0 * (need / good).coerceAtMost(1.0)
-		val hdr = when { !r.hdr -> 0.0; r.dolbyVision && tv.dolbyVision -> 20.0; tv.hdr || tv.dolbyVision -> 15.0; else -> -60.0 } // washed-out colours on a non-HDR TV
+		// Living colours are worth more than a bigger file, but HDR needs data: in viewing tests (LIVE, University of
+		// Texas, arXiv 2304.13162 and 2505.21831) starved HDR lost to ordinary colours, about here.
+		val (starved, enough) = when { height > 1080 -> 6.0 to 14.0; height > 720 -> 3.0 to 6.0; else -> 2.0 to 4.0 }
+		val fed = ((need - starved) / (enough - starved)).coerceIn(0.0, 1.0)
+		val hdr = when { !r.hdr -> 0.0; r.dolbyVision && tv.dolbyVision -> 50.0 * fed; tv.hdr || tv.dolbyVision -> 45.0 * fed; else -> -60.0 } // washed-out colours on a non-HDR TV
 		// An ordinary 720p copy is a better evening than a scratched 1080p cinema print.
-		val odd = if (r.unusual) -280.0 else 0.0
-		return 1_000.0 + picture + quality + hdr + sound(r, tv) + odd + r.source * 4.0
+		val odd = if (r.unusual) -500.0 else 0.0
+		// 4K surely without HDR on a TV that has it: collectors rather take 1080p in full colour, and so do we. It stays above plain 1080p.
+		val flat = if (height > 1080 && r.known && !r.hdr && tv.hdr) -220.0 else 0.0
+		val repute = when { r.repute > 0 -> 20.0; r.repute < 0 -> -60.0; else -> 0.0 }
+		return 1_000.0 + picture + quality + hdr + sound(r, tv) + odd + flat + repute + r.source * 4.0
 	}
 
 	/** What comes out of this TV or its speakers, not what's in the file. */

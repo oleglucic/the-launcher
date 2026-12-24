@@ -29,6 +29,8 @@ data class Release(
 	val cut: String? = null,
 	/** Real length, when someone has read it from the file. */
 	val minutes: Int? = null,
+	/** Of the group that made it: 1 careful, -1 poor, 0 not known. */
+	val repute: Int = 0,
 ) {
 	/**
 	 * A longer cut than the one [usual] minutes long. The real length decides when it's known: a "Final Cut"
@@ -62,6 +64,7 @@ data class Release(
 		size = size ?: other.size,
 		cut = cut ?: other.cut,
 		minutes = minutes ?: other.minutes,
+		repute = if (repute == 0) other.repute else repute,
 	)
 
 	companion object {
@@ -98,7 +101,7 @@ data class Release(
 			"uncut" to word("(?:uncut|unrated)\\W?(?:cut|edition|version)"),
 		)
 		/** One word alone can be part of a title ("Uncut Gems"): only after the year. */
-		private val SHORT_CUTS = listOf("director" to word("dc"), "extended" to word("extended"), "uncut" to word("uncut|unrated"))
+		private val SHORT_CUTS = listOf("director" to word("dc"), "extended" to word("extended|extendid[ao]|ext|ee|ec"), "uncut" to word("uncut|unrated"))
 		private val REMUX = word("(?:bd)?remux")
 		private val BLURAY = word("blu\\W?ray|bdrip|brrip")
 		private val WEBDL = word("web\\W?dl|web")
@@ -156,6 +159,7 @@ data class Release(
 				languages = if (MULTI in tags) emptySet() else LANGUAGES.filter { it.second in tags }.map { it.first }.toSet(),
 				seeders = SEEDERS.find(details)?.groupValues?.get(1)?.toIntOrNull(),
 				cut = if (USUAL_CUT in bare) null else (CUTS.firstOrNull { it.second in bare } ?: SHORT_CUTS.firstOrNull { tagsAt != null && it.second in tags })?.first,
+				repute = ReleaseGroups.repute(bare),
 				size = size ?: SIZE.find(details)?.let { m ->
 					val n = m.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return@let null
 					(n * if (m.groupValues[2].startsWith("G", true)) 1_073_741_824.0 else 1_048_576.0).toLong()

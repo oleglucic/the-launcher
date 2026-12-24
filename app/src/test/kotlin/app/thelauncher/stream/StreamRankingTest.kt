@@ -102,6 +102,33 @@ class StreamRankingTest {
 		assertEquals(plain.name, best(small, 60.0, little, plain))
 	}
 
+	/** Oleg: some films live from their colours. On a TV that shows them, with enough data, and never for a less sharp picture. */
+	@Test fun coloursBeatABiggerFile() {
+		val lean = candidate("Film.2021.1080p.WEB-DL.HDR.DDP5.1.H.265.mkv", 5 * gb)
+		val tiny = candidate("Film.2021.1080p.WEB-DL.HDR.DDP5.1.H.265.mkv", 2 * gb)
+		val remux = candidate("Film.2021.1080p.BluRay.Remux.DDP5.1.H.264.mkv", 20 * gb)
+		val dull = TvAbilities(mapOf("hevc" to 1080, "avc" to 1080, "av1" to 1080), hevcTenBit = true, hdr = false, dolbyVision = false, audio = sound)
+		assertEquals(lean.name, best(atmos, 100.0, remux, lean))
+		assertEquals(remux.name, best(atmos, 100.0, remux, tiny))
+		assertEquals(remux.name, best(dull, 100.0, remux, lean))
+		assertEquals(remux.name, best(atmos, 100.0, remux, candidate("Film.2021.720p.WEB-DL.HDR.DDP5.1.Atmos.H.265.mkv", 6 * gb)))
+	}
+
+	@Test fun fourKWithoutItsColoursLosesToHdr() {
+		fun sure(name: String, size: Long) = candidate(name, size).let { it.copy(release = it.release.copy(known = true)) }
+		val flat = sure("Film.2021.2160p.WEB-DL.DDP5.1.H.265.mkv", 18 * gb)
+		val hdr = sure("Film.2021.1080p.WEB-DL.HDR.DDP5.1.H.265.mkv", 6 * gb)
+		assertEquals(hdr.name, best(big, 100.0, flat, hdr))
+		assertEquals(flat.name, best(big, 100.0, flat, sure("Film.2021.1080p.WEB-DL.DDP5.1.H.265.mkv", 6 * gb)))
+	}
+
+	@Test fun whoMadeItCounts() {
+		assertEquals(1, Release.parse("Film.2021.1080p.WEB-DL.DDP5.1.H.264-FLUX.mkv").repute)
+		assertEquals(1, Release.parse("Film.2021.1080p.BluRay.x264-D-Z0N3.mkv").repute)
+		assertEquals(-1, Release.parse("Film.2021.1080p.WEBRip.x265-MeGusta[eztv].mkv").repute)
+		assertEquals(0, Release.parse("Film.2021.1080p.WEB-DL.mkv").repute)
+	}
+
 	@Test fun soundNeverCostsSharpness() {
 		val sharp = candidate("Film.2021.1080p.WEBRip.AAC2.0.x264.mkv", 2 * gb)
 		val loud = candidate("Film.2021.720p.BluRay.Remux.HDR.DDP5.1.Atmos.x264.mkv", 8 * gb)
@@ -121,6 +148,9 @@ class StreamRankingTest {
 		fun cut(name: String) = Release.parse(name).cut
 		assertEquals("extended", cut("Film.One.2001.Extended.1080p.BluRay.x264.mkv"))
 		assertEquals("extended", cut("Film One EXTENDED EDITION 2001 1080p.mkv"))
+		assertEquals("extended", cut("The Lord of the Rings - The Fellowship of the Ring (2001) EE (1080p BluRay x265).mkv"))
+		assertEquals("extended", cut("Film.2001.EXT.1080p.BluRay.mkv"))
+		assertNull(cut("EE.Film.2001.1080p.TrueHD.x264.mkv"))
 		assertEquals("director", cut("Aliens Directors Cut 1986 1080p BluRay.mkv"))
 		assertEquals("director", cut("Film.1998.Director's.Cut.1080p.mkv"))
 		assertEquals("director", cut("Film.1998.DC.1080p.mkv"))

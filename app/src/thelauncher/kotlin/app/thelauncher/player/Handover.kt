@@ -73,10 +73,11 @@ internal object Handover {
 	/** Two decoders at once for these files, by the TV's own word. */
 	fun twoDecoders(context: Context, now: Tracks, better: Stream): Boolean {
 		val playing = selected(now, C.TRACK_TYPE_VIDEO)?.sampleMimeType ?: return false
-		val next = when (better.release?.codec) { "hevc" -> "video/hevc"; "av1" -> "video/av01"; "avc" -> "video/avc"; else -> return false }
+		// A name that doesn't say it: then the TV has to manage with either of the usual two.
+		val next = when (better.release?.codec) { "hevc" -> listOf("video/hevc"); "av1" -> listOf("video/av01"); "avc" -> listOf("video/avc"); else -> listOf("video/avc", "video/hevc") }
 		// Pictures in 4K fill the memory of a small TV twice over.
 		if (better.height > 1080 && !app.thelauncher.images.Images.highRes(context)) return false
-		return listOf(playing, next).distinct().all { type ->
+		return (next + playing).distinct().all { type ->
 			android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos
 				.firstOrNull { !it.isEncoder && it.isHardwareAccelerated && type in it.supportedTypes }
 				?.let { runCatching { it.getCapabilitiesForType(type).maxSupportedInstances >= 2 }.getOrDefault(false) } == true
