@@ -87,6 +87,13 @@ class TitleTest {
 		assertEquals(1 to 2, Playback.episodeToPlay(series, ResumePoint(1, 2, 5_000, 0.1f, 0)) { it == "2:1" })
 	}
 
+	@Test fun peopleKeepTheirOwnNames() {
+		fun person(name: String, original: String) = kotlinx.serialization.json.JsonObject(mapOf("name" to kotlinx.serialization.json.JsonPrimitive(name), "original_name" to kotlinx.serialization.json.JsonPrimitive(original)))
+		assertEquals("Denis Villeneuve", TitleRepository.called(person("Дени Вилнев", "Denis Villeneuve")))
+		assertEquals("Timothée Chalamet", TitleRepository.called(person("Timothée Chalamet", "Timothée Chalamet")))
+		assertEquals("Emir Kusturica", TitleRepository.called(person("Емир Кустурица", "Емир Кустурица")))
+	}
+
 	@Test fun aTextCutOffAtItsSourceEndsWithAWholeSentence() {
 		assertEquals("Paul leaves home.", TitleRepository.whole("Paul leaves home. On the desert planet he must..."))
 		assertEquals("Paul leaves home.", TitleRepository.whole("Paul leaves home. On the desert planet he must…"))

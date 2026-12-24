@@ -40,6 +40,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -68,6 +69,7 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -115,6 +117,9 @@ fun PlayerScreen(session: PlayerSession?, subtitles: PlayerSubtitles?, ui: Playe
 	val scale = subtitles?.scale ?: 1f
 	val quiet = subtitles?.quiet == true
 	var view by remember { mutableStateOf<PlayerView?>(null) }
+	/** The layer for subtitles that aren't in the film's own file. */
+	var lines by remember { mutableStateOf<SubtitleView?>(null) }
+	val raise = with(LocalDensity.current) { SubtitlesUp.toPx() }
 	Box(Modifier.fillMaxSize().background(LauncherColors.Black)) {
 		// PlayerView only for its picture (right shape, own hardware layer) and subtitles.
 		AndroidView(
@@ -135,6 +140,17 @@ fun PlayerScreen(session: PlayerSession?, subtitles: PlayerSubtitles?, ui: Playe
 			onRelease = { it.player = null },
 			modifier = Modifier.fillMaxSize(),
 		)
+		// A better version takes over: the last picture stays until its first one.
+		DisposableEffect(view, session) {
+			session?.show = { p ->
+				view?.let {
+					it.setKeepContentOnPlayerReset(true)
+					it.player = p
+					it.setKeepContentOnPlayerReset(false)
+				}
+			}
+			onDispose { session?.show = null }
+		}
 		// The setting: the TV switches to the film's own rhythm, even if the screen goes black for a moment.
 		val rate = session?.frameRate ?: 0f
 		LaunchedEffect(view, session?.player, rate) {
@@ -143,21 +159,26 @@ fun PlayerScreen(session: PlayerSession?, subtitles: PlayerSubtitles?, ui: Playe
 			runCatching { surface.setFrameRate(rate, android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE, android.view.Surface.CHANGE_FRAME_RATE_ALWAYS) }
 		}
 		if (session != null && subtitles?.shown != null) {
-			var texts by remember { mutableStateOf<SubtitleView?>(null) }
 			AndroidView(
-				factory = { SubtitleView(it).apply { look(); texts = this } },
+				factory = { SubtitleView(it).apply { look(); lines = this } },
 				update = { it.size(scale) },
+				onRelease = { lines = null },
 				modifier = Modifier.fillMaxSize(),
 			)
-			LaunchedEffect(texts, subtitles) {
+			LaunchedEffect(lines, subtitles) {
 				var last: List<Cue>? = null
 				while (true) {
 					val now = subtitles.at(session.position)
-					if (now != last) texts?.setCues(now)
+					if (now != last) lines?.setCues(now)
 					last = now
 					delay(100)
 				}
 			}
+		}
+		// While the controls are up, the text sits above them instead of behind.
+		LaunchedEffect(view, lines, ui.visible) {
+			val up = if (ui.visible) -raise else 0f
+			listOfNotNull(view?.subtitleView, lines).forEach { it.animate().translationY(up).setDuration(if (ui.visible) 180 else 250).start() }
 		}
 		val problem = message ?: if (session?.failed == true) L10n.tr(R.string.player_failed_retry) else null
 		// The film's picture and logo until the film itself is there; both stay behind a message.
@@ -191,6 +212,9 @@ fun PlayerScreen(session: PlayerSession?, subtitles: PlayerSubtitles?, ui: Playe
 		ui.menu?.let { menu -> TrackPanel(session, subtitles, menu, ui, Modifier.align(Alignment.CenterEnd)) }
 	}
 }
+
+/** Room for the timeline and its buttons, less the room there always is below subtitles. */
+private val SubtitlesUp = 84.dp
 
 /** White letters with a thin dark edge, as on the big services; the TV's own caption style when one is switched on. */
 @OptIn(UnstableApi::class)

@@ -29,6 +29,12 @@ object SourceCredits {
 					put("answers", name.isSuccess)
 				})
 			}
+			// Not a source: it only tells what's inside the files the sources name.
+			if (config.streamAddons.isNotEmpty() && config.raw("file_facts") != "off") add(buildJsonObject {
+				put("name", "RemuxDB")
+				put("host", RemuxDb.HOST)
+				put("answers", true)
+			})
 		}
 	}
 

@@ -132,6 +132,11 @@ fun TitleScreen(details: TitleDetails, loaded: Boolean, visit: Int, openVersions
 	)
 	val dim = animateFloatAsState(if (section == 0) 0f else 0.72f, tween(LauncherMotion.ScreenSlide), label = "dim")
 	LaunchedEffect(Unit) { requestWithRetry(playFocus) }
+	// The words, logo and buttons come up together over the picture, once nothing would move any more.
+	// Until then Play already works. A slow answer isn't waited for longer than this.
+	var waited by remember { mutableStateOf(false) }
+	LaunchedEffect(Unit) { kotlinx.coroutines.delay(SETTLE_MS); waited = true }
+	var buttonsKnown by remember { mutableStateOf(false) }
 
 	// Frosted buttons, from this title's own picture.
 	var frost by remember { mutableStateOf<ImageBitmap?>(null) }
@@ -142,6 +147,11 @@ fun TitleScreen(details: TitleDetails, loaded: Boolean, visit: Int, openVersions
 		tone = Frost.tone(url) ?: 0f
 	}
 
+	var settled by remember { mutableStateOf(false) }
+	val complete = waited || loaded && buttonsKnown && (frost != null || item.backdropUrl == null)
+	LaunchedEffect(complete) { if (complete) settled = true }
+	val arrival = animateFloatAsState(if (settled) 1f else 0f, tween(ARRIVE_MS, easing = LauncherMotion.EaseOut), label = "arrival")
+
 	CompositionLocalProvider(LocalFrost provides frost, LocalGlassTone provides tone) {
 		Box(Modifier.fillMaxSize().background(LauncherColors.Black)) {
 			HeroBackdrop(item, Modifier.fillMaxSize())
@@ -150,7 +160,7 @@ fun TitleScreen(details: TitleDetails, loaded: Boolean, visit: Int, openVersions
 				Modifier
 					.fillMaxWidth()
 					.wrapContentHeight(Alignment.Top, unbounded = true)
-					.graphicsLayer { translationY = -offset.value },
+					.graphicsLayer { translationY = -offset.value; alpha = arrival.value },
 			) {
 				@Composable fun part(index: Int, content: @Composable () -> Unit) = Box(
 					Modifier
@@ -161,8 +171,9 @@ fun TitleScreen(details: TitleDetails, loaded: Boolean, visit: Int, openVersions
 
 				var films by remember(details) { mutableStateOf<List<HeroItem>>(emptyList()) }
 				LaunchedEffect(details) { if (details.collection != null) films = Repos.titles(context).collection(details) }
-				val more = details.episodes.isNotEmpty() || details.cast.isNotEmpty() || details.similar.isNotEmpty() || !item.description.isNullOrBlank()
-				part(0) { Hero(details, loaded, visit, openVersions, playFocus, actions, Modifier.height(if (more) 474.dp else 540.dp)) }
+				// Until it's known: as if there were more, which there nearly always is.
+				val more = !loaded || details.episodes.isNotEmpty() || details.cast.isNotEmpty() || details.similar.isNotEmpty() || !item.description.isNullOrBlank()
+				part(0) { Hero(details, loaded, visit, openVersions, playFocus, actions, { buttonsKnown = true }, Modifier.height(if (more) 474.dp else 540.dp)) }
 				if (item.type != "movie" && details.episodes.isNotEmpty()) part(1) { Episodes(details, visit, actions) }
 				var cast by remember(details) { mutableStateOf(details.cast) }
 				// A long series has a long list: read only for those who look further down.
@@ -185,7 +196,7 @@ fun TitleScreen(details: TitleDetails, loaded: Boolean, visit: Int, openVersions
 }
 
 @Composable
-private fun Hero(details: TitleDetails, loaded: Boolean, visit: Int, openVersions: Boolean, playFocus: FocusRequester, actions: TitleActions, modifier: Modifier) {
+private fun Hero(details: TitleDetails, loaded: Boolean, visit: Int, openVersions: Boolean, playFocus: FocusRequester, actions: TitleActions, onButtonsKnown: () -> Unit, modifier: Modifier) {
 	val context = LocalContext.current
 	val scope = rememberCoroutineScope()
 	val item = details.item
@@ -204,10 +215,28 @@ private fun Hero(details: TitleDetails, loaded: Boolean, visit: Int, openVersion
 	var menu by remember { mutableStateOf(false) }
 	var versions by remember { mutableStateOf(openVersions) }
 
+	var late by remember { mutableStateOf(false) }
+	LaunchedEffect(Unit) { kotlinx.coroutines.delay(SETTLE_MS); late = true }
+	var list by remember { mutableStateOf<Watchlist.State?>(null) }
+	var mine by remember { mutableStateOf<Int?>(null) }
+	var knownFor by remember { mutableStateOf<String?>(null) }
+	LaunchedEffect(item.id, visit, library) {
+		val listed = Watchlist.state(context, item)
+		val stars = Ratings.of(context, item)
+		list = listed
+		mine = stars
+		knownFor = item.id
+	}
+	// The number a title is known by can change when its details arrive, and the buttons with it.
+	LaunchedEffect(loaded, knownFor) { if (loaded && knownFor == item.id) onButtonsKnown() }
+
 	Column(modifier.padding(horizontal = LauncherSpacing.SafeHorizontal).padding(top = LauncherSpacing.SafeVertical)) {
 		Spacer(Modifier.weight(1f))
 		// Wide logos are held by the width, tall ones by the height: none shouts over the picture.
-		Box(Modifier.heightIn(min = 64.dp).widthIn(max = if (item.logoUrl != null) 270.dp else 460.dp), contentAlignment = Alignment.BottomStart) { HeroTitle(item, 64.dp) }
+		Box(Modifier.heightIn(min = 64.dp).widthIn(max = if (item.logoUrl != null) 270.dp else 460.dp), contentAlignment = Alignment.BottomStart) {
+			// Not the name for a moment when a logo is on its way.
+			if (loaded || item.logoUrl != null || late) HeroTitle(item, 64.dp, fade = true)
+		}
 		var scores by remember(details) { mutableStateOf<List<String>>(emptyList()) }
 		LaunchedEffect(details) { scores = Repos.titles(context).scores(details) }
 		Spacer(Modifier.height(14.dp))
@@ -218,7 +247,13 @@ private fun Hero(details: TitleDetails, loaded: Boolean, visit: Int, openVersion
 				item.genres.take(2).takeIf { it.isNotEmpty() }?.joinToString(", "),
 				item.runtime,
 				item.rating?.let { "IMDb $it" },
-			).plus(scores).forEach { BasicText(it, style = LauncherType.HeroMeta, maxLines = 1, color = { LauncherColors.TextPrimary.copy(alpha = 0.85f) }) }
+			).forEach { BasicText(it, style = LauncherType.HeroMeta, maxLines = 1, color = { LauncherColors.TextPrimary.copy(alpha = 0.85f) }) }
+			// At the end of the line, so nothing moves when they arrive.
+			AnimatedVisibility(scores.isNotEmpty(), enter = fadeIn(tween(ARRIVE_MS)), exit = ExitTransition.None) {
+				Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+					scores.forEach { BasicText(it, style = LauncherType.HeroMeta, maxLines = 1, color = { LauncherColors.TextPrimary.copy(alpha = 0.85f) }) }
+				}
+			}
 		}
 		Spacer(Modifier.height(10.dp))
 		// Two lines to decide by; the longest text is under About.
@@ -263,8 +298,6 @@ private fun Hero(details: TitleDetails, loaded: Boolean, visit: Int, openVersion
 				}
 			}
 			if (ours || nuvio || service != null) PillButton(L10n.tr(R.string.hero_trailer), { actions.trailer(item, details.trailer) })
-			var list by remember { mutableStateOf<Watchlist.State?>(null) }
-			LaunchedEffect(item.id, visit, library) { list = Watchlist.state(context, item) }
 			list?.takeIf { it.available }?.let { state ->
 				IconSquareButton(
 					icon = if (state.listed) LauncherIcons.Check else LauncherIcons.Add,
@@ -284,9 +317,7 @@ private fun Hero(details: TitleDetails, loaded: Boolean, visit: Int, openVersion
 				)
 				if (choose) MarkMenu(L10n.tr(R.string.title_mark_all), order.toSet(), seen, { set, done -> actions.mark(details, set, done) }) { choose = false }
 			}
-			var mine by remember { mutableStateOf<Int?>(null) }
 			var rating by remember { mutableStateOf(false) }
-			LaunchedEffect(item.id, visit) { mine = Ratings.of(context, item) }
 			mine?.let { stars ->
 				Box {
 					IconSquareButton(
@@ -319,7 +350,10 @@ private fun WhatPlays(title: Title, loaded: Boolean) {
 		// Not before the running time and language are known: the best version is chosen by them.
 		if (!loaded || !title.id.startsWith("tt")) return@LaunchedEffect
 		kotlinx.coroutines.delay(400) // passing through
-		badges = try { Repos.streamFinder(context).find(title).let { found -> found.ready.firstOrNull()?.let { Badges.of(it.release, found.tv) } }.orEmpty() } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+		// Always what Play would start at this moment: a slow source may still have something better.
+		try {
+			Repos.streamFinder(context).updates(title).collect { found -> found.ready.firstOrNull()?.let { badges = Badges.of(it.release, found.tv) } }
+		} catch (e: CancellationException) { throw e } catch (e: Exception) { }
 	}
 	AnimatedVisibility(
 		badges.isNotEmpty(),
@@ -329,6 +363,8 @@ private fun WhatPlays(title: Title, loaded: Boolean) {
 }
 
 private const val BADGES_IN = 360
+private const val ARRIVE_MS = 320
+private const val SETTLE_MS = 1_500L
 
 private fun playLabel(episode: Pair<Int, Int>?, started: Boolean): String {
 	val verb = L10n.tr(if (started) R.string.title_resume else R.string.title_play)
@@ -500,7 +536,10 @@ private fun Episodes(details: TitleDetails, visit: Int, actions: TitleActions) {
 				)
 			}
 		}
-		Overview { described?.overview.orEmpty() }
+		// Both the text and its translation: empty for a moment rather than in the wrong language first.
+		var told by remember { mutableStateOf("") }
+		LaunchedEffect(described) { told = ""; told = described?.let { Repos.titles(context).told(it) }.orEmpty() }
+		Overview { told }
 	}
 }
 
@@ -541,9 +580,12 @@ private fun Versions(title: Title, onPick: (Candidate) -> Unit, onClose: () -> U
 	val context = LocalContext.current
 	var found by remember { mutableStateOf<Found?>(null) }
 	var failed by remember { mutableStateOf(false) }
+	var choosing by remember { mutableStateOf(false) }
 	LaunchedEffect(title) {
 		try {
-			found = Repos.streamFinder(context).find(title)
+			// The list fills up as sources answer, but never under the hands of someone already choosing.
+			Repos.streamFinder(context).updates(title).collect { if (!choosing && (it.ready.isNotEmpty() || it.complete)) found = it }
+			if (found == null) failed = true
 		} catch (e: CancellationException) {
 			throw e
 		} catch (e: Exception) {
@@ -565,14 +607,16 @@ private fun Versions(title: Title, onPick: (Candidate) -> Unit, onClose: () -> U
 					style = LauncherType.Body, color = { LauncherColors.TextSecondary },
 				)
 			} else LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-				itemsIndexed(list.take(40)) { index, c -> VersionRow(c, if (index == 0) Modifier.focusRequester(first) else Modifier) { onPick(c) } }
+				itemsIndexed(list.take(40)) { index, c ->
+					VersionRow(c, title.usualMinutes, if (index == 0) Modifier.focusRequester(first) else Modifier.onFocusChanged { if (it.isFocused) choosing = true }) { onPick(c) }
+				}
 			}
 		}
 	}
 }
 
 @Composable
-private fun VersionRow(c: Candidate, modifier: Modifier, onClick: () -> Unit) {
+private fun VersionRow(c: Candidate, usualMinutes: Int?, modifier: Modifier, onClick: () -> Unit) {
 	val source = remember { MutableInteractionSource() }
 	val progress by animateFocus(source)
 	Column(
@@ -584,10 +628,17 @@ private fun VersionRow(c: Candidate, modifier: Modifier, onClick: () -> Unit) {
 	) {
 		val r = c.release
 		val summary = listOfNotNull(
+			r.cutName(usualMinutes)?.let { cut ->
+				// How much longer says more than the name.
+				val name = L10n.tr(when (cut) { "director" -> R.string.cut_director; "final" -> R.string.cut_final; "uncut" -> R.string.cut_uncut; else -> R.string.cut_extended })
+				val more = r.minutes?.let { m -> usualMinutes?.let { m - it } }?.takeIf { it > 4 }
+				if (more != null) "$name (+$more min)" else name
+			},
 			r.height?.let { if (it >= 2160) "4K" else "${it}p" },
 			if (r.hdr) (if (r.dolbyVisionOnly) "Dolby Vision" else "HDR") else null,
 			r.codec?.let { when (it) { "hevc" -> "H.265"; "avc" -> "H.264"; else -> "AV1" } },
-			r.audio.firstOrNull()?.uppercase(),
+			if (r.atmos) "Atmos" else r.audio.firstOrNull()?.uppercase(),
+			r.channels,
 			r.size?.let { String.format(java.util.Locale.ROOT, "%.1f GB", it / 1_073_741_824.0) },
 		).joinToString(" · ")
 		BasicText(summary.ifEmpty { c.name }, style = LauncherType.Button, maxLines = 1, color = { lerp(LauncherColors.TextPrimary, LauncherColors.OnFocus, progress) })

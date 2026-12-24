@@ -199,6 +199,17 @@
 	<string name="torbox_waiting">Čeka se da odobriš na telefonu…</string>
 	<string name="torbox_signed_in">Povezano. „Odjavi i obriši“ uklanja sa ovog televizora i tvoje dodatke za strimove i sve što je gledano u plejeru.</string>
 	<string name="torbox_sign_out_clear">Odjavi se i obriši</string>
+	<string name="settings_better_stream">Pređi na bolju verziju tokom filma</string>
+	<string name="settings_better_stream_hint">Puštanje počinje najboljom verzijom koja je tada poznata. Ako se u prvim minutima nađe znatno bolja, nastavlja od istog trenutka.</string>
+	<string name="settings_film_cut">Koja verzija filma</string>
+	<string name="settings_film_cut_hint">Neki filmovi imaju i dužu verziju. Sve se vide kad zadržiš Pusti.</string>
+	<string name="cut_usual">Uobičajena</string>
+	<string name="cut_extended">Produžena</string>
+	<string name="cut_director">Rediteljska</string>
+	<string name="cut_final">Konačna</string>
+	<string name="cut_uncut">Necenzurisana</string>
+	<string name="settings_file_facts">Proveri šta je u fajlovima</string>
+	<string name="settings_file_facts_hint">RemuxDB, otvoren katalog, zna pravu sliku i zvuk mnogih verzija. Šalje se samo IMDb broj naslova.</string>
 	<string name="settings_all_streams">Prikaži sve streamove</string>
 	<string name="settings_all_streams_hint">I bioskopske snimke, 3D, upscale i ono što ovaj TV ne može da pusti. Nikad se ne biraju prvi.</string>
 	<string name="settings_torbox_tidy">Pospremi TorBox</string>

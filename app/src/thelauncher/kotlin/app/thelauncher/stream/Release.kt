@@ -23,8 +23,51 @@ data class Release(
 	val languages: Set<String>,
 	val seeders: Int?,
 	val size: Long?,
+	/** Read from the file itself, not from a name: what isn't mentioned isn't there. */
+	val known: Boolean = false,
+	/** Which cut the name says it is: extended, director, final or uncut; null: the usual one, or it doesn't say. */
+	val cut: String? = null,
+	/** Real length, when someone has read it from the file. */
+	val minutes: Int? = null,
 ) {
+	/**
+	 * A longer cut than the one [usual] minutes long. The real length decides when it's known: a "Final Cut"
+	 * can be as long as the first one. Without it the name does.
+	 */
+	fun longer(usual: Int?): Boolean = when {
+		minutes != null && usual != null && usual > 0 -> isLonger(minutes, usual)
+		else -> cut != null
+	}
+
+	/** What to call this cut in a list; null for the usual one. */
+	fun cutName(usual: Int?): String? = if (longer(usual)) cut ?: "extended" else cut.takeIf { it == "director" || it == "final" }
+
+	/** The same release described elsewhere: fills in only what this one doesn't say. */
+	fun with(other: Release): Release = copy(
+		height = height ?: other.height,
+		codec = codec ?: other.codec,
+		hdr = hdr || other.hdr,
+		// One of them names an HDR10 layer: then it's there.
+		dolbyVisionOnly = if (dolbyVision && other.dolbyVision) dolbyVisionOnly && other.dolbyVisionOnly else (dolbyVisionOnly || other.dolbyVisionOnly) && !(if (dolbyVision) other.hdr else hdr),
+		dolbyVision = dolbyVision || other.dolbyVision,
+		atmos = atmos || other.atmos,
+		channels = channels ?: other.channels,
+		tenBit = tenBit || other.tenBit,
+		audio = audio.ifEmpty { other.audio },
+		source = if (source == 0) other.source else source,
+		junk = junk || other.junk,
+		unusual = unusual || other.unusual,
+		languages = languages.ifEmpty { other.languages },
+		seeders = listOfNotNull(seeders, other.seeders).maxOrNull(),
+		size = size ?: other.size,
+		cut = cut ?: other.cut,
+		minutes = minutes ?: other.minutes,
+	)
+
 	companion object {
+		/** More than different credits or rounding make. */
+		fun isLonger(minutes: Int, usual: Int): Boolean = minutes - usual > maxOf(4, usual * 3 / 100)
+
 		private fun word(p: String) = Regex("(?<![a-z0-9])(?:$p)(?![a-z0-9])", RegexOption.IGNORE_CASE)
 
 		private val UHD = word("2160p|4k|uhd")
@@ -46,6 +89,16 @@ data class Release(
 		/** Talked over, or not the film at all. */
 		private val JOKE = word("rifftrax|riff\\W?trax|bonus(?:\\W?disc)?|featurettes?")
 		private val UNUSUAL = word("(?:16|35|70)\\W?mm|open\\W?matte|laser\\W?disc|ld\\W?rip|fan\\W?(?:edit|res|restoration)|grindhouse|hybrid\\W?rip|regraded?|colou?rized")
+		private val USUAL_CUT = word("theatrical(?:\\W?(?:cut|edition|version|release))?")
+		/** These stand before the year too ("Aliens Directors Cut 1986"), so the whole name is read. */
+		private val CUTS = listOf(
+			"director" to word("director\\W?s?\\W?(?:cut|edition|version)"),
+			"final" to word("final\\W?cut"),
+			"extended" to word("(?:extended|ultimate|special|assembly|rogue)\\W?(?:cut|edition|version)|redux"),
+			"uncut" to word("(?:uncut|unrated)\\W?(?:cut|edition|version)"),
+		)
+		/** One word alone can be part of a title ("Uncut Gems"): only after the year. */
+		private val SHORT_CUTS = listOf("director" to word("dc"), "extended" to word("extended"), "uncut" to word("uncut|unrated"))
 		private val REMUX = word("(?:bd)?remux")
 		private val BLURAY = word("blu\\W?ray|bdrip|brrip")
 		private val WEBDL = word("web\\W?dl|web")
@@ -82,7 +135,8 @@ data class Release(
 			// A title can contain these words ("TS", "Web"): only what follows the year, episode or quality counts.
 			// The ending goes first: ".ts" is a file type, "TS" is a cinema recording.
 			val bare = name.replace(Files.VIDEO, "")
-			val tags = bare.substring(TAGS.find(bare)?.range?.first ?: 0)
+			val tagsAt = TAGS.find(bare)?.range?.first
+			val tags = bare.substring(tagsAt ?: 0)
 			val all = "$tags\n$details"
 			val dv = DV in all
 			val hdr = HDR in all
@@ -101,6 +155,7 @@ data class Release(
 				unusual = UNUSUAL in tags,
 				languages = if (MULTI in tags) emptySet() else LANGUAGES.filter { it.second in tags }.map { it.first }.toSet(),
 				seeders = SEEDERS.find(details)?.groupValues?.get(1)?.toIntOrNull(),
+				cut = if (USUAL_CUT in bare) null else (CUTS.firstOrNull { it.second in bare } ?: SHORT_CUTS.firstOrNull { tagsAt != null && it.second in tags })?.first,
 				size = size ?: SIZE.find(details)?.let { m ->
 					val n = m.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return@let null
 					(n * if (m.groupValues[2].startsWith("G", true)) 1_073_741_824.0 else 1_048_576.0).toLong()

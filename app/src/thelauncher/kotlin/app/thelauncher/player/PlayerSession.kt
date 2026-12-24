@@ -53,6 +53,12 @@ class Stream(
 	val name: String = "",
 	/** Shorter than this isn't the film (a "please wait" clip); 0: no need to check. */
 	val shortestMs: Long = 0,
+	/** Tells versions apart without an address. */
+	val key: String = "",
+	/** What is known about it, for telling whether another one is really better. */
+	val release: app.thelauncher.stream.Release? = null,
+	/** Not the usual cut: positions in the two don't mean the same. */
+	val long: Boolean = false,
 	val link: suspend () -> String,
 )
 
@@ -65,7 +71,7 @@ class Stream(
 @OptIn(UnstableApi::class)
 class PlayerSession(
 	private val context: Context,
-	private val streams: List<Stream>,
+	private var streams: List<Stream>,
 	private var positionMs: Long = 0L,
 	/** Where to start as a share of the length, when only that is known (Simkl). */
 	private var fraction: Float = 0f,
@@ -113,7 +119,11 @@ class PlayerSession(
 	private var scrubbedTo = -1L
 	/** Time since the last jump, in ms. */
 	val sinceSeek: Long get() = SystemClock.elapsedRealtime() - lastSeekAt
-	val streamName: String get() = streams.getOrNull(index)?.name.orEmpty()
+	/** The one that plays; another object as soon as another version takes over. */
+	val stream: Stream? get() = streams.getOrNull(index)
+	val streamName: String get() = stream?.name.orEmpty()
+	/** Puts a player on the screen at once, without waiting for the next drawing. */
+	var show: ((ExoPlayer) -> Unit)? = null
 
 	/** False while another app covers us: a decoder lost then says nothing about the stream. */
 	var inFront = true
@@ -144,6 +154,17 @@ class PlayerSession(
 	/** Chosen tracks, kept while the player itself is rebuilt. */
 	private var selection: TrackSelectionParameters? = null
 
+	/** A better version, found after the film began; null when there is none worth a change. */
+	private var better: Stream? = null
+	private var heir: Heir? = null
+	private var making: Job? = null
+	/** Two decoders side by side; false once this TV has shown that it can't. */
+	private var together = true
+	private var heirsTried = 0
+	private var tookOverAt = 0L
+	private var awaitingPicture = false
+	private var firstOpenedAt = 0L
+
 	val position: Long get() = player?.takeIf { it.playbackState != Player.STATE_IDLE }?.currentPosition ?: positionMs
 	val duration: Long get() = player?.duration?.takeIf { it != C.TIME_UNSET } ?: 0L
 	val buffered: Long get() = player?.bufferedPosition ?: 0L
@@ -162,6 +183,7 @@ class PlayerSession(
 
 	fun stop() {
 		val p = player ?: return
+		dropHeir()
 		main.removeCallbacks(tick)
 		opening?.cancel()
 		remember(p)
@@ -194,6 +216,173 @@ class PlayerSession(
 	}
 
 	fun togglePlay() = setPlay(!(player?.playWhenReady ?: false))
+
+	/**
+	 * What is known by now, best first: more sources have answered. What was tried stays behind us, what
+	 * comes next gets better. Before the first picture the best one simply takes over; after it only
+	 * [whilePlaying], when the difference can be seen or heard.
+	 */
+	fun offer(list: List<Stream>, whilePlaying: Boolean) {
+		val now = stream ?: return
+		if (failed) return
+		val tried = streams.take(index + 1)
+		val fresh = list.filter { s -> tried.none { it.key == s.key } }
+		streams = tried + fresh
+		val best = list.firstOrNull()?.takeIf { it === fresh.firstOrNull() && it.long == now.long } ?: return
+		val from = now.release ?: return
+		val to = best.release ?: return
+		scope.launch {
+			val tv = abilities.await() ?: return@launch
+			if (stream !== now || !app.thelauncher.stream.Ranking.worthSwitching(from, to, tv)) return@launch
+			when {
+				// Only just asked for: nobody sees it. Later the first picture is too near to start all over.
+				!opened && player != null && opening?.isActive == true && SystemClock.elapsedRealtime() - openedAt < 1_500 -> {
+					Diagnostics.count("player_better_at_start")
+					streams = streams.take(index) + best + streams.drop(index).filter { it.key != best.key }
+					retried = false
+					player?.let(::open)
+				}
+				whilePlaying -> better = best
+			}
+		}
+	}
+
+	private fun dropHeir(reason: String? = null) {
+		making?.cancel()
+		making = null
+		main.removeCallbacks(raise)
+		heir?.let {
+			heir = null
+			it.drop()
+			Diagnostics.count("player_handover_dropped:" + (reason ?: "stopped"))
+		}
+	}
+
+	/** Every second: is this a good moment to make the better version ready? */
+	private fun considerHeir(p: ExoPlayer, now: Long) {
+		val next = better ?: return
+		if (heir != null || making?.isActive == true) return
+		// Later on a change would only disturb; and what the user chose by hand stays.
+		if (now - firstOpenedAt > HEIR_UNTIL_MS || heirsTried >= 3 || p.trackSelectionParameters.overrides.keys.any { it.type == C.TRACK_TYPE_AUDIO }) {
+			better = null
+			return
+		}
+		val left = p.duration - p.currentPosition
+		if (!inFront || !p.isPlaying || scrubbing || now - openedAt < 5_000 || now - lastSeekAt < 8_000 || left < 120_000) return
+		// The film itself comes first: only when it has enough in store.
+		if (p.totalBufferedDuration < 15_000 && p.isLoading) return
+		if (ActivityManager.MemoryInfo().also { context.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.lowMemory) return
+		heirsTried++
+		making = scope.launch {
+			val now = p.currentTracks // only from this thread
+			val two = together && kotlinx.coroutines.withContext(Dispatchers.Default) { runCatching { Handover.twoDecoders(context, now, next) }.getOrDefault(false) }
+			val url = try {
+				withTimeout(LINK_MS) { next.link() }
+			} catch (e: TimeoutCancellationException) {
+				better = null
+				return@launch
+			} catch (e: CancellationException) {
+				throw e
+			} catch (e: Exception) {
+				better = null
+				return@launch
+			}
+			if (player !== p || !p.isPlaying) return@launch
+			val gate = Gate(sound = false, video = two)
+			val load = BesideLoad.of(storeBytes, storeMs)
+			val made = build(gate, load)
+			made.setMediaItem(MediaItem.fromUri(url), p.currentPosition + LEAD_MS)
+			made.prepare()
+			heir = Heir(made, next, url, gate, load, SystemClock.elapsedRealtime())
+			Diagnostics.count(if (two) "player_handover:two_decoders" else "player_handover:one_decoder")
+			main.postDelayed(raise, 100)
+		}
+	}
+
+	/** Brings the waiting version to a full picture of its own ahead of the film, then sets the moment. */
+	private val raise = object : Runnable {
+		override fun run() {
+			val h = heir ?: return
+			val p = player ?: return
+			val now = SystemClock.elapsedRealtime()
+			val next = h.player
+			if (next.playerError != null) {
+				// Perhaps only the second decoder was too much: once more without it.
+				if (h.gate.video && !h.fits) together = false else better = null
+				return dropHeir("error")
+			}
+			val message = h.message
+			if (message != null) {
+				// Jumped over, or gone back: that moment isn't coming soon.
+				if (kotlin.math.abs(message.positionMs - p.currentPosition) > 45_000 || p.currentPosition > message.positionMs + 1_000) return dropHeir("moved")
+			} else if (now - h.since > HEIR_MS) {
+				better = null
+				return dropHeir("slow")
+			} else if (next.playbackState == Player.STATE_READY) {
+				if (!h.fits) {
+					Handover.mismatch(p, next)?.let { better = null; return dropHeir(it) }
+					h.fits = true
+					aim(h, maxOf(next.currentPosition, p.currentPosition + LEAD_MS / 2), now)
+				} else if (now >= h.settledAt && (next.totalBufferedDuration >= 4_000 || !next.isLoading)) {
+					val at = next.currentPosition
+					if (at - p.currentPosition < 700) {
+						if (++h.tries > 2) { better = null; return dropHeir("slow") }
+						aim(h, p.currentPosition + LEAD_MS * (h.tries + 1), now)
+					} else {
+						h.message = p.createMessage { _, _ -> if (heir === h && player === p) takeOver(p, h) }.setPosition(at).setLooper(Looper.getMainLooper()).send()
+					}
+				}
+			}
+			main.postDelayed(this, 100)
+		}
+	}
+
+	private fun aim(h: Heir, ms: Long, now: Long) {
+		// A picture that needs none before it: there it can begin without a moment's work.
+		h.player.setSeekParameters(SeekParameters.NEXT_SYNC)
+		h.player.seekTo(ms)
+		h.settledAt = now + 400
+	}
+
+	/** The change itself. The old picture stays on the screen until the new one, the same moment of the film, is there. */
+	private fun takeOver(old: ExoPlayer, h: Heir) {
+		// Paused in this very moment, or something on its way: another time.
+		if (!old.isPlaying || scrubbing || !inFront) return dropHeir("moved")
+		main.removeCallbacks(raise)
+		heir = null
+		better = null
+		val was = stream ?: return
+		val next = h.player
+		val started = SystemClock.elapsedRealtime()
+		old.removeListener(listener)
+		old.removeAnalyticsListener(analytics)
+		if (h.gate.video) show?.invoke(next)
+		// Free the way out for sound, and the only decoder.
+		old.release()
+		h.gate.video = true
+		h.gate.sound = true
+		h.promote()
+		next.setAudioAttributes(sound, true)
+		next.playWhenReady = true
+		player = next
+		show?.invoke(next)
+		// If it ever breaks, the one that worked is the next in line.
+		streams = streams.take(index) + h.stream + was + streams.drop(index + 1).filter { it.key != h.stream.key }
+		address = h.address
+		tookOverAt = started
+		awaitingPicture = true
+		openedAt = started
+		droppedFrames = 0
+		bufferingSince = 0
+		retried = false
+		stalls.clear()
+		next.addListener(listener)
+		next.addAnalyticsListener(analytics)
+		listener.onTracksChanged(next.currentTracks)
+		updateWatching()
+		Diagnostics.count("player_handover_done")
+		Timber.i("Player: a better version took over at %d s", next.currentPosition / 1000)
+	}
 
 	fun setPlay(play: Boolean) {
 		val p = player ?: return
@@ -245,30 +434,35 @@ class PlayerSession(
 		}
 	}
 
-	private fun build(): ExoPlayer {
-		scrubbing = false
-		// Buffers live in the app's Java heap, which is small on these TVs (128 MB on the VOX).
-		val heapMb = context.getSystemService(ActivityManager::class.java).memoryClass
-		val load = DefaultLoadControl.Builder()
-			.setBufferDurationsMs(20_000, 60_000, 1_500, 4_000)
-			.setTargetBufferBytes((heapMb / 3).coerceIn(24, 80) * 1024 * 1024)
+	/** Buffers live in the app's Java heap: small on a weak TV (128 MB on the VOX), several times that on a strong one. */
+	private val heapMb = context.getSystemService(ActivityManager::class.java).memoryClass
+	private val storeBytes = (heapMb / 3).coerceIn(24, 160) * 1024 * 1024
+	private val storeMs = if (heapMb >= 256) 120_000 else 60_000
+	private val sound = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
+
+	/** [gate], [beside]: for a version that gets ready while another one plays. */
+	private fun build(gate: Gate? = null, beside: BesideLoad? = null): ExoPlayer {
+		if (gate == null) scrubbing = false
+		val load = beside ?: DefaultLoadControl.Builder()
+			.setBufferDurationsMs(20_000, storeMs, 1_500, 4_000)
+			.setTargetBufferBytes(storeBytes)
 			.setPrioritizeTimeOverSizeThresholds(false)
 			.build()
 		val http = DefaultHttpDataSource.Factory()
 			.setUserAgent("TheLauncher/1.0 (Android TV)")
 			.setConnectTimeoutMs(8_000)
 			.setReadTimeoutMs(10_000)
-		return ExoPlayer.Builder(context, PlayerRenderers(context).setEnableDecoderFallback(true))
+		return ExoPlayer.Builder(context, PlayerRenderers(context, gate).setEnableDecoderFallback(true))
+			// Steady small steps: sleeping between them leaves the TV's small store of Dolby sound too close to empty.
+			.experimentalSetDynamicSchedulingEnabled(false)
 			.setLoadControl(load)
 			.setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http)))
-			.setAudioAttributes(
-				AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
-				/* handleAudioFocus = */ true,
-			)
+			.setAudioAttributes(sound, /* handleAudioFocus = */ gate == null)
 			.setHandleAudioBecomingNoisy(true)
 			.build()
 			.apply {
-				trackSelectionParameters = selection ?: trackSelectionParameters.buildUpon()
+				// Tracks chosen by hand belong to the other file.
+				trackSelectionParameters = selection.takeIf { gate == null } ?: trackSelectionParameters.buildUpon()
 					.setPreferredAudioLanguages(*audioLanguages.toTypedArray())
 					.setIgnoredTextSelectionFlags(C.SELECTION_FLAG_DEFAULT)
 					.build()
@@ -278,6 +472,7 @@ class PlayerSession(
 
 	private fun open(p: ExoPlayer) {
 		val stream = streams.getOrNull(index) ?: return fail()
+		dropHeir()
 		openedAt = SystemClock.elapsedRealtime()
 		bufferingSince = openedAt
 		firstFrame = false
@@ -340,6 +535,8 @@ class PlayerSession(
 	/** Moves to the next stream, or to the next one no taller than [maxHeight]. */
 	private fun next(reason: String, maxHeight: Int = Int.MAX_VALUE) {
 		val p = player ?: return
+		dropHeir()
+		better = null
 		val target = (index + 1 until streams.size).firstOrNull { streams[it].height <= maxHeight }
 		if (target == null && maxHeight != Int.MAX_VALUE) return // nothing lighter: keep playing this one
 		remember(p)
@@ -384,6 +581,7 @@ class PlayerSession(
 				}
 			}
 			lastTick = now
+			considerHeir(p, now)
 			if (reconnecting) {
 				if (online()) {
 					reconnecting = false
@@ -462,7 +660,7 @@ class PlayerSession(
 				return
 			}
 			bufferingSince = now
-			if (!firstFrame || now - lastSeekAt < 3_000) return
+			if (!firstFrame || now - lastSeekAt < 3_000 || tookOverAt > 0 && now - tookOverAt < 3_000) return
 			Diagnostics.count("player_rebuffer")
 			stalls += now
 			while (stalls.isNotEmpty() && now - stalls.first() > STALL_WINDOW_MS) stalls.removeFirst()
@@ -481,6 +679,15 @@ class PlayerSession(
 			val sound = (error.cause as? AudioSink.InitializationException)?.format?.sampleMimeType
 			main.post {
 				val p = player ?: return@post
+				if (inFront && !network && (heir != null || sound != null && tookOverAt > 0 && SystemClock.elapsedRealtime() - tookOverAt < 3_000)) {
+					// Two at once were too much for this TV, or the way out for sound wasn't free yet: says nothing about the film.
+					Diagnostics.count("player_handover_clash")
+					together = false
+					dropHeir("clash")
+					remember(p)
+					p.prepare()
+					return@post
+				}
 				if (inFront && SoundRefusals.add(context, sound)) {
 					// The TV refused this kind of sound: the same film again, without offering it.
 					Diagnostics.count("player_sound_refused:$sound")
@@ -496,9 +703,11 @@ class PlayerSession(
 
 	private val analytics = object : AnalyticsListener {
 		override fun onRenderedFirstFrame(eventTime: AnalyticsListener.EventTime, output: Any, renderTimeMs: Long) {
+			if (awaitingPicture) { awaitingPicture = false; Diagnostics.timing("player_handover_ms", SystemClock.elapsedRealtime() - tookOverAt) }
 			if (firstFrame) return
 			firstFrame = true
 			opened = true
+			if (firstOpenedAt == 0L) firstOpenedAt = SystemClock.elapsedRealtime()
 			if (!online()) worksUnchecked = true
 			reconnecting = false
 			offlineSince = 0
@@ -528,6 +737,12 @@ class PlayerSession(
 
 	private companion object {
 		const val START_MS = 20_000L
+		/** So far ahead of the film a better version gets ready. */
+		const val LEAD_MS = 12_000L
+		/** Not ready by then: the connection has enough to do with one film. */
+		const val HEIR_MS = 60_000L
+		/** All sources have answered long before; after this the film is left alone. */
+		const val HEIR_UNTIL_MS = 180_000L
 		const val STALL_MS = 12_000L
 		const val STALL_WINDOW_MS = 180_000L
 		const val MAX_STALLS = 4

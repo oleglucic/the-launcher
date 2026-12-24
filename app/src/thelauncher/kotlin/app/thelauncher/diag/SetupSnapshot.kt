@@ -54,8 +54,9 @@ object SetupSnapshot {
 			put("skip_segments", c.skipSegments)
 			put("next_episode", c.nextEpisode)
 			put("content_warning", c.contentWarning)
-			listOf("online_subtitles", "subtitle_sync", "seek_preview").forEach { put(it, c.raw(it) != "off") }
+			listOf("online_subtitles", "subtitle_sync", "seek_preview", "file_facts", "better_stream").forEach { put(it, c.raw(it) != "off") }
 			put("frame_rate", if (c.raw("frame_rate") == "force") "force" else "auto")
+			put("film_cut", if (c.raw("film_cut") == "extended") "extended" else "usual")
 			put("show_all_streams", c.raw("show_all_streams") == "on")
 			runCatching { app.thelauncher.stream.TvAbilities.read(context) }.getOrNull()?.let { tv ->
 				put("tv_picture", tv.picture)

@@ -41,6 +41,32 @@ object Http {
 		}
 	}
 
+	/** Read while it arrives, for answers too big to hold as text. null: the server doesn't know it (404). */
+	suspend fun <T> read(url: String, headers: Map<String, String>, timeoutMs: Int, max: Long, block: (java.io.InputStream) -> T): T? = withContext(Dispatchers.IO) {
+		require(url.startsWith("https://")) { "HTTPS only" }
+		(URL(url).openConnection() as HttpURLConnection).answered { connection ->
+			connection.connectTimeout = timeoutMs
+			connection.readTimeout = timeoutMs
+			connection.setRequestProperty("Accept", "application/json")
+			connection.setRequestProperty("User-Agent", "TheLauncher/1.0 (Android TV)")
+			headers.forEach { (k, v) -> connection.setRequestProperty(k, v) }
+			val code = answer(connection)
+			if (code == 404) return@answered null
+			check(code == 200) { "HTTP $code" }
+			connection.inputStream.use { block(Capped(it, max)) }
+		}
+	}
+
+	private class Capped(stream: java.io.InputStream, private var left: Long) : java.io.FilterInputStream(stream) {
+		private fun took(n: Int): Int {
+			if (n > 0) left -= n
+			check(left >= 0) { "Response too large" }
+			return n
+		}
+		override fun read(): Int = super.read().also { if (it >= 0) took(1) }
+		override fun read(b: ByteArray, off: Int, len: Int): Int = took(super.read(b, off, len))
+	}
+
 	/** Largest response we accept (the Bing archive year file is ~0.5 MB). */
 	private const val MAX_RESPONSE = 4 * 1024 * 1024
 

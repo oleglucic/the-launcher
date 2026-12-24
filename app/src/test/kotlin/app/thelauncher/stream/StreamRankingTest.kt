@@ -91,6 +91,75 @@ class StreamRankingTest {
 		assertEquals(light.name, best(small, 1.0, heavy, light))
 	}
 
+	private val atmos = TvAbilities(mapOf("hevc" to 1080, "avc" to 1080, "av1" to 1080), hevcTenBit = true, hdr = true, dolbyVision = false, audio = sound, atmos = setOf("eac3"))
+
+	/** Dune on the VOX: a small HDR copy with plain stereo came before the ones with real sound. */
+	@Test fun goodSoundBeatsASmallHdrCopy() {
+		val little = candidate("Dune.Part.One.2021.1080p.10bit.HDR.WEBRip.AAC2.0.x265.mkv", 3 * gb)
+		val full = candidate("Dune.Part.One.2021.1080p.WEB-DL.DDP5.1.Atmos.H.264.mkv", 9 * gb)
+		val plain = candidate("Dune.Part.One.2021.1080p.WEB-DL.DDP5.1.H.264.mkv", 9 * gb)
+		assertEquals(full.name, best(atmos, 60.0, little, plain, full))
+		assertEquals(plain.name, best(small, 60.0, little, plain))
+	}
+
+	@Test fun soundNeverCostsSharpness() {
+		val sharp = candidate("Film.2021.1080p.WEBRip.AAC2.0.x264.mkv", 2 * gb)
+		val loud = candidate("Film.2021.720p.BluRay.Remux.HDR.DDP5.1.Atmos.x264.mkv", 8 * gb)
+		assertEquals(sharp.name, best(atmos, 100.0, loud, sharp))
+	}
+
+	@Test fun sourcesFillInWhatOthersLeaveOut() {
+		val a = Release.parse("Film.2021.WEB.mkv")
+		val b = Release.parse("Film.2021.2160p.WEB-DL.DDP5.1.Atmos.DV.HDR.H.265.mkv", size = 9 * gb)
+		val both = a.with(b)
+		assertEquals(2160, both.height); assertTrue(both.atmos); assertEquals("5.1", both.channels); assertEquals(9 * gb, both.size)
+		val dv = Release.parse("Film.2021.2160p.DV.H.265.mkv")
+		assertTrue(dv.dolbyVisionOnly); assertFalse(dv.with(b).dolbyVisionOnly); assertTrue(dv.with(a).dolbyVisionOnly)
+	}
+
+	@Test fun tellsCutsApart() {
+		fun cut(name: String) = Release.parse(name).cut
+		assertEquals("extended", cut("Film.One.2001.Extended.1080p.BluRay.x264.mkv"))
+		assertEquals("extended", cut("Film One EXTENDED EDITION 2001 1080p.mkv"))
+		assertEquals("director", cut("Aliens Directors Cut 1986 1080p BluRay.mkv"))
+		assertEquals("director", cut("Film.1998.Director's.Cut.1080p.mkv"))
+		assertEquals("director", cut("Film.1998.DC.1080p.mkv"))
+		assertEquals("final", cut("Film.1982.The.Final.Cut.2160p.mkv"))
+		assertEquals("uncut", cut("Film.2004.UNRATED.720p.mkv"))
+		assertNull(cut("Film.One.2001.Theatrical.Cut.1080p.mkv"))
+		assertNull(cut("Uncut.Gems.2019.1080p.WEB-DL.mkv"))
+		assertNull(cut("Uncut Gems.mkv"))
+		assertNull(cut("Film.2001.Remastered.Criterion.1080p.mkv"))
+	}
+
+	@Test fun theRealLengthDecidesWhichCutItIs() {
+		val named = Release.parse("Film.1982.Final.Cut.1080p.mkv")
+		assertTrue(named.longer(117)); assertTrue(named.longer(null))
+		assertFalse(named.copy(minutes = 117).longer(117)); assertEquals("final", named.copy(minutes = 117).cutName(117))
+		val silent = Release.parse("Film.2001.1080p.mkv")
+		assertFalse(silent.longer(178)); assertNull(silent.cutName(178))
+		assertTrue(silent.copy(minutes = 228).longer(178)); assertEquals("extended", silent.copy(minutes = 228).cutName(178))
+		assertFalse(silent.copy(minutes = 182).longer(178)) // other credits, not another cut
+		assertNull(Release.parse("Film.2001.Extended.1080p.mkv").copy(minutes = 178).cutName(178))
+	}
+
+	@Test fun theUsualCutFirstUnlessAskedOtherwise() {
+		val usual = candidate("Film.2001.720p.BluRay.x264.mkv", 3 * gb)
+		val long = candidate("Film.2001.Extended.1080p.BluRay.DD5.1.x264.mkv", 9 * gb)
+		val film = Title("tt0120737", minutes = 178)
+		assertEquals(usual.name, Ranking.sort(listOf(long, usual), small, 100.0, film).first().name)
+		assertEquals(long.name, Ranking.sort(listOf(usual, long), small, 100.0, film, longCut = true).first().name)
+	}
+
+	@Test fun changesOnlyForWhatCanBeSeenOrHeard() {
+		fun worth(now: String, better: String) = Ranking.worthSwitching(Release.parse(now), Release.parse(better), atmos)
+		assertTrue(worth("Film.2021.720p.DDP5.1.mkv", "Film.2021.1080p.DDP5.1.mkv"))
+		assertTrue(worth("Film.2021.1080p.AAC2.0.mkv", "Film.2021.1080p.DDP5.1.mkv"))
+		assertFalse(worth("Film.2021.1080p.DDP5.1.mkv", "Film.2021.1080p.HDR.DDP5.1.mkv"))
+		assertFalse(worth("Film.2021.1080p.AAC2.0.mkv", "Film.2021.720p.DDP5.1.mkv"))
+		assertFalse(worth("Film.mkv", "Film.2021.1080p.mkv")) // nobody knows what plays now
+	}
+
 	@Test fun soundTheTvCantPlayGoesLast() {
 		val dts = candidate("Film.2021.1080p.BluRay.DTS.x264.mkv", 8 * gb)
 		val aac = candidate("Film.2021.720p.WEB-DL.AAC2.0.x264.mkv", 2 * gb)

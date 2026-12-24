@@ -574,6 +574,11 @@ private fun SettingsScreen(
 						if (android.os.Build.VERSION.SDK_INT >= 31) choice("frame_rate", nl.ndat.tvlauncher.R.string.settings_frame_rate, listOf("auto", "force"), nl.ndat.tvlauncher.R.string.settings_frame_rate_hint) {
 							word(if (it == "force") nl.ndat.tvlauncher.R.string.settings_always else nl.ndat.tvlauncher.R.string.settings_frame_rate_auto)
 						}
+						choice("better_stream", nl.ndat.tvlauncher.R.string.settings_better_stream, listOf("on", "off"), nl.ndat.tvlauncher.R.string.settings_better_stream_hint, ::onOffWord)
+						choice("film_cut", nl.ndat.tvlauncher.R.string.settings_film_cut, listOf("usual", "extended"), nl.ndat.tvlauncher.R.string.settings_film_cut_hint) {
+							word(if (it == "extended") nl.ndat.tvlauncher.R.string.cut_extended else nl.ndat.tvlauncher.R.string.cut_usual)
+						}
+						choice("file_facts", nl.ndat.tvlauncher.R.string.settings_file_facts, listOf("on", "off"), nl.ndat.tvlauncher.R.string.settings_file_facts_hint, ::onOffWord)
 						val showAll = config.raw("show_all_streams") == "on"
 						SettingRow(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_all_streams), app.thelauncher.designsystem.L10n.tr(if (showAll) nl.ndat.tvlauncher.R.string.settings_on else nl.ndat.tvlauncher.R.string.settings_off), hint = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.settings_all_streams_hint)) {
 							config.set("show_all_streams", if (showAll) "off" else "on"); tick++

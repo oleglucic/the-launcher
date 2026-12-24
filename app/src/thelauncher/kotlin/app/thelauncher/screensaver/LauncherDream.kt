@@ -121,6 +121,8 @@ class LauncherDream : DreamService() {
 
 	// ---- Slideshow -------------------------------------------------------------------------
 
+	private val seen by lazy { SeenPhotos(applicationContext) }
+
 	private data class Slide(val url: String, val caption: String, val credit: String?, val photo: Photo? = null)
 
 	private suspend fun playlist(): List<Slide> {
@@ -137,12 +139,12 @@ class LauncherDream : DreamService() {
 				item.backdropUrl?.let { Slide(if (app.thelauncher.images.Images.highRes(this)) app.thelauncher.images.Images.tmdbSized(this, it)!! else it.replace("/t/p/w780/", "/t/p/w1280/"), item.title, listOfNotNull(item.year, item.genres.firstOrNull()).joinToString(" · ").ifEmpty { null }) }
 			}
 		return when {
-			movieSlides.isEmpty() -> photoSlides.shuffled()
-			photoSlides.isEmpty() -> movieSlides.shuffled()
+			movieSlides.isEmpty() -> fresh(photoSlides)
+			photoSlides.isEmpty() -> fresh(movieSlides)
 			// Both: three photos, then one movie.
 			else -> {
-				val p = photoSlides.shuffled().iterator()
-				val m = movieSlides.shuffled().iterator()
+				val p = fresh(photoSlides).iterator()
+				val m = fresh(movieSlides).iterator()
 				buildList {
 					while (p.hasNext() || m.hasNext()) {
 						repeat(3) { if (p.hasNext()) add(p.next()) }
@@ -152,6 +154,9 @@ class LauncherDream : DreamService() {
 			}
 		}
 	}
+
+	/** What this TV hasn't shown yet, then what it showed longest ago. */
+	private fun fresh(list: List<Slide>): List<Slide> = seen.freshFirst(list) { it.url }
 
 	private suspend fun runSlideshow() {
 		val slides = playlist()
@@ -177,6 +182,7 @@ class LauncherDream : DreamService() {
 			}
 			misses = 0
 			show(image, slide)
+			if (seen.add(slide.url) && slide.photo != null) app.thelauncher.diag.Diagnostics.count("screensaver_repeat")
 			slide.photo?.let { scope.launch { photos.track(it) } }
 			delay(slideMs)
 		}
@@ -261,13 +267,13 @@ class LauncherDream : DreamService() {
 
 	/**
 	 * "Photo by X on Unsplash", whichever way the source stored it ("X · Getty Images",
-	 * "X, Wikimedia Commons"). Serbian uses the press-credit form ("Foto: X · Unsplash"), since a
+	 * "X, Wikimedia Commons, CC BY 4.0"). Serbian uses the press-credit form ("Foto: X · Unsplash"), since a
 	 * sentence would need the photographer's gender (snimio / snimila) and the site's name declined.
 	 */
 	private fun localizedCredit(credit: String): String {
 		if (credit.isEmpty()) return credit
 		val text = credit.removePrefix("Photo by ")
-		val split = Regex("^(.+)(?: on (?=Unsplash$)|, (?=Wikimedia Commons$)| · )(.+)$").find(text)
+		val split = Regex("^(.+?)(?: on (?=Unsplash$)|, (?=Wikimedia Commons(?:, .+)?$)| · )(.+)$").find(text)
 			?: return app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.screensaver_photo_by, text)
 		val (who, where) = split.destructured
 		return app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.screensaver_photo_by_on, who, where)

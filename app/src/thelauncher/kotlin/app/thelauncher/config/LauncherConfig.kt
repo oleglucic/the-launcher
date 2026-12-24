@@ -221,6 +221,12 @@ class LauncherConfig(context: Context) {
 			"badges_url" to "badges_url",
 			// "on": also list cinema recordings, 3D, upscales and what this TV can't play.
 			"show_all_streams" to "show_all_streams",
+			// "off": don't ask RemuxDB what is really inside the files.
+			"file_facts" to "file_facts",
+			// "extended": the longer cut of a film first, when there is one.
+			"film_cut" to "film_cut",
+			// "off": a better version found after the film began waits for the next Play.
+			"better_stream" to "better_stream",
 			// "on": remove what the launcher added to TorBox, 30 days after it was last played.
 			"torbox_cleanup" to "torbox_cleanup",
 			// Player: languages are "auto", "original" (audio) or two letters; the rest "on"/"off".

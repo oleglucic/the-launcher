@@ -83,7 +83,7 @@ object Diagnostics {
 	internal fun publicHost(host: String): String = if (PUBLIC.any { host == it || host.endsWith(".$it") }) host else "private"
 
 	private val PUBLIC = listOf(
-		"strem.io", "simkl.com", "simkl.in", "themoviedb.org", "tmdb.org", "mdblist.com", "trakt.tv", "torbox.app", "introdb.app", "tiffara.com",
+		"strem.io", "simkl.com", "simkl.in", "themoviedb.org", "tmdb.org", "mdblist.com", "trakt.tv", "torbox.app", "remuxdb.1632022.xyz", "introdb.app", "tiffara.com",
 		"metahub.space", "open-meteo.com", "bigdatacloud.net", "ipapi.co", "microsofttranslator.com", "googleapis.com", "deezer.com", "spotify.com",
 		"apple.com", "unsplash.com", "wikimedia.org", "bing.com", "npanuhin.me", "reddit.com", "github.com", "github.io", "youtube.com",
 	)

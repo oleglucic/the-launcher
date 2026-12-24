@@ -78,15 +78,15 @@ class PlayerSubtitles(private val context: Context, private val scope: Coroutine
 	private var autoMs = 0L
 	private val heard = TreeSet<Long>()
 	private var aligning: Job? = null
-	private var searchedFor = -1
-	private var decidedFor = -1
+	private var searchedFor: Stream? = null
+	private var decidedFor: Stream? = null
 	private var search: Deferred<List<OnlineSubtitle>>? = null
 	private var working: Job? = null
 
 	/** Decides once per stream; what the user picked by hand stays. */
 	fun tracksChanged(session: PlayerSession, tracks: Tracks) {
-		if (tracks.isEmpty || decidedFor == session.index) return
-		decidedFor = session.index
+		if (tracks.isEmpty || decidedFor === session.stream) return
+		decidedFor = session.stream
 		// After the start, which needs the connection for itself: the subtitle panel is then complete at once.
 		scope.launch { delay(LOOK_AFTER_MS); load(session) }
 		if (mode == "off") return file(session, null)
@@ -197,7 +197,7 @@ class PlayerSubtitles(private val context: Context, private val scope: Coroutine
 
 	private suspend fun load(session: PlayerSession): List<OnlineSubtitle> {
 		val title = title ?: return emptyList()
-		if (searchedFor != session.index) { search = null; searchedFor = session.index }
+		if (searchedFor !== session.stream) { search = null; searchedFor = session.stream }
 		val asked = search ?: scope.async(Dispatchers.IO) {
 			try {
 				// Two short reads; services then know which subtitles were made for this very file.

@@ -132,11 +132,12 @@ fun AllAppsScreen(
 				color = { LauncherColors.TextTertiary },
 			)
 		}
-		Spacer(Modifier.height(LauncherSpacing.Large))
+		Spacer(Modifier.height(LauncherSpacing.Large - 10.dp))
 
 		LazyVerticalGrid(
 			columns = GridCells.Fixed(COLUMNS),
-			contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+			// Room for the light around the first row.
+			contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 20.dp, bottom = 10.dp),
 			horizontalArrangement = Arrangement.spacedBy(TileGap),
 			verticalArrangement = Arrangement.spacedBy(18.dp),
 		) {

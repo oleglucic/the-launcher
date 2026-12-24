@@ -38,7 +38,7 @@ data class Photo(
  * while the screensaver runs, so a disabled screensaver fetches nothing.
  */
 class PhotoRepository(private val context: Context) {
-	private val file = File(context.filesDir, "screensaver_photos_v2.json")
+	private val file = File(context.filesDir, "screensaver_photos_v3.json")
 	private val serializer = ListSerializer(Photo.serializer())
 
 	suspend fun cached(): List<Photo> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -59,8 +59,12 @@ class PhotoRepository(private val context: Context) {
 		if (stale) attempts.edit().putLong("attempt_at", System.currentTimeMillis()).putString("attempt_sources", wanted).apply()
 		if (!stale) return null
 		val photos = fetchAll(config)
-		if (photos.isNotEmpty()) file.writeText(Http.json.encodeToString(serializer, photos))
-		return photos
+		// A source that didn't answer this time keeps what it had.
+		val answered = photos.map { it.source }.toSet()
+		val all = photos + cached().filter { it.source in config.screensaverSources && it.source !in answered }
+		if (all.isNotEmpty()) file.writeText(Http.json.encodeToString(serializer, all))
+		File(context.filesDir, "screensaver_photos_v2.json").delete()
+		return all
 	}
 
 	private suspend fun fetchAll(config: LauncherConfig): List<Photo> = coroutineScope {
@@ -83,31 +87,32 @@ class PhotoRepository(private val context: Context) {
 	}
 
 	/**
-	 * Bing's photos of the day: the last 16 days from Bing, plus two random past years from the
-	 * community Bing Wallpaper Archive (bing.npanuhin.me, ~365 photos per year since 2010), so the
-	 * pool is ~750 photos and changes every refresh.
+	 * Bing's photos of the day: the last 16 days from Bing, plus some from three random past years of the
+	 * community Bing Wallpaper Archive (bing.npanuhin.me, ~365 photos a year), what this TV hasn't shown first.
 	 */
 	private suspend fun bing(): List<Photo> = (bingRecent() + runCatching { bingArchive() }.onFailure { Timber.w(it, "Bing archive failed") }.getOrDefault(emptyList()))
 		.distinctBy { it.url }
 
-	private suspend fun bingArchive(): List<Photo> = coroutineScope {
-		val years = (2016..LocalDate.now().year).shuffled().take(2)
-		years.map { year ->
-			async {
-				runCatching {
-					(Http.json.parseToJsonElement(Http.get("https://bing.npanuhin.me/US/en.$year.json", timeoutMs = 15_000)) as? JsonArray).orEmpty().mapNotNull { e ->
-						val o = e.jsonObject
-						val uhd = o.str("bing_url") ?: return@mapNotNull null
-						Photo(
-							url = uhd.replace("_UHD.jpg", "_1920x1080.jpg"),
-							caption = o.str("title") ?: return@mapNotNull null,
-							credit = bingCredit(o.str("copyright")),
-							source = BING,
-						)
-					}
-				}.getOrDefault(emptyList())
-			}
-		}.flatMap { it.await() }
+	private suspend fun bingArchive(): List<Photo> {
+		// Before 2017 they're too small for a TV.
+		val years = (2017..LocalDate.now().year).shuffled().take(3)
+		val seen = SeenPhotos(context)
+		// One after another: each list is long, and a small TV has little memory.
+		return years.flatMap { year ->
+			runCatching {
+				(Http.json.parseToJsonElement(Http.get("https://bing.npanuhin.me/US/en.$year.json", timeoutMs = 15_000)) as? JsonArray).orEmpty().mapNotNull { e ->
+					val o = e.jsonObject
+					// Bing itself only keeps the last few years; for the rest the archive has its own copy.
+					val url = o.str("bing_url")?.replace("_UHD.jpg", "_1920x1080.jpg") ?: o.str("url") ?: return@mapNotNull null
+					Photo(
+						url = url,
+						caption = o.str("title") ?: return@mapNotNull null,
+						credit = bingCredit(o.str("copyright")),
+						source = BING,
+					)
+				}
+			}.getOrDefault(emptyList()).let { list -> seen.freshFirst(list) { it.url }.take(PER_YEAR) }
+		}
 	}
 
 	private suspend fun bingRecent(): List<Photo> = listOf(0, 8).flatMap { idx ->
@@ -148,46 +153,43 @@ class PhotoRepository(private val context: Context) {
 		.trim(' ', '-', '|', ',', '.')
 
 	/**
-	 * Wikimedia Commons picture of the day, last 14 days, landscape only. One request at a time
-	 * (14 at once got "too many requests"); on a 429 it stops and keeps the Wikimedia photos from
-	 * the last refresh, so the pool never shrinks.
+	 * Wikimedia Commons: 50 random landscapes from those its community has chosen as the best. One request;
+	 * when it's too busy to answer, the photos from last time stay.
 	 */
 	private suspend fun wikimedia(): List<Photo> {
-		val today = LocalDate.now()
-		val fresh = mutableListOf<Photo>()
-		for (back in 0L until 14L) {
-			if (back > 0) kotlinx.coroutines.delay(400)
-			val result = runCatching { wikimediaDay(today.minusDays(back)) }
-			result.getOrNull()?.let(fresh::add)
-			if (result.exceptionOrNull()?.message == "HTTP 429") {
-				Timber.i("Wikimedia asked to slow down; keeping the last set")
-				break
-			}
-		}
-		val previous = cached().filter { it.source == WIKIMEDIA && it.url !in fresh.map { p -> p.url } }
-		return (fresh + previous).take(14)
-	}
-
-	private suspend fun wikimediaDay(d: LocalDate): Photo? {
-		val url = "https://api.wikimedia.org/feed/v1/wikipedia/en/featured/%d/%02d/%02d".format(d.year, d.monthValue, d.dayOfMonth)
-		val image = Http.json.parseToJsonElement(Http.get(url)).jsonObject["image"]?.jsonObject ?: return null
-		val original = image["image"]?.jsonObject ?: return null
-		val w = original.int("width") ?: 0
-		val h = original.int("height") ?: 0
-		if (w < h * 1.3) return null
-		val name = (image.str("title") ?: return null).removePrefix("File:")
-		return Photo(
-			url = "https://commons.wikimedia.org/wiki/Special:FilePath/" + URLEncoder.encode(name, "UTF-8").replace("+", "%20") + "?width=1920",
-			caption = plain(image["description"]?.jsonObject?.str("text")).take(120).ifEmpty { name.substringBeforeLast('.') },
-			credit = plain(image["artist"]?.jsonObject?.str("text")).takeIf { it.isNotEmpty() }?.let { "$it, Wikimedia Commons" },
-			source = WIKIMEDIA,
-		)
-	}
-
-	/** Unsplash with the user's own key: landscape nature and city photos. */
-	private suspend fun unsplash(key: String): List<Photo> {
+		val search = URLEncoder.encode("incategory:\"Featured pictures of landscapes\" filew:>2400 filemime:image/jpeg", "UTF-8")
 		val text = Http.get(
-			"https://api.unsplash.com/photos/random?count=30&orientation=landscape&query=landscape",
+			"https://commons.wikimedia.org/w/api.php?action=query&format=json&formatversion=2&generator=search&gsrnamespace=6&gsrlimit=50&gsrsort=random&gsrsearch=$search" +
+				"&prop=imageinfo&iiprop=url%7Csize%7Cextmetadata&iiurlwidth=1920&iiextmetadatafilter=ImageDescription%7CArtist%7CLicenseShortName&iiextmetadatalanguage=en",
+			timeoutMs = 15_000,
+		)
+		val pages = Http.json.parseToJsonElement(text).jsonObject["query"]?.jsonObject?.get("pages")?.jsonArray.orEmpty()
+		return pages.mapNotNull { e ->
+			runCatching {
+				val page = e.jsonObject
+				val image = page["imageinfo"]?.jsonArray?.firstOrNull()?.jsonObject ?: return@runCatching null
+				val w = image.int("width") ?: 0
+				val h = image.int("height") ?: 0
+				if (w < h * 1.3 || w > h * 2.6) return@runCatching null // upright, or a long panorama
+				fun told(name: String) = plain(image["extmetadata"]?.jsonObject?.get(name)?.jsonObject?.str("value"))
+				val name = page.str("title").orEmpty().removePrefix("File:").substringBeforeLast('.')
+				Photo(
+					url = image.str("thumburl") ?: return@runCatching null,
+					caption = told("ImageDescription").take(120).ifEmpty { name },
+					// Their licences ask for the author and the licence.
+					credit = listOfNotNull(told("Artist").take(60).ifEmpty { null }, "Wikimedia Commons", told("LicenseShortName").ifEmpty { null }).joinToString(", "),
+					source = WIKIMEDIA,
+				)
+			}.getOrNull()
+		}
+	}
+
+	/** Unsplash with the user's own key: two topics each time, so it isn't always the same kind of picture. */
+	private suspend fun unsplash(key: String): List<Photo> = TOPICS.shuffled().take(2).flatMap { unsplash(key, it) }.distinctBy { it.url }
+
+	private suspend fun unsplash(key: String, topic: String): List<Photo> {
+		val text = Http.get(
+			"https://api.unsplash.com/photos/random?count=30&orientation=landscape&query=$topic",
 			headers = mapOf("Authorization" to "Client-ID $key", "Accept-Version" to "v1"),
 		)
 		return (Http.json.parseToJsonElement(text) as? JsonArray).orEmpty().mapNotNull { e ->
@@ -248,6 +250,40 @@ class PhotoRepository(private val context: Context) {
 		const val WIKIMEDIA = "wikimedia"
 		const val UNSPLASH = "unsplash"
 		val ALL = listOf(BING, REDDIT, WIKIMEDIA, UNSPLASH)
+		private val TOPICS = listOf("landscape", "mountains", "coast", "forest", "desert", "lake", "skyline", "architecture", "aerial", "winter")
+		private const val PER_YEAR = 120
 		private const val TTL_MS = 12 * 60 * 60 * 1000L
+	}
+}
+
+/** Which pictures this TV has shown, and on what day: the same ones don't come back until the others have had their turn. */
+class SeenPhotos(context: Context) {
+	private val prefs = context.getSharedPreferences("screensaver_seen", Context.MODE_PRIVATE)
+
+	fun <T> freshFirst(list: List<T>, url: (T) -> String): List<T> {
+		val days = prefs.all
+		return order(list.shuffled()) { days[key(url(it))] as? Int }
+	}
+
+	/** True when it was already shown in the last [AGAIN_DAYS] days. */
+	fun add(url: String): Boolean {
+		val today = LocalDate.now().toEpochDay().toInt()
+		val before = prefs.getInt(key(url), 0)
+		prefs.edit().apply {
+			val all = prefs.all
+			if (all.size >= MAX) all.entries.sortedBy { it.value as? Int ?: 0 }.take(MAX / 4).forEach { remove(it.key) }
+			putInt(key(url), today)
+		}.apply()
+		return before > 0 && today - before < AGAIN_DAYS
+	}
+
+	private fun key(url: String) = url.substringBefore('?').hashCode().toString()
+
+	companion object {
+		private const val MAX = 4_000
+		private const val AGAIN_DAYS = 30
+
+		/** Never shown first, then the longest ago; those of one day stay in the order given. */
+		internal fun <T> order(list: List<T>, day: (T) -> Int?): List<T> = list.map { it to (day(it) ?: 0) }.sortedBy { it.second }.map { it.first }
 	}
 }

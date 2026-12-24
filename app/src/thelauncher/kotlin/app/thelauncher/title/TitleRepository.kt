@@ -32,6 +32,8 @@ data class Episode(
 	/** When it first aired; null when nobody knows. */
 	val airedAt: Long? = null,
 	val minutes: Int? = null,
+	/** The text is only there in English so far, see [TitleRepository.told]. */
+	val english: Boolean = false,
 ) {
 	val aired: Boolean get() = airedAt != null && airedAt <= System.currentTimeMillis()
 }
@@ -150,7 +152,7 @@ class TitleRepository(context: Context) {
 			collection = extra?.collection,
 			brief = brief(texts),
 			story = texts.maxByOrNull { it.length },
-			tagline = extra?.raw?.str("tagline")?.let(L10n::toLatin),
+			tagline = extra?.tagline?.let(L10n::toLatin),
 			facts = facts(item.type == "movie", extra, meta),
 		)
 	}
@@ -158,7 +160,7 @@ class TitleRepository(context: Context) {
 	private fun facts(film: Boolean, extra: Extra?, meta: JsonObject?): List<Pair<Int, String>> {
 		val d = extra?.raw
 		val crew = (d?.get("credits") as? JsonObject).objects("crew")
-		fun crew(vararg jobs: String) = crew.filter { it.str("job") in jobs }.mapNotNull { it.str("name") }
+		fun crew(vararg jobs: String) = crew.filter { it.str("job") in jobs }.mapNotNull(::called)
 		fun names(list: List<String>, max: Int = 3) = list.distinct().take(max).takeIf { it.isNotEmpty() }?.joinToString(", ")
 		fun day(text: String?) = date(text)?.let { DateTimeFormatter.ofPattern(if (L10n.serbian) "d. MMMM yyyy." else "d MMMM yyyy", L10n.dateLocale).format(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC)) }
 		fun money(key: String) = d?.str(key)?.toLongOrNull()?.takeIf { it >= 100_000 }
@@ -175,11 +177,11 @@ class TitleRepository(context: Context) {
 			R.string.fact_episodes to d?.str("number_of_episodes").takeIf { !film },
 			R.string.fact_genres to names(extra?.genres.orEmpty().ifEmpty { meta?.strings("genres").orEmpty() }, 5),
 			R.string.fact_awards to meta?.str("awards")?.takeIf { !L10n.serbian && it != "N/A" },
-			R.string.fact_network to names(d.objects("networks").mapNotNull { it.str("name") }, 2),
-			R.string.fact_studio to names(d.objects("production_companies").mapNotNull { it.str("name") }),
+			R.string.fact_network to names(d.objects("networks").mapNotNull { it.str("name")?.let(L10n::toLatin) }, 2),
+			R.string.fact_studio to names(d.objects("production_companies").mapNotNull { it.str("name")?.let(L10n::toLatin) }),
 			R.string.fact_country to (names(extra?.countries.orEmpty().map { java.util.Locale("", it).getDisplayCountry(L10n.dateLocale) }.filter { it.isNotBlank() }) ?: meta?.str("country")),
 			R.string.fact_language to app.thelauncher.stream.Lang.name(extra?.original),
-			R.string.fact_original_title to (d?.str("original_title") ?: d?.str("original_name"))?.takeIf { it != (d?.str("title") ?: d?.str("name")) },
+			R.string.fact_original_title to (d?.str("original_title") ?: d?.str("original_name"))?.takeIf { it != (d?.str("title") ?: d?.str("name")) }?.let(L10n::toLatin)?.takeIf(::latin),
 			R.string.fact_budget to money("budget"),
 			R.string.fact_box_office to money("revenue"),
 		).mapNotNull { (name, value) -> value?.takeIf { it.isNotBlank() }?.let { name to it } }.take(12)
@@ -192,7 +194,7 @@ class TitleRepository(context: Context) {
 		quietly("tmdb") { get("${Tmdb.API}/tv/$id/aggregate_credits?api_key=$key&language=${language()}") }.objects("cast").take(MAX_CAST).mapNotNull(::person)
 	}
 
-	private fun person(p: JsonObject) = p.str("name")?.let { name ->
+	private fun person(p: JsonObject) = called(p)?.let { name ->
 		Person(name, (p.str("character") ?: p.objects("roles").firstNotNullOfOrNull { it.str("character") })?.let(L10n::toLatin), p.str("profile_path")?.let { "${Tmdb.IMG}/w185$it" })
 	}
 
@@ -248,6 +250,12 @@ class TitleRepository(context: Context) {
 		return listOfNotNull(value("tomatoes")?.let { "Rotten Tomatoes $it %" }, value("metacritic")?.let { "Metacritic $it" })
 	}
 
+	/** An episode's text in the user's language: translated when nobody wrote one. */
+	suspend fun told(episode: Episode): String? {
+		val text = episode.overview?.takeIf { it.isNotBlank() } ?: return null
+		return if (episode.english && L10n.serbian) withContext(Dispatchers.Default) { translator.toSerbian(text) } ?: text else text
+	}
+
 	/** A season with TMDB's names, texts and pictures where it has better ones. */
 	suspend fun season(details: TitleDetails, season: Int): List<Episode> = withContext(Dispatchers.Default) {
 		val known = details.episodes.filter { it.season == season }.sortedBy { it.number }
@@ -272,6 +280,7 @@ class TitleRepository(context: Context) {
 			mine.copy(
 				name = other.name ?: mine.name,
 				overview = other.overview ?: mine.overview,
+				english = other.overview == null && mine.english,
 				picture = other.picture ?: mine.picture,
 				airedAt = mine.airedAt ?: other.airedAt,
 				minutes = other.minutes,
@@ -333,6 +342,7 @@ class TitleRepository(context: Context) {
 		number = (v.str("episode") ?: v.str("number"))?.toIntOrNull() ?: return null,
 		name = (v.str("name") ?: v.str("title"))?.takeIf { !NUMBERED.matches(it) },
 		overview = v.str("overview") ?: v.str("description"),
+		english = true,
 		picture = v.str("thumbnail"),
 		airedAt = date(v.str("released") ?: v.str("firstAired")),
 	)
@@ -361,6 +371,7 @@ class TitleRepository(context: Context) {
 		val collection: Pair<String, String>?,
 		/** Descriptions in the user's language, one for each country that wrote its own. */
 		val texts: List<String>,
+		val tagline: String?,
 		val raw: JsonObject,
 	)
 
@@ -371,7 +382,10 @@ class TitleRepository(context: Context) {
 			"${Tmdb.API}/$kind/$id?api_key=$key&language=${language()}&append_to_response=images,external_ids,credits,recommendations,videos,translations,${if (kind == "movie") "release_dates" else "content_ratings"}" +
 				"&include_image_language=en,null&include_video_language=en,null",
 		)
-		val english = if (L10n.serbian && d.str("overview") == null) quietly("tmdb") { get("${Tmdb.API}/$kind/$id?api_key=$key&language=en-US") }?.str("overview") else null
+		val told = (d["translations"] as? JsonObject).objects("translations")
+		/** What TMDB has in English only; every translation is already in this answer. */
+		fun english(field: String) = if (!L10n.serbian) null else told.filter { it.str("iso_639_1") == "en" }.sortedBy { if (it.str("iso_3166_1") == "US") 0 else 1 }
+			.firstNotNullOfOrNull { (it["data"] as? JsonObject)?.str(field) }
 		val pictures = Tmdb.pictures(d["images"] as? JsonObject)
 		val credits = d["credits"] as? JsonObject
 		val videos = (d["videos"] as? JsonObject).objects("results").filter { it.str("site") == "YouTube" && it.str("type") == "Trailer" }
@@ -379,7 +393,7 @@ class TitleRepository(context: Context) {
 			id = id,
 			imdb = (d["external_ids"] as? JsonObject)?.str("imdb_id") ?: d.str("imdb_id"),
 			title = (d.str("title") ?: d.str("name"))?.let(L10n::toLatin),
-			overview = (d.str("overview") ?: english?.let { translator.toSerbian(it) ?: it })?.let(L10n::toLatin),
+			overview = (d.str("overview") ?: english("overview")?.let { translator.toSerbian(it) ?: it })?.let(L10n::toLatin),
 			year = (d.str("release_date") ?: d.str("first_air_date"))?.take(4),
 			genres = d.objects("genres").mapNotNull { it.str("name")?.let(L10n::toLatin) },
 			minutes = (d.str("runtime") ?: d.strings("episode_run_time").firstOrNull())?.toIntOrNull()?.takeIf { it > 0 },
@@ -387,7 +401,7 @@ class TitleRepository(context: Context) {
 			backdrop = pictures.backdrop,
 			logo = pictures.logo,
 			poster = d.str("poster_path")?.let { "${Tmdb.IMG}/w342$it" },
-			makers = (d.objects("created_by") + credits.objects("crew").filter { it.str("job") == "Director" }).mapNotNull { it.str("name") }.distinct(),
+			makers = (d.objects("created_by") + credits.objects("crew").filter { it.str("job") == "Director" }).mapNotNull(::called).distinct(),
 			cast = credits.objects("cast").take(MAX_CAST).mapNotNull(::person),
 			trailer = (videos.firstOrNull { it.str("official") == "true" } ?: videos.firstOrNull())?.str("key"),
 			episodes = d.objects("seasons").flatMap { s ->
@@ -399,8 +413,9 @@ class TitleRepository(context: Context) {
 			certificate = certificate(d),
 			countries = d.objects("production_countries").mapNotNull { it.str("iso_3166_1") }.take(2),
 			collection = (d["belongs_to_collection"] as? JsonObject)?.let { c -> c.str("id")?.let { it to (c.str("name")?.let(L10n::toLatin) ?: return@let null) } },
-			texts = (d["translations"] as? JsonObject).objects("translations").filter { it.str("iso_639_1") == if (L10n.serbian) "sr" else "en" }
+			texts = told.filter { it.str("iso_639_1") == if (L10n.serbian) "sr" else "en" }
 				.mapNotNull { (it["data"] as? JsonObject)?.str("overview")?.let(L10n::toLatin) },
+			tagline = d.str("tagline") ?: english("tagline")?.let { translator.toSerbian(it) ?: it },
 			raw = d,
 		)
 	}
@@ -453,6 +468,15 @@ class TitleRepository(context: Context) {
 	companion object {
 		private const val MAX_CAST = 40
 		private val ENDED = setOf("Ended", "Canceled")
+
+		/** As people write their own name when that's in our letters: in Serbian, TMDB has some in Cyrillic ("Дени Вилнев"). */
+		internal fun called(person: JsonObject): String? {
+			val name = person.str("name") ?: return null
+			return if (latin(name)) name else person.str("original_name")?.takeIf(::latin) ?: L10n.toLatin(name)
+		}
+
+		/** Every letter is one of ours. */
+		private fun latin(text: String) = text.none { it.isLetter() && Character.UnicodeScript.of(it.code) != Character.UnicodeScript.LATIN }
 
 		/** What fits in two lines of the details page. */
 		private const val BRIEF = 140

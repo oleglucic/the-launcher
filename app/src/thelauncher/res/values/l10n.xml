@@ -199,6 +199,17 @@
 	<string name="torbox_waiting">Waiting for you to approve it on your phone…</string>
 	<string name="torbox_signed_in">Connected. “Sign out and clear” also removes your stream addons and what was watched in the launcher\'s player from this TV.</string>
 	<string name="torbox_sign_out_clear">Sign out and clear</string>
+	<string name="settings_better_stream">Switch to a better version while playing</string>
+	<string name="settings_better_stream_hint">Play starts with the best version known so far. If a clearly better one turns up in the first minutes, it takes over at the same moment of the film.</string>
+	<string name="settings_film_cut">Which cut of a film</string>
+	<string name="settings_film_cut_hint">Some films also have a longer cut. All of them are listed when you hold Play.</string>
+	<string name="cut_usual">Usual</string>
+	<string name="cut_extended">Extended</string>
+	<string name="cut_director">Director\'s cut</string>
+	<string name="cut_final">Final cut</string>
+	<string name="cut_uncut">Uncut</string>
+	<string name="settings_file_facts">Check what\'s inside the files</string>
+	<string name="settings_file_facts_hint">RemuxDB, an open catalogue, knows the real picture and sound of many versions. Only the title\'s IMDb number is sent.</string>
 	<string name="settings_all_streams">Show every stream</string>
 	<string name="settings_all_streams_hint">Also lists cinema recordings, 3D, upscales and what this TV can\'t play. Never picked first.</string>
 	<string name="settings_torbox_tidy">Tidy up TorBox</string>

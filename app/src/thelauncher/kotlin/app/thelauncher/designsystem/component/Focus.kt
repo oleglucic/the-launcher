@@ -31,7 +31,7 @@ fun animateFocus(interactionSource: InteractionSource, label: String = "focus", 
 	}
 
 /**
- * Standard focus look: scales up ~8 % and a soft white glow fades in. Never an outline.
+ * Standard focus look: scales up ~8 % and a thin, even light around its edge fades in. Never an outline.
  * Everything is read in the draw/layer phase, so focus changes never recompose the content.
  *
  * Put it AFTER the clickable: scrolling follows the bounds of what has focus, and inside this layer
@@ -43,6 +43,9 @@ fun animateFocus(interactionSource: InteractionSource, label: String = "focus", 
  */
 private val glowPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
 private var lastBlur = -1f
+
+/** How far the light reaches; short, so it follows the edge instead of clouding the neighbours. */
+private val Reach = 9.dp
 
 @Composable
 fun Modifier.launcherFocus(
@@ -62,19 +65,19 @@ fun Modifier.launcherFocus(
 		.drawWithContent {
 			val p = progress
 			if (p > 0f) {
-				// Glow: ONE soft white halo, really blurred (BlurMaskFilter, GPU on Android 9+), so it
-				// fades smoothly instead of the banded look of stacked outlines. A dark shadow would be
-				// invisible on the black Home.
-				val blur = (if (bright) 18.dp else 14.dp).toPx()
-				val spread = 1.dp.toPx()
+				// ONE soft white halo, really blurred (BlurMaskFilter, GPU on Android 9+), so it fades
+				// smoothly. Only outside the shape: under a translucent tile it would shine through and
+				// look uneven. A dark shadow would be invisible on the black Home.
+				val blur = Reach.toPx()
+				val inset = 0.5f // no dark hairline between the item and its light
 				drawIntoCanvas { canvas ->
-					glowPaint.color = android.graphics.Color.argb((p * (if (bright) 0.32f else 0.12f) * 255).toInt(), 255, 255, 255)
+					glowPaint.color = android.graphics.Color.argb((p * (if (bright) 0.26f else 0.12f) * 255).toInt(), 255, 255, 255)
 					if (glowPaint.maskFilter == null || lastBlur != blur) {
-						glowPaint.maskFilter = android.graphics.BlurMaskFilter(blur, android.graphics.BlurMaskFilter.Blur.NORMAL)
+						glowPaint.maskFilter = android.graphics.BlurMaskFilter(blur, android.graphics.BlurMaskFilter.Blur.OUTER)
 						lastBlur = blur
 					}
-					val r = cornerRadius.toPx() + spread
-					canvas.nativeCanvas.drawRoundRect(-spread, -spread, size.width + spread, size.height + spread, r, r, glowPaint)
+					val r = cornerRadius.toPx()
+					canvas.nativeCanvas.drawRoundRect(inset, inset, size.width - inset, size.height - inset, r, r, glowPaint)
 				}
 			}
 			drawContent()

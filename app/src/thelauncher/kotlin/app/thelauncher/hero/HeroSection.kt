@@ -325,15 +325,16 @@ fun HeroContent(
 	}
 }
 
+/** [fade]: a logo that has to be loaded first comes up softly. */
 @Composable
-internal fun HeroTitle(item: HeroItem?, logoHeight: androidx.compose.ui.unit.Dp = 90.dp) {
+internal fun HeroTitle(item: HeroItem?, logoHeight: androidx.compose.ui.unit.Dp = 90.dp, fade: Boolean = false) {
 	val context = LocalContext.current
 	if (item == null) return
 	var logoFailed by remember(item.logoUrl) { mutableStateOf(false) }
 	if (item.logoUrl != null && !logoFailed) {
 		AsyncImage(
 			model = ImageRequest.Builder(context).data(Images.tmdbSized(context, item.logoUrl))
-				.size(if (Images.highRes(context)) 1000 else 500, if (Images.highRes(context)) 400 else 200).build(),
+				.size(if (Images.highRes(context)) 1000 else 500, if (Images.highRes(context)) 400 else 200).crossfade(if (fade) 260 else 0).build(),
 			imageLoader = Images.loader(context),
 			contentDescription = item.title,
 			contentScale = ContentScale.Fit,

@@ -30,6 +30,7 @@ import app.thelauncher.home.Repos
 import app.thelauncher.net.Http
 import app.thelauncher.stream.Files
 import app.thelauncher.stream.Lang
+import app.thelauncher.stream.Release
 import app.thelauncher.stream.Title
 import app.thelauncher.stream.TorBox
 import app.thelauncher.stream.TorBoxException
@@ -109,6 +110,8 @@ class PlayerActivity : ComponentActivity() {
 	/** Subtitles picked by hand stay for the next episode. */
 	private var subtitleChoice: String? = null
 	private var loading: Job? = null
+	/** Sources that still answer while the film already plays. */
+	private var listening: Job? = null
 	/** Where this title should start, kept while nothing plays yet. */
 	private var startAt = 0L
 	private var startShare = 0f
@@ -207,10 +210,17 @@ class PlayerActivity : ComponentActivity() {
 		message = null
 		nowReady = false
 		loading?.cancel()
+		listening?.cancel()
 		loading = lifecycleScope.launch {
 			try {
 				val streams = testStreams()
-				if (streams != null) play(streams, null, positionMs, fraction) else open(positionMs, fraction)
+				if (streams != null) {
+					play(streams, null, positionMs, fraction)
+					intent.getStringExtra(EXTRA_BETTER)?.takeIf { it.startsWith("https://") }?.let { url ->
+						delay(5_000)
+						session?.offer(listOf(Stream(key = "better", release = Release.parse("Test.2020.1080p.DDP5.1.mkv")) { url }), whilePlaying = true)
+					}
+				} else open(positionMs, fraction)
 			} catch (e: CancellationException) {
 				throw e
 			} catch (e: Exception) {
@@ -245,6 +255,15 @@ class PlayerActivity : ComponentActivity() {
 		ui.hasNext = following != null
 		ui.episode = details.episode(s, e)
 		ui.subheading = if (s != null && e != null) listOfNotNull("S$s E$e", ui.episode?.name).joinToString(" · ") else ""
+		// The pause screen speaks the user's language too.
+		if (s != null && e != null) lifecycleScope.launch {
+			val titles = Repos.titles(this@PlayerActivity)
+			val better = titles.season(details, s).firstOrNull { it.number == e } ?: return@launch
+			val text = titles.told(better)
+			if (season != s || episode != e) return@launch
+			ui.episode = better.copy(overview = text, english = false)
+			ui.subheading = listOfNotNull("S$s E$e", better.name).joinToString(" · ")
+		}
 		if (LauncherConfig(this).contentWarning) lifecycleScope.launch { ui.warnings = Advisory.of(item.id) } else ui.warningsShown = true
 		val title = Title(item.id, s, e, details.minutes, details.original).also { this.title = it }
 		if (s == null) lifecycleScope.launch {
@@ -264,7 +283,20 @@ class PlayerActivity : ComponentActivity() {
 		if (found.ready.isEmpty()) return prepare(item, title, found.unprepared, found.addonsAnswered > 0)
 		Repos.preparer(this).remove(title.id)
 		reporter = WatchReporter(this, item, s, e, details.tmdb, following?.episode?.let { it.season to it.number })
-		play(finder.streams(found, title, intent.getStringExtra(EXTRA_PICK)), title, at, share)
+		val pick = intent.getStringExtra(EXTRA_PICK)
+		// How long the version was that was watched last time: another cut would go on in another scene.
+		val length = if (at > 60_000 && share > 0.01f) (at / share / 60_000).toInt() else null
+		play(finder.streams(found, title, pick, length), title, at, share)
+		// Not when it was chosen by hand: then it stays.
+		if (pick != null || found.complete) return
+		val whilePlaying = LauncherConfig(this).raw("better_stream") != "off"
+		listening = lifecycleScope.launch {
+			try {
+				finder.updates(title).collect { more ->
+					if (this@PlayerActivity.title === title) session?.offer(finder.streams(more, title, length = length), whilePlaying)
+				}
+			} catch (e: CancellationException) { throw e } catch (e: Exception) { Diagnostics.count("streams_listen_failed") }
+		}
 	}
 
 	private fun play(streams: List<Stream>, title: Title?, positionMs: Long, fraction: Float) {
@@ -303,7 +335,7 @@ class PlayerActivity : ComponentActivity() {
 
 	/** adb tests only (PlayerTest needs DUMP): plain addresses, or one release by its hash. */
 	private fun testStreams(): List<Stream>? {
-		intent.getStringArrayExtra(EXTRA_URLS)?.let { urls -> return urls.filter { it.startsWith("https://") }.map { url -> Stream { url } } }
+		intent.getStringArrayExtra(EXTRA_URLS)?.let { urls -> return urls.filter { it.startsWith("https://") }.mapIndexed { i, url -> Stream(key = "test$i", release = Release.parse("Test.2020.720p.AAC2.0.mkv")) { url } } }
 		val hash = intent.getStringExtra(EXTRA_HASH) ?: return null
 		val torBox = Repos.torBox(this)
 		return if (TorBox.HASH.matches(hash)) listOf(Stream { torBox.link(hash, null) { Files.pick(it, null, null, null) } }) else emptyList()
@@ -559,6 +591,8 @@ class PlayerActivity : ComponentActivity() {
 		private const val EXTRA_ITEM = "item"
 		private const val EXTRA_URLS = "urls"
 		private const val EXTRA_TITLE = "title"
+		/** Tests of the change to a better version while playing. */
+		private const val EXTRA_BETTER = "better"
 		private const val EXTRA_HASH = "hash"
 		private const val EXTRA_IMDB = "imdb"
 		private const val EXTRA_SEASON = "season"

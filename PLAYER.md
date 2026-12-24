@@ -5,10 +5,11 @@ Built for any TV: it has to check itself on hardware we never tested.
 
 ## From Play to picture
 
-1. **Find.** Ask every stream addon the user added, all at once. Merge duplicates. Start ranking after about 3 s; a slow or dead addon never holds up Play.
+1. **Find.** Ask every stream addon the user added, all at once. Merge duplicates, field by field. Nobody is waited for and nobody is left out: with every answer the list is ranked again, for up to a minute, also while the film already plays. Play takes the best one known at that moment and waits (up to 20 s) only while there is nothing at all. RemuxDB (open, no key, only the IMDb number is sent, can be turned off) says what is really inside the files: it beats the names.
 2. **Check.** TorBox says which releases are ready (cached).
-3. **Rank.** What the TV can decode, measured speed (a stream should need at most about 60% of it), sound and language.
+3. **Rank.** What the TV can decode, measured speed (a stream should need at most about 60% of it), sound and language. Sharpness first, then sound the TV can really play (Atmos, disc sound, 5.1), data rate, HDR and source; together these never outweigh a step in sharpness.
 4. **Play.** Best first, the rest as fallbacks, continuing at the same position.
+5. **Improve.** When a late answer brings something clearly better (a step sharper, or real sound instead of stereo) in the first 3 minutes, it takes over at the same moment of the film.
 
 Fast and steady beats maximum quality. Target: picture within 5 s.
 Opening an info page already does steps 1-3. Nothing is added to the TorBox account until Play is pressed.
@@ -47,8 +48,12 @@ Opening an info page already does steps 1-3. Nothing is added to the TorBox acco
 | Search | Lies above Home as All apps lies below: Up from the top row slides it down, Back (or Down past the letters while nothing is typed) slides it away. No icon. Capital letters on the left, posters on the right updating while typing, popular titles before typing, phone typing by QR. Remote's search button if the TV allows it. Films and series now; people, voice, YouTube and Spotify later |
 | Loading | The film's darkened picture with its logo gently breathing; fades into the film. No "resuming" text, no progress line |
 | Player controls | Name top left (no logo), "Ends at" top right, timeline, under it on one line the time, small icons (Audio, Subtitles; for series also Start over and Next episode; the name slides out to the right on focus) and the time left. OK on the timeline plays and pauses, so there's no button or mark for it |
-| Subtitle list | Languages only: the user's own and the file's, then "Other languages" with everything found online (looked up for every film once it runs). OK picks the best version (inside the file first, then online) and times it by itself. Holding a language lists its versions and manual timing. The pick stays for the next episode |
+| Subtitle list | Languages only: the user's own and the file's, then "Other languages" with everything found online (looked up for every film once it runs). They slide up while the controls are on screen. OK picks the best version (inside the file first, then online) and times it by itself. Holding a language lists its versions and manual timing. The pick stays for the next episode |
 | Refused sound | Some TVs say they take DTS-HD and then refuse it (the VOX). The same film goes on at once with the plain DTS inside it or decoded sound; only a film without any playable sound is swapped |
+| Changing to a better version | A second player opens it silently 12 s ahead, stops at a picture that stands on its own, and takes over when the film gets there. With two video decoders its picture is already there; with one, the last picture stays while the decoder starts. Never when the user picked a version or a sound track, when the length differs by more than 1.5 s, when memory is low or while the film has too little in store. If anything goes wrong the film just goes on. One setting turns it off |
+| Longer cuts | Extended, director's, final and uncut versions are told apart by their name and, when RemuxDB knows it, their real length: that decides. The usual cut comes first (a setting turns that around); the list says which cut each one is. Going on with a started film prefers the cut it was started in, and so do the fallbacks. For series only the names count |
+| Strong TVs | The store for the film grows with the memory the TV gives an app: 24 MB to 160 MB, up to 2 minutes ahead |
+| Sound and picture | Dolby and DTS go to the TV untouched, and its store for them is small (about 170 ms on the VOX). After a stutter that emptied it, the player opens a new sound channel by itself: Android would go on with the old one, whose clock no longer fits the picture. Reports count it as `sound_renewed` |
 | Seeking | The film's own picture follows (Media3 scrubbing mode; no online service offers preview pictures). OK takes the place at once, Back returns to where it was. Can be turned off for slow internet |
 | Pause screen | After 4 s: name, episode, picture and sound badges, short text over the dimmed picture |
 | Language lists | Only the language and what tells two apart (SDH, commentary, 5.1, Atmos). Release names never show; "Try another version" steps through the rest |

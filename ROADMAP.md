@@ -42,12 +42,12 @@ always/brief, album art while Spotify plays, Home dims into it and it fades out 
 - **OK shows the place and credit** instead of waking the TV (interactive dream; other keys wake).
 - **Reddit photos** again if a login-free route appears (or via the user's own Reddit app id).
 - **More variety, fewer repeats** (requested 2026-12-21: "I always end up seeing the same images").
-  Likely causes: small pools (Bing's last 16 days + 2 random years, ~14 Wikimedia pictures), each
-  session reshuffles the same pool, and nothing remembers what was already shown. Ideas:
-  remember recently shown photos (hashes, on the TV only) and skip them for a few weeks; draw from
-  much bigger archives (Bing and Wikimedia picture of the day for random past dates across all
-  years, more Unsplash topics); refresh the pool in the background more often; report how often a
-  photo repeats (`screensaver_repeat` counter) so the fix can be measured.
+  Written 2026-12-24, for the build after test11. The cause: the Bing archive has no address at Bing
+  for photos before the end of 2023, and the two random years were mostly older, so usually only ~16
+  Bing and 14 Wikimedia photos were left. Now: the archive's own copies from 2017 on, three years at a
+  time, 50 random landscapes from Wikimedia's best, two random Unsplash topics, and the TV remembers
+  what it has shown (never shown first, then the longest ago). `screensaver_repeat` counts a photo
+  that comes back within 30 days.
 
 ## Richer hero: mix sources beyond Nuvio
 Slides rotate between sources (max 2 in a row from one), each with a small source label and a
@@ -396,6 +396,127 @@ seen filter, MDBList "Top 10 on <service>" lists for the service slides.
 Small labels on posters and wide cards: "Top 10", "New series", "New season", "New episode", "Leaving
 soon" and the like. Only from data we really have (Simkl's calendar, TMDB dates, MDBList's Top 10
 lists), one at most per card, same lettering as the picture and sound badges, with a setting.
+
+## One language, one alphabet for all metadata (FIX, asked 2026-12-23)
+In Serbian, TMDB's texts are partly Cyrillic, partly Latin, partly missing, so the app shows a mix.
+Rule for every text from outside, everywhere (Home, search, info page, episodes, pause screen, up next,
+Continue watching, screensaver, reports of what's ready): Cyrillic is transliterated to Latin; what has no
+Serbian text goes through our own translator; names of people stay as they write them themselves.
+- Do it in one place, where the answer is read, not in each screen; then no screen can forget it.
+- Known gaps: episode names and texts without a Serbian version stay English (info page and pause
+  screen), so do roles; a missing tagline is replaced by the title (Oleg loves the tagline: fill it); similar titles and the collection's name are only transliterated.
+- Translate only what is shown, off the main thread, and remember it: a season is up to 25 texts.
+- Written 2026-12-24: tagline and episode texts are translated (info page and pause screen), studios, networks and original titles in Latin letters. Open: similar titles' own names, roles only in English.
+- Names of people: written 2026-12-23 (cast and makers took TMDB's Cyrillic), in the build after test11.
+- Test with one Cyrillic, one Latin and one untranslated title, film and series.
+
+## Nothing pops in: calm arrival of late data (FIX, asked 2026-12-23)
+Written 2026-12-24 for the info page: words, logo and buttons fade in together over the picture (1.5 s at most). Open: the other screens, loading while a poster has the focus.
+
+Opening a title shows its name as text on black, then the logo, picture, facts, buttons and rows jump in and
+push each other (recorded on the family TV, 2026-12-23). The user should never see the page being built.
+- Carry over what the screen before already has (logo, picture, year, story), so the first frame is the page.
+- Never the name as text and then the logo: hold the place, fade in the logo, text only when there is none.
+- Keep room for what is known to come (facts, two lines of story, buttons, cast), so nothing is pushed.
+- What is late fades in together, once, not piece by piece; below the fold it's simply there.
+- Ask for details while a poster has the focus for a moment, so most pages open complete.
+- The same check for Home's hero, search results, seasons, the player's start and pause screens.
+- Measure it: record the opening on both TVs and count frames in which something moves by itself.
+
+## Room for the episode's text only when it's needed (asked 2026-12-23)
+The space under the episode row holds the text of the highlighted episode, and Oleg likes that. With no
+episode highlighted it's an empty gap: it should close, and open smoothly when an episode gets the focus.
+- Rows below glide with it, in step with the page's own move between sections, never as a second jump.
+- Moving from one episode to the next keeps the space open, also when one has no text.
+- Also closed while a season is being chosen above the row.
+
+## Account id: settings saved and synced between TVs (asked 2026-12-23)
+A kind of account that is only an id (a UID, no email or password needed): the setup is saved online under
+it and every TV connected to the id gets it, and later changes too. Builds on "Copy setup to another TV"
+(the same export/import) and on the Cloudflare Worker + D1 we already have for reports.
+To decide first:
+- Joining a TV: a short code or QR from a TV that's already in, so the long id is never typed.
+- Whoever has the id has the setup: encrypt it on the TV with a key that never reaches the server.
+- Keys and sign-ins (TMDB, TorBox, Simkl, the addon link) stay out unless chosen separately.
+- What is shared (looks, catalogues, lists) and what stays with one TV (dock, HDMI names, sound, TV limits).
+- Two TVs changing the same setting; leaving, and "delete everything online".
+- Off by default, costs nothing when off; guest TVs never join by themselves.
+
+## Choosing the stream: know more, wait for everyone, then pick (asked 2026-12-23, before the freeze on the 28th)
+Written 2026-12-24, for the build after test11: 1 in a better form (Oleg: never stop listening; play the best known so
+far, change to the better one while playing), of 2 TorBox's file name, merging field by field and the edition, 2b, and
+sound in the ranking. Open: the rest of 2, and 2c.
+
+Oleg: knowing what a stream really is comes first, and never just take the addon that replied first.
+
+1. Wait for all sources (gap found in `StreamFinder.askAddons`)
+- Today the 3 s of grace count from the start: when the first answer takes longer, nobody else is waited for.
+  Late answers are kept but not used, because the finished search is kept for 10 minutes.
+- New: a set time for all from the opening of the info page; stop early only when everyone has answered.
+  When the first answer is late, the others still get their own few seconds after it.
+- Late answers are added to the list and it's sorted again, as long as Play hasn't been pressed.
+- One slow or dead source must not hold up Play each time: learn each source's usual time (a speed, not a failure).
+
+2. Better facts about each stream (`Release.parse`)
+- Read TorBox's real file and release name too; today only the size is taken from it, the rest from the addon's text.
+- Merge what several sources say about one release, field by field; today only seeders and size.
+- Also read: release group, edition (extended, director's cut), proper/repack, languages of sound and of subtitles.
+- Check the title and year against the film, so another film or a remake never gets in.
+- Once a file has been opened, keep its true facts (picture, sound, languages, subtitles) by release id. They
+  beat the name. Facts only, never "this one failed".
+
+2b. RemuxDB: what files really contain, read from the files (Oleg's idea, checked 2026-12-23)
+- Open lookup, no key: `GET https://remuxdb.1632022.xyz/api/media/{tt…[:season:episode]}/versions` with an
+  `x-client-id` header (a random id). Spec: `/api/openapi.json`. Each version: size, length, bitrate, picture
+  (lines, codec, HDR, Dolby Vision profile), every sound and subtitle track with language, and the release ids + file index.
+- Tried: Dune 398 versions (315 with a release id), The Matrix 463, Wind River 130, The Pitt 1x1 100, Friends 1x1 53.
+  0.2-1.2 s from the laptop. Answers are up to 3.2 MB: read as a stream and keep only our release ids (weak TVs, 4 MB limit in `Http`).
+- Asked beside the sources, never waited for longer than they are; only the film's IMDb number is sent.
+- Match by release id AND file index or name, and size within a little: ids tied to the wrong file have been reported.
+- Order of trust: the file we opened ourselves, RemuxDB, TorBox's file name, the addon's text.
+- It may vanish or be wrong: everything works without it; setting to turn it off; credit it with the other sources.
+- Also gives: subtitles inside the file before Play, and sound in the wrong language without guessing.
+- Others: Debrid Media Manager has the same but for sponsors only (key); StremThru's shared data goes through a server of one's own.
+
+2c. Giving back to RemuxDB (Oleg: "automatically contribute as well")
+- `POST /api/mediainfo` takes a file's facts without an account. Only for files it doesn't have, only after the film
+  has played properly, once per file, at an idle moment.
+- Needs every track's codec, picture size, frames per second, channels, sample rate: only send what the player
+  really read; when something required is unknown, send nothing (no guesses in a shared database).
+- It tells an outside service which file was played (release id, file name, film, a random id, the IP address): so a
+  setting of its own, explained in one sentence. Decided by Oleg 2026-12-23: off by default, on for his TVs, never on the guest TV. Never links, keys or TorBox data.
+- No licence or terms are stated on the site or in the spec: ask its author before other people's TVs use or fill it.
+
+3. Better order (`Ranking.score`)
+- Sound counts for nothing among those the TV can play: add 5.1 and Atmos, only as far as the TV and speakers use them.
+- Unknown facts cost a little, so a well described stream beats a mystery one.
+- Bitrate judged by codec and kind of source; the best and the worst release groups known by type of source, not by a list of names.
+- Next episode: prefer the same release as the last one, so picture, sound and subtitle timing stay the same.
+- The 8 fallbacks should differ (another group, codec, size), not be eight copies of the same problem.
+- The speed really reached while playing counts more than the short speed test.
+
+4. Proof
+- Tests with real lists saved as names only (no links): several films and series, both TVs' abilities, slow and fast line.
+- "Other versions" shows in a few words why each one stands where it does.
+- Reports count (no names) how often the first pick plays, falls back, or is changed by hand: that is the score to improve.
+
+## Phone setup page: new page and new logic (asked 2026-12-23)
+Oleg couldn't find where to add sources. Rework the page together with the account id above, because then
+the setup is managed in one central place instead of on each TV. Same round as the settings overhaul.
+Logic:
+- One description of every setting (name, type, default, shared or only this TV), used by the TV's settings,
+  the phone page, "Copy setup" and the account. Today each has its own list, so they drift apart.
+- With an account: the page edits the shared setup and shows which TVs have it; one TV can differ.
+  Without one it works as now, straight to the TV on the same Wi-Fi.
+- Each change is saved by itself and confirmed by the TV; no single Save for everything.
+- Now the page only answers while the panel is open on the TV: with an account it works any time.
+Page:
+- Short sections by what people want to do (Home, Sources, Accounts, Look, This TV), in the TV's language.
+- "Add a source" first in its section: paste, checked at once, shows its name and whether it returns films;
+  each source is a row that can be turned off, moved or removed, instead of lines in a text box.
+- Browse split into subtitles and streams, without the addons that only give ratings or trivia (checked
+  2026-12-23: Stremio's public list is mostly those and subtitles).
+- Keys are never shown again after saving, only "connected" with a way to remove them.
 
 ## Custom icons (asked 2026-12-21)
 Our own icon set instead of borrowed glyphs: Quick settings tiles, hero buttons, dock/All apps
