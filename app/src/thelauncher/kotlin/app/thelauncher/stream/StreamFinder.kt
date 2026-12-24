@@ -63,7 +63,10 @@ data class Candidate(
 }
 
 /** [ready] best first. [unprepared]: releases TorBox would have to download first, best first. */
-class Found(val ready: List<Candidate>, val unprepared: List<Candidate>, val addonsAnswered: Int, val tv: TvAbilities, /** Every source has answered or given up. */ val complete: Boolean = true)
+class Found(val ready: List<Candidate>, val unprepared: List<Candidate>, val addonsAnswered: Int, val tv: TvAbilities, /** Every source has answered or given up. */ val complete: Boolean = true) {
+	/** Something that will really play. [checked]: TorBox could be asked, so a link it knows nothing about isn't sure. */
+	internal fun sure(checked: Boolean): Boolean = ready.any { !checked || it.hash != null }
+}
 
 /**
  * Finds and ranks the ways to play a title: every stream addon of the user at once → what TorBox
@@ -120,10 +123,13 @@ class StreamFinder(context: Context, private val torBox: TorBox) {
 		}
 	}
 
-	/** For Play: the best that's ready at this moment. Waits only while there is nothing at all. */
+	/**
+	 * For Play: the best that's ready at this moment. Waits only while there is nothing sure: an addon's own link
+	 * is often a short "not ready yet" clip, so with TorBox it counts only when nobody has anything better.
+	 */
 	suspend fun find(title: Title): Found {
 		val state = search(title, measure = true).state
-		withTimeoutOrNull(PATIENCE_MS) { state.first { it.done || it.found?.ready?.isNotEmpty() == true } }
+		withTimeoutOrNull(PATIENCE_MS) { state.first { it.done || it.found?.sure(torBox.signedIn) == true } }
 		val now = state.value
 		return now.found ?: throw (now.error ?: java.io.IOException("No source has answered"))
 	}

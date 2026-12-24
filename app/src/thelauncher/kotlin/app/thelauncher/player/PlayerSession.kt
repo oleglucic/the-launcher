@@ -545,6 +545,8 @@ class PlayerSession(
 		if (target == null) return fail()
 		index = target
 		retried = false
+		// Failed right at the start: back to the loading screen, not an empty player.
+		if (playedMs < JUST_OPENED_MS) opened = false
 		open(p)
 	}
 
@@ -705,6 +707,8 @@ class PlayerSession(
 		override fun onRenderedFirstFrame(eventTime: AnalyticsListener.EventTime, output: Any, renderTimeMs: Long) {
 			if (awaitingPicture) { awaitingPicture = false; Diagnostics.timing("player_handover_ms", SystemClock.elapsedRealtime() - tookOverAt) }
 			if (firstFrame) return
+			// A clip that says "not ready", not the film: the loading screen stays until the film is there.
+			if (duration in 1 until (streams.getOrNull(index)?.shortestMs ?: 0)) return
 			firstFrame = true
 			opened = true
 			if (firstOpenedAt == 0L) firstOpenedAt = SystemClock.elapsedRealtime()
@@ -737,6 +741,7 @@ class PlayerSession(
 
 	private companion object {
 		const val START_MS = 20_000L
+		const val JUST_OPENED_MS = 5_000L
 		/** So far ahead of the film a better version gets ready. */
 		const val LEAD_MS = 12_000L
 		/** Not ready by then: the connection has enough to do with one film. */

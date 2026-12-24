@@ -518,6 +518,20 @@ Page:
   2026-12-23: Stremio's public list is mostly those and subtitles).
 - Keys are never shown again after saving, only "connected" with a way to remove them.
 
+## One subtitle look, everywhere (asked 2026-12-24)
+
+Oleg: our own subtitle styling that all subtitles must follow.
+
+- One look for every source: subtitles inside the file, from OpenSubtitles, from an addon. Files bring their own
+  fonts, colours, sizes and places (ASS/SSA, WebVTT, TTML): by default none of that counts, only the words, line
+  breaks and italics.
+- Settings with a live preview: size, colour, outline or shadow, background, height on the screen. Good defaults first.
+- Keep what carries meaning: signs and songs placed elsewhere in the picture (ASS, mostly anime) must not land on top
+  of the dialogue. Picture subtitles (PGS, VobSub) can't be restyled, only moved and scaled: prefer a text version
+  in the same language when there is one.
+- HDR: white at full brightness hurts in a dark film, so a calmer white there.
+- Someone who set up captions in Android's accessibility settings keeps those: that wins over our look.
+
 ## Custom icons (asked 2026-12-21)
 Our own icon set instead of borrowed glyphs: Quick settings tiles, hero buttons, dock/All apps
 system tiles (Settings, inputs, HDMI, PlayStation), weather. One consistent style (stroke weight,

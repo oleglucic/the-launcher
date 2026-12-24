@@ -122,6 +122,14 @@ class StreamRankingTest {
 		assertEquals(flat.name, best(big, 100.0, flat, sure("Film.2021.1080p.WEB-DL.DDP5.1.H.265.mkv", 6 * gb)))
 	}
 
+	@Test fun aLinkNobodyCheckedIsNotSure() {
+		val link = candidate("Film.2021.1080p.WEB-DL.mkv", gb).copy(hash = null, url = "https://example.org/film")
+		fun found(vararg c: Candidate) = Found(c.toList(), emptyList(), 1, atmos)
+		assertFalse(found(link).sure(checked = true))
+		assertTrue(found(link).sure(checked = false))
+		assertTrue(found(link, candidate("Film.2021.1080p.WEB-DL.mkv", gb)).sure(checked = true))
+	}
+
 	@Test fun whoMadeItCounts() {
 		assertEquals(1, Release.parse("Film.2021.1080p.WEB-DL.DDP5.1.H.264-FLUX.mkv").repute)
 		assertEquals(1, Release.parse("Film.2021.1080p.BluRay.x264-D-Z0N3.mkv").repute)
