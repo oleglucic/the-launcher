@@ -107,7 +107,10 @@ fun SearchScreen(text: String, onSpeak: (() -> Unit)?, onClose: () -> Unit, onTe
 		if (query.length < 2) { results = null; offline = false; return@LaunchedEffect }
 		delay(300) // a pause in typing
 		// The previous results stay until the new ones are here: no flicker between letters.
+		val started = System.nanoTime()
 		val found = Repos.titles(context).search(query)
+		Diagnostics.timing("search_ms", (System.nanoTime() - started) / 1_000_000)
+		if (found == null) Diagnostics.count("search_offline") else if (found.isEmpty()) Diagnostics.count("search_none")
 		offline = found == null
 		results = found.orEmpty()
 	}

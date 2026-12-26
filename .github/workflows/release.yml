@@ -88,6 +88,8 @@ jobs:
           mkdir -p dist
           APK="launcher-$VERSION.apk"
           cp "$APK_SRC" "dist/$APK"
+          # Turns the shortened names in crash reports back into the code's own.
+          gzip -c app/build/outputs/mapping/release/mapping.txt > "dist/mapping-$VERSION.txt.gz"
           SHA=$(sha256sum "dist/$APK" | cut -d' ' -f1)
           IFS=. read -r MA MI PA <<< "${VERSION%%-*}"
           CODE=$(( MA * 10000 + MI * 100 + PA ))

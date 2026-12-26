@@ -30,6 +30,7 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import app.thelauncher.diag.Diagnostics
+import app.thelauncher.diag.FilmLog
 import app.thelauncher.stream.Badges
 import app.thelauncher.stream.SoundRefusals
 import app.thelauncher.stream.TvAbilities
@@ -164,6 +165,9 @@ class PlayerSession(
 	private var tookOverAt = 0L
 	private var awaitingPicture = false
 	private var firstOpenedAt = 0L
+	/** Notes how the stream that plays now is doing, for the reports. */
+	private var watch: LegWatch? = null
+	private var keepAt = 0L
 
 	val position: Long get() = player?.takeIf { it.playbackState != Player.STATE_IDLE }?.currentPosition ?: positionMs
 	val duration: Long get() = player?.duration?.takeIf { it != C.TIME_UNSET } ?: 0L
@@ -184,6 +188,7 @@ class PlayerSession(
 	fun stop() {
 		val p = player ?: return
 		dropHeir()
+		closeWatch("left")
 		main.removeCallbacks(tick)
 		opening?.cancel()
 		remember(p)
@@ -240,11 +245,18 @@ class PlayerSession(
 					Diagnostics.count("player_better_at_start")
 					streams = streams.take(index) + best + streams.drop(index).filter { it.key != best.key }
 					retried = false
+					closeWatch("better_at_start")
 					player?.let(::open)
 				}
 				whilePlaying -> better = best
 			}
 		}
+	}
+
+	private fun closeWatch(why: String) {
+		// Whatever goes wrong with the notes, the film goes on.
+		runCatching { watch?.let { FilmLog.leg(it.close(why)) } }
+		watch = null
 	}
 
 	private fun dropHeir(reason: String? = null) {
@@ -354,6 +366,7 @@ class PlayerSession(
 		val was = stream ?: return
 		val next = h.player
 		val started = SystemClock.elapsedRealtime()
+		closeWatch("better")
 		old.removeListener(listener)
 		old.removeAnalyticsListener(analytics)
 		if (h.gate.video) show?.invoke(next)
@@ -378,6 +391,7 @@ class PlayerSession(
 		stalls.clear()
 		next.addListener(listener)
 		next.addAnalyticsListener(analytics)
+		watch = LegWatch(context, next, h.stream, index + 1, streams.size)
 		listener.onTracksChanged(next.currentTracks)
 		updateWatching()
 		Diagnostics.count("player_handover_done")
@@ -387,6 +401,7 @@ class PlayerSession(
 	fun setPlay(play: Boolean) {
 		val p = player ?: return
 		if (play && p.playbackState == Player.STATE_ENDED) p.seekTo(0)
+		if (play != p.playWhenReady) FilmLog.note(if (play) "go_on" else "pause")
 		p.playWhenReady = play
 	}
 
@@ -480,6 +495,7 @@ class PlayerSession(
 		buffering = true
 		ended = false
 		stalls.clear()
+		if (watch == null) watch = LegWatch(context, p, stream, index + 1, streams.size)
 		Diagnostics.count("player_open")
 		opening?.cancel()
 		opening = scope.launch {
@@ -493,6 +509,7 @@ class PlayerSession(
 				return@launch trouble("no_link", network = e is java.io.IOException)
 			}
 			if (player !== p) return@launch
+			watch?.linked()
 			address = url
 			bufferingSince = SystemClock.elapsedRealtime()
 			p.setSeekParameters(SeekParameters.PREVIOUS_SYNC)
@@ -540,6 +557,7 @@ class PlayerSession(
 		val target = (index + 1 until streams.size).firstOrNull { streams[it].height <= maxHeight }
 		if (target == null && maxHeight != Int.MAX_VALUE) return // nothing lighter: keep playing this one
 		remember(p)
+		closeWatch(reason)
 		Diagnostics.count("player_switch:$reason")
 		Timber.i("Player: stream %d of %d dropped (%s)", index + 1, streams.size, reason)
 		if (target == null) return fail()
@@ -583,6 +601,14 @@ class PlayerSession(
 				}
 			}
 			lastTick = now
+			runCatching {
+				watch?.second()
+				if (now > keepAt) {
+					keepAt = now + 60_000
+					watch?.minute()
+					FilmLog.keep(watch?.look("cut_off"))
+				}
+			}
 			considerHeir(p, now)
 			if (reconnecting) {
 				if (online()) {

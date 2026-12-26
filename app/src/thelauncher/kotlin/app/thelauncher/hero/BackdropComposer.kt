@@ -43,7 +43,7 @@ object BackdropComposer {
 		} ?: return null
 		// Soft-slide check for the reports: the picture is much smaller than what it fills.
 		if (Images.highRes(context) && source.width < w * 3 / 4) {
-			app.thelauncher.diag.Diagnostics.count("hero_soft:" + (runCatching { java.net.URI(url).host }.getOrNull() ?: "?"))
+			app.thelauncher.diag.Diagnostics.count("hero_soft:" + app.thelauncher.diag.Diagnostics.publicHost(runCatching { java.net.URI(url).host }.getOrNull() ?: "?"))
 		}
 
 		val composed = withContext(Dispatchers.Default) {

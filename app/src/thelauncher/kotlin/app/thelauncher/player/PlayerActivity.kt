@@ -25,6 +25,7 @@ import app.thelauncher.config.LauncherConfig
 import app.thelauncher.designsystem.L10n
 import app.thelauncher.designsystem.component.SelectKeys
 import app.thelauncher.diag.Diagnostics
+import app.thelauncher.diag.FilmLog
 import app.thelauncher.hero.HeroItem
 import app.thelauncher.home.Repos
 import app.thelauncher.net.Http
@@ -177,6 +178,7 @@ class PlayerActivity : ComponentActivity() {
 			LaunchedEffect(now, now?.opened) { if (now?.opened == true && askedAt > 0) Diagnostics.timing("player_wait_ms", android.os.SystemClock.elapsedRealtime() - askedAt) }
 			LaunchedEffect(now, now?.ended) {
 				if (now?.ended != true) return@LaunchedEffect
+				FilmLog.note("ended")
 				reporter?.ended()
 				if (following?.episode != null && !nextRefused && LauncherConfig(this@PlayerActivity).nextEpisode) playNext() else finish()
 			}
@@ -211,6 +213,9 @@ class PlayerActivity : ComponentActivity() {
 		nowReady = false
 		loading?.cancel()
 		listening?.cancel()
+		FilmLog.begin(if (intent.hasExtra(EXTRA_URLS) || intent.hasExtra(EXTRA_HASH)) "test" else if (season != null || item?.type == "series") "episode" else "film")
+		if (intent.hasExtra(EXTRA_PICK)) FilmLog.fact("picked_by_hand", true)
+		if (positionMs > 0 || fraction > 0f) FilmLog.fact("resumed", true)
 		loading = lifecycleScope.launch {
 			try {
 				val streams = testStreams()
@@ -237,6 +242,7 @@ class PlayerActivity : ComponentActivity() {
 		// Length, language and what comes next; the film doesn't wait long for them.
 		val details = withTimeoutOrNull(5_000) { Repos.titles(this@PlayerActivity).details(given) } ?: TitleDetails(given)
 		val item = details.item.also { this.item = it }
+		FilmLog.fact("details_ms", android.os.SystemClock.elapsedRealtime() - askedAt)
 		ui.details = details
 		ui.heading = item.title
 		if (!item.id.startsWith("tt")) { message = L10n.tr(R.string.player_failed); return }
@@ -278,7 +284,13 @@ class PlayerActivity : ComponentActivity() {
 			Diagnostics.count(if (found.isEmpty()) "segments_none" else "segments_known")
 		}
 		val finder = Repos.streamFinder(this)
+		val searchedAt = android.os.SystemClock.elapsedRealtime()
 		val found = finder.find(title)
+		FilmLog.fact("find_ms", android.os.SystemClock.elapsedRealtime() - searchedAt)
+		FilmLog.fact("ready", found.ready.size)
+		FilmLog.fact("not_ready", found.unprepared.size)
+		FilmLog.fact("sources", found.addonsAnswered)
+		FilmLog.fact("all_answered", found.complete)
 		Diagnostics.count(when { found.ready.isNotEmpty() -> "streams_ready"; found.addonsAnswered == 0 -> "streams_no_answer"; else -> "streams_none_ready" })
 		if (found.ready.isEmpty()) return prepare(item, title, found.unprepared, found.addonsAnswered > 0)
 		Repos.preparer(this).remove(title.id)
@@ -458,6 +470,7 @@ class PlayerActivity : ComponentActivity() {
 
 	override fun onStart() {
 		super.onStart()
+		if (session != null && !FilmLog.going) FilmLog.begin("back")
 		session?.start()
 	}
 
@@ -478,6 +491,7 @@ class PlayerActivity : ComponentActivity() {
 		main.removeCallbacksAndMessages(null)
 		reporter?.stopped()
 		session?.stop()
+		FilmLog.finish(if (isFinishing) "closed" else "away")
 		askedAt = 0 // time away isn't waiting
 		mediaSession?.release()
 		mediaSession = null

@@ -1,7 +1,9 @@
 package app.thelauncher.diag
 
 import android.app.ActivityManager
+import android.content.ComponentCallbacks2
 import android.content.Context
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Process
 import android.os.SystemClock
@@ -10,6 +12,8 @@ import app.thelauncher.net.Http
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -28,7 +32,9 @@ import java.util.concurrent.Executors
  * - A rolling log (warnings, errors and the launcher's own info lines), at most ~1 MB, that
  *   survives restarts (logcat doesn't).
  * - Daily summaries kept [KEEP_DAYS] days: counters (feature use, crashes, network failures per
- *   service), timings (start time) and gauges (memory), plus frame smoothness from JankStats.
+ *   service), timings (start time, every service's answers) and gauges (memory), plus frame smoothness
+ *   from JankStats and why the app stopped ([Exits]).
+ * - How each film played ([FilmLog]), one line per film, kept as long.
  *
  * Everything is written on one background thread; calls from the UI only enqueue.
  */
@@ -64,16 +70,35 @@ object Diagnostics {
 		io.execute {
 			load(day)
 			prune()
+			// Switched off, or gone, in the middle of a film: what was known by then.
+			File(d, FILM_NOW).takeIf { it.exists() }?.let { f -> runCatching { addFilm(f.readText()) }; f.delete() }
 		}
 		Timber.plant(FileTree())
 		count("process_start")
+		io.execute { Exits.count(context.applicationContext) }
+		context.applicationContext.registerComponentCallbacks(Tight)
+	}
+
+	/** Android asking for memory back while we're on the screen; a TV that does this often is short of it. */
+	@Suppress("OVERRIDE_DEPRECATION")
+	private object Tight : ComponentCallbacks2 {
+		// 10 and 15: running low and critical (Android 13 and older say so), 80: next in line to be closed.
+		override fun onTrimMemory(level: Int) { if (level == 10 || level == 15 || level == 80) count("memory_tight:$level:$screen") }
+		override fun onLowMemory() = count("memory_low:$screen")
+		override fun onConfigurationChanged(newConfig: Configuration) = Unit
 	}
 
 	// ---- Recording ------------------------------------------------------------------------
 
-	fun count(name: String, by: Long = 1) = record(name) { it.count += by; it.sum += by }
+	fun count(name: String, by: Long = 1) {
+		FilmLog.heard(name)
+		record(name) { it.count += by; it.sum += by }
+	}
 
-	fun timing(name: String, ms: Long) = record(name) { it.count++; it.sum += ms; it.max = maxOf(it.max, ms) }
+	fun timing(name: String, ms: Long) {
+		FilmLog.heard(name, ms)
+		record(name) { it.count++; it.sum += ms; it.max = maxOf(it.max, ms) }
+	}
 
 	fun gauge(name: String, value: Long) = timing(name, value)
 
@@ -94,13 +119,19 @@ object Diagnostics {
 
 	/** Smoothness of a screen; its name is [panel]. Keep the result as long as the screen lives. */
 	fun watchFrames(window: android.view.Window): Any? =
-		runCatching { androidx.metrics.performance.JankStats.createAndTrack(window) { frame(it.isJank) } }.getOrNull()
+		runCatching { androidx.metrics.performance.JankStats.createAndTrack(window) { frame(it) } }.getOrNull()
 
 	/** Write now: a TV is often switched off at the wall. */
 	fun save() = io.execute { flush(force = true) }
 
+	/** The same, and wait for it. Not on the main thread. */
+	internal fun saveNow() { io.submit(Runnable { flush(force = true) }).get() }
+
 	/** From JankStats, per frame: cheap (no allocation), summarised into the day. */
-	fun frame(isJank: Boolean) {
+	fun frame(data: androidx.metrics.performance.FrameData) {
+		val isJank = data.isJank
+		// Long enough to look stuck (Android's own limit for a "frozen" frame).
+		if (data.frameDurationUiNanos > 700_000_000L) timing("frozen_ms:$screen", data.frameDurationUiNanos / 1_000_000)
 		synchronized(this) {
 			frames++
 			if (isJank) jankyFrames++
@@ -126,6 +157,27 @@ object Diagnostics {
 			change(today.getOrPut(name) { Stat() })
 			flush(force = false)
 		}
+	}
+
+	// ---- Films ----------------------------------------------------------------------------
+
+	internal fun filmNow(record: () -> String) = io.execute { dir?.let { d -> runCatching { File(d, FILM_NOW).replace(record()) } } }
+
+	internal fun filmDone(record: String) = io.execute {
+		runCatching { addFilm(record) }
+		dir?.let { File(it, FILM_NOW).delete() }
+	}
+
+	private fun addFilm(record: String) {
+		val f = dir?.let { File(it, "films-${LocalDate.now()}.jsonl") } ?: return
+		if (record.isNotBlank() && f.length() < MAX_LOG_BYTES) f.appendText(record.replace('\n', ' ') + "\n")
+	}
+
+	/** Written beside it first: a TV switched off at the wall in this moment keeps the old file. */
+	private fun File.replace(text: String) {
+		val fresh = File(path + ".new")
+		fresh.writeText(text)
+		if (!fresh.renameTo(this)) writeText(text)
 	}
 
 	// ---- Storage --------------------------------------------------------------------------
@@ -176,7 +228,7 @@ object Diagnostics {
 				}
 			}
 		}
-		runCatching { f.writeText(Http.json.encodeToString(serializer, today)) }
+		runCatching { f.replace(Http.json.encodeToString(serializer, today)) }
 	}
 
 	/** Called by the crash handler on the crashing thread (the process dies next): count and write now. */
@@ -190,8 +242,17 @@ object Diagnostics {
 	private fun prune() {
 		val d = dir ?: return
 		val oldest = LocalDate.now().minusDays(KEEP_DAYS).toString()
-		d.listFiles { f -> f.name.startsWith("day-") && f.name.removePrefix("day-").removeSuffix(".json") < oldest }?.forEach { it.delete() }
+		d.listFiles { f -> DATED.any(f.name::startsWith) && f.name.substringAfter('-').take(10) < oldest }?.forEach { it.delete() }
 	}
+
+	internal const val OURS = "app.thelauncher."
+	private const val FILM_NOW = "film-now.json"
+	private val DATED = listOf("day-", "films-")
+
+	/** Class, method and line in our own code. A released app has short method names; read-reports.py turns them back. */
+	internal fun place(stack: Array<StackTraceElement>): String? =
+		stack.firstOrNull { it.className.startsWith(OURS) && !it.className.startsWith(OURS + "diag.") }
+			?.let { "${it.className.removePrefix(OURS)}.${it.methodName}:${it.lineNumber}" }
 
 	// ---- Log file -------------------------------------------------------------------------
 
@@ -216,11 +277,8 @@ object Diagnostics {
 			}
 		}
 
-		/** "@HeroRepository.kt:120": the first frame in our own code, so a warning says where it came from. */
-		private fun where(t: Throwable): String {
-			val f = t.stackTrace.firstOrNull { it.className.startsWith("app.thelauncher.") && !it.className.startsWith("app.thelauncher.diag.") } ?: return ""
-			return "@" + (f.fileName ?: f.className.substringAfterLast('.')) + ":" + f.lineNumber
-		}
+		/** "@hero.HeroRepository.a:120": the first frame in our own code, so a warning says where it came from. */
+		private fun where(t: Throwable): String = place(t.stackTrace)?.let { "@$it" } ?: ""
 
 		private fun append(line: String) {
 			val d = dir ?: return
@@ -232,6 +290,13 @@ object Diagnostics {
 		}
 	}
 
+	/** One film a line; a line that was cut off is left out. */
+	internal fun filmsIn(f: File): JsonArray = buildJsonArray {
+		runCatching { f.readLines() }.getOrDefault(emptyList()).forEach { line ->
+			runCatching { Http.json.parseToJsonElement(line) as JsonObject }.getOrNull()?.let { add(it) }
+		}
+	}
+
 	// ---- Export ---------------------------------------------------------------------------
 
 	/** Everything as one JSON document: device, daily summaries, the recent log. */
@@ -240,7 +305,8 @@ object Diagnostics {
 	private fun exportNow(versionName: String): String {
 		flush(force = true)
 		val d = dir ?: return "{}"
-		val days = d.listFiles { f -> f.name.startsWith("day-") }.orEmpty().sortedBy { it.name }
+		val days = d.listFiles { f -> f.name.startsWith("day-") && f.name.endsWith(".json") }.orEmpty().sortedBy { it.name }
+		val films = d.listFiles { f -> f.name.startsWith("films-") }.orEmpty().sortedBy { it.name }
 		val log = (File(d, "log.1.txt").takeIf { it.exists() }?.readLines().orEmpty() + File(d, "log.txt").takeIf { it.exists() }?.readLines().orEmpty())
 			.takeLast(1500)
 		return buildJsonObject {
@@ -253,6 +319,7 @@ object Diagnostics {
 					put(f.name.removePrefix("day-").removeSuffix(".json"), runCatching { Http.json.parseToJsonElement(f.readText()) }.getOrDefault(JsonPrimitive("unreadable")))
 				}
 			})
+			put("films", buildJsonObject { films.forEach { f -> put(f.name.removePrefix("films-").removeSuffix(".jsonl"), filmsIn(f)) } })
 			put("log", buildJsonArray { log.forEach { add(JsonPrimitive(it)) } })
 		}.toString()
 	}

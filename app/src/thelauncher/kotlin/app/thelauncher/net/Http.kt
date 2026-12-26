@@ -34,12 +34,17 @@ object Http {
 	 */
 	private inline fun <T> HttpURLConnection.answered(block: (HttpURLConnection) -> T): T {
 		var whole = false
+		val started = System.nanoTime()
 		try {
-			return block(this).also { whole = true }
+			return block(this).also { whole = true; answeredIn(url.host, started) }
 		} finally {
 			if (!whole) disconnect()
 		}
 	}
+
+	/** How long each service takes, answer included. */
+	private fun answeredIn(host: String, started: Long) =
+		app.thelauncher.diag.Diagnostics.timing("net_ms:" + app.thelauncher.diag.Diagnostics.publicHost(host), (System.nanoTime() - started) / 1_000_000)
 
 	/** Read while it arrives, for answers too big to hold as text. null: the server doesn't know it (404). */
 	suspend fun <T> read(url: String, headers: Map<String, String>, timeoutMs: Int, max: Long, block: (java.io.InputStream) -> T): T? = withContext(Dispatchers.IO) {
@@ -99,6 +104,7 @@ object Http {
 			java.net.URLEncoder.encode(k, "UTF-8") + "=" + java.net.URLEncoder.encode(v, "UTF-8")
 		}
 		val connection = URL(url).openConnection() as HttpURLConnection
+		val started = System.nanoTime()
 		try {
 			connection.connectTimeout = timeoutMs
 			connection.readTimeout = timeoutMs
@@ -110,7 +116,7 @@ object Http {
 			connection.outputStream.use { it.write(body.toByteArray()) }
 			val code = answer(connection)
 			val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-			code to (stream?.let(::readCapped) ?: "")
+			(code to (stream?.let(::readCapped) ?: "")).also { answeredIn(connection.url.host, started) }
 		} finally {
 			connection.disconnect()
 		}

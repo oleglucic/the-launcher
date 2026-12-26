@@ -128,7 +128,7 @@ class SettingsActivity : ComponentActivity() {
 		app.thelauncher.diag.Diagnostics.init(applicationContext)
 		app.thelauncher.diag.Diagnostics.count("settings_open")
 		// Smoothness of this screen too (its own window), counted as "settings".
-		jankStats = runCatching { androidx.metrics.performance.JankStats.createAndTrack(window) { app.thelauncher.diag.Diagnostics.frame(it.isJank) } }.getOrNull()
+		jankStats = runCatching { androidx.metrics.performance.JankStats.createAndTrack(window) { app.thelauncher.diag.Diagnostics.frame(it) } }.getOrNull()
 		hero.items // creates the shared hero repository, which refetches when settings change here
 		panelWindow(windowBlur, frost)
 		setContent {

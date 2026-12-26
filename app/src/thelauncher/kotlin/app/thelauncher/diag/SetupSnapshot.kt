@@ -68,6 +68,10 @@ object SetupSnapshot {
 			put("ram_mb", (context.getSystemService(android.app.ActivityManager::class.java)?.let { am ->
 				android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }.totalMem / (1024 * 1024)
 			} ?: 0L))
+			put("free_storage_mb", context.filesDir.usableSpace / (1024 * 1024))
+			context.getSystemService(android.net.ConnectivityManager::class.java)?.let { cm -> cm.getNetworkCapabilities(cm.activeNetwork) }?.let {
+				put("network", if (it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)) "cable" else "wifi")
+			}
 			put("abi", Build.SUPPORTED_ABIS.firstOrNull().orEmpty())
 		}
 	}.getOrDefault(JsonObject(emptyMap()))

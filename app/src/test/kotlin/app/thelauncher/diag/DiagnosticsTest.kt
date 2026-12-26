@@ -12,6 +12,13 @@ class DiagnosticsTest {
 	}
 
 	@Test
+	fun saysWhereAWarningCameFrom() {
+		fun at(name: String, line: Int) = StackTraceElement(name, "a", "SourceFile", line)
+		assertEquals("hero.HeroRepository.a:12", Diagnostics.place(arrayOf(at("java.net.Socket", 1), at("app.thelauncher.diag.Diagnostics", 2), at("app.thelauncher.hero.HeroRepository", 12))))
+		assertEquals(null, Diagnostics.place(arrayOf(at("java.net.Socket", 1))))
+	}
+
+	@Test
 	fun takesAddressesOutOfErrorTexts() {
 		assertEquals("Unexpected end from <address>", Diagnostics.withoutAddresses("Unexpected end from https://cdn.example.net/dl?token=abc"))
 		assertEquals("Unable to resolve <address>: No address", Diagnostics.withoutAddresses("Unable to resolve host \"my.example.net\": No address"))

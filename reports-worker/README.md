@@ -13,4 +13,7 @@ Setup (once):
 
 Analysis (JSON): `https://the-launcher-reports.<you>.workers.dev/export?token=<VIEW_TOKEN>&days=30`
 (optional `&kind=crash` or `&kind=summary`). Overview page: `/?token=<VIEW_TOKEN>`.
+As text, per TV and day, with every film: `python read-reports.py 7 --films`. Method names are
+shortened in released apps; each build's `mapping-<version>.txt.gz` (beside the APK) turns them back.
+Keep the ones of test builds in `~/the-launcher-mappings/`; those of releases are fetched by themselves.
 Direct SQL: `npx wrangler d1 execute the-launcher-reports --remote --command "SELECT ..."`.

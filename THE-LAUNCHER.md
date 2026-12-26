@@ -57,16 +57,22 @@ Preview now: `adb shell cmd dreams start-dreaming` (any key ends it).
 
 ## Diagnostics (local only)
 The launcher keeps a rolling log and daily summaries (start time, memory, smoothness, crashes,
-network failures, feature use) on the TV for 30 days. Nothing is sent anywhere. Get them via the
+network failures and answer times, why the app stopped, feature use) and one record per film played
+(quality, streams tried, stalls, sound, what went wrong when; never which film) on the TV for 30 days.
+Nothing is sent anywhere. Get them via the
 phone setup page (Diagnostics → Download), or over adb:
 ```
 adb shell am broadcast -a app.thelauncher.tv.CONFIG -n app.thelauncher.tv/app.thelauncher.config.ConfigReceiver --es diagnostics export
 adb pull /sdcard/Android/data/app.thelauncher.tv/files/diagnostics.json
+python reports-worker/read-reports.py --file diagnostics.json --films
 ```
+New code only has to count things (`Diagnostics.count` / `timing`): what the player, stream search,
+subtitles and network count lands on the film's timeline by itself.
 
 ### Anonymous reports (opt-in)
 Off on every TV until switched on in Launcher settings → Privacy. Then the launcher sends crash
-reports and one daily summary (no keys, titles, history, location or log text) to our own
+reports and one daily summary with how films played (no keys, titles, history, location or log text;
+after a film also the day so far, at most every two hours) to our own
 Cloudflare Worker (`reports-worker/`, address and key in the `REPORTS_URL` / `REPORTS_KEY` secrets).
 Without them the setting shows "not set up".
 

@@ -279,7 +279,7 @@ If a target is missed, simplify (fewer layers, shorter animations, precomputed b
 | Update fails | Keep current version, retry tomorrow, log reason in Settings → About |
 | Launcher crashes | Android falls back to the stock launcher only if it's still enabled, so keep it **disabled, not uninstalled**; the README has the recovery command |
 
-**Diagnostics:** no analytics. A local, size-capped log (last ~500 lines) viewable in Settings → About and pullable with `adb logcat`.
+**Diagnostics:** local and size-capped, 30 days (log, daily counts and timings, one record per film); sent only when the user turns reports on, never with titles, keys or addresses. See THE-LAUNCHER.md. Everything new is counted as part of building it.
 
 ---
 

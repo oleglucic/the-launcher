@@ -3,10 +3,17 @@ package app.thelauncher.images
 import android.app.ActivityManager
 import android.content.Context
 import androidx.core.content.getSystemService
+import app.thelauncher.diag.Diagnostics
+import coil.EventListener
 import coil.ImageLoader
+import coil.decode.DataSource
 import coil.decode.SvgDecoder
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import coil.network.HttpException
+import coil.request.ErrorResult
+import coil.request.ImageRequest
+import coil.request.SuccessResult
 
 /**
  * Our own Coil loader (upstream's has debug logging and default cache sizes). Sized for a
@@ -37,9 +44,27 @@ object Images {
 			}
 			// Badge packs are often drawings; asked only when a picture is one.
 			.components { add(SvgDecoder.Factory()) }
+			.eventListenerFactory { Arrival() }
 			.allowHardware(true)
 			.respectCacheHeaders(false) // TMDB/addon images are immutable per URL
 			.build()
+	}
+
+	/** For the reports: pictures that don't come, and how long those from the internet take. */
+	private class Arrival : EventListener {
+		private var started = 0L
+
+		override fun onStart(request: ImageRequest) { started = System.nanoTime() }
+
+		override fun onSuccess(request: ImageRequest, result: SuccessResult) {
+			if (result.dataSource == DataSource.NETWORK) Diagnostics.timing("image_ms", (System.nanoTime() - started) / 1_000_000)
+		}
+
+		override fun onError(request: ImageRequest, result: ErrorResult) {
+			val host = request.data.toString().takeIf { it.startsWith("http") }?.let { runCatching { java.net.URI(it).host }.getOrNull() } ?: return
+			val why = (result.throwable as? HttpException)?.response?.code ?: result.throwable.javaClass.simpleName
+			Diagnostics.count("image_fail:${Diagnostics.publicHost(host)}:$why")
+		}
 	}
 
 	@Volatile private var highRes: Boolean? = null

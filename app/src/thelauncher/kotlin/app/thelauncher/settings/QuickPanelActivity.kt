@@ -79,7 +79,7 @@ class QuickPanelActivity : ComponentActivity() {
 		noWindowAnimation(open = true)
 		Diagnostics.init(applicationContext)
 		Diagnostics.count("quick_open:" + (intent.getStringExtra(EXTRA_FROM) ?: "tile"))
-		jankStats = runCatching { androidx.metrics.performance.JankStats.createAndTrack(window) { Diagnostics.frame(it.isJank) } }.getOrNull()
+		jankStats = runCatching { androidx.metrics.performance.JankStats.createAndTrack(window) { Diagnostics.frame(it) } }.getOrNull()
 		panelWindow(windowBlur, frost)
 		val inputs = hdmiInputs()
 		Diagnostics.gauge("quick_inputs", inputs.size.toLong())

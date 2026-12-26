@@ -6,6 +6,7 @@ import androidx.core.content.edit
 import app.thelauncher.net.Http
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -27,9 +28,12 @@ import java.util.UUID
  * - crashes: exception type, message and stack trace (our code's frames), on the next start;
  * - once a day, the previous day's summary from [Diagnostics] (start time, memory, smoothness,
  *   crash and network-failure counts, feature counts);
+ *   While films are being watched also today's so far, at most every two hours;
  * - which features are on (on/off, counts, installed streaming apps: [SetupSnapshot]);
  * - where warnings come from (exception type + our file:line, as counts; no message text);
- * - how films played (quality, sound format, stalls, waiting times; never which film);
+ * - how each film played ([FilmLog]: hour, quality, sound format, decoder, stalls, waiting times, what
+ *   went wrong when; never which film);
+ * - why the app stopped, as Android tells it ([Exits]);
  * - app version, device model, Android version and a random install id (no account, no IP use).
  * Never sent: keys, tokens, addon URLs, titles, watch history, location, the log text.
  *
@@ -37,6 +41,9 @@ import java.util.UUID
  */
 object Reports {
 	private const val PREFS = "reports"
+	private const val SO_FAR_MS = 2 * 3_600_000L
+	/** The server takes 64 KB; some of it is for the rest of the report. */
+	internal const val MAX_BODY = 60_000
 
 	val available: Boolean get() = dsn() != null
 
@@ -71,8 +78,17 @@ object Reports {
 				val d = today.minusDays(back.toLong()).toString()
 				if (lastSent != null && d <= lastSent) continue
 				val day = File(context.filesDir, "diagnostics/day-$d.json")
-				if (day.exists()) send(target, summaryEvent(context, d, day.readText()))
+				if (day.exists()) send(target, summaryEvent(context, d, d, day.readText()))
 				p.edit { putString("summary_sent", d) }
+			}
+			// A film ended since: today's numbers now, not tomorrow. Tomorrow's report takes their place.
+			val d = today.toString()
+			val films = File(context.filesDir, "diagnostics/films-$d.jsonl").lastModified()
+			val now = System.currentTimeMillis()
+			if (films > p.getLong("so_far_sent", 0) && now - p.getLong("so_far_sent", 0) > SO_FAR_MS) {
+				Diagnostics.saveNow()
+				send(target, summaryEvent(context, d, "$d so far", File(context.filesDir, "diagnostics/day-$d.json").readText()))
+				p.edit { putLong("so_far_sent", now) }
 			}
 		}.onFailure { Timber.w(it, "Reports not sent; next time") }
 	}
@@ -104,10 +120,21 @@ object Reports {
 		})
 	}
 
-	private fun summaryEvent(context: Context, day: String, json: String): JsonObject {
+	private fun summaryEvent(context: Context, day: String, title: String, json: String): JsonObject {
 		val stats = runCatching { Http.json.parseToJsonElement(json) as JsonObject }.getOrDefault(JsonObject(emptyMap()))
 		// Today's setup next to the day's numbers (features on/off, counts, installed services).
-		return report(context, "summary", day, JsonObject(stats + ("setup" to SetupSnapshot.of(context))))
+		val body = JsonObject(stats + ("setup" to SetupSnapshot.of(context)))
+		val films = Diagnostics.filmsIn(File(context.filesDir, "diagnostics/films-$day.jsonl"))
+		return report(context, "summary", title, withFilms(body, films))
+	}
+
+	/** As many films as the server takes in one report, the latest ones first in line. */
+	internal fun withFilms(body: JsonObject, films: JsonArray): JsonObject {
+		if (films.isEmpty()) return body
+		var room = MAX_BODY - body.toString().length
+		val kept = films.reversed().takeWhile { room -= it.toString().length + 1; room >= 0 }.reversed()
+		val left = films.size - kept.size
+		return JsonObject(body + ("films" to JsonArray(kept)) + if (left > 0) mapOf("films_left_out" to JsonPrimitive(left)) else emptyMap())
 	}
 
 	// ---- Transport ------------------------------------------------------------------------

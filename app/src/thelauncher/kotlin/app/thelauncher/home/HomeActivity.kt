@@ -166,7 +166,7 @@ class HomeActivity : ComponentActivity() {
 			app.thelauncher.diag.Diagnostics.timing("home_open_ms", now - createdAt)
 		}
 		// Smoothness: Google's JankStats marks each frame that missed its deadline (cheap, local).
-		jankStats = runCatching { androidx.metrics.performance.JankStats.createAndTrack(window) { app.thelauncher.diag.Diagnostics.frame(it.isJank) } }.getOrNull()
+		jankStats = runCatching { androidx.metrics.performance.JankStats.createAndTrack(window) { app.thelauncher.diag.Diagnostics.frame(it) } }.getOrNull()
 
 		// Back on Home does nothing (All apps and move mode handle their own Back first).
 		onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {

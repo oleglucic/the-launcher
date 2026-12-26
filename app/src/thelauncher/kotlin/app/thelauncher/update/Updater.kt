@@ -58,6 +58,7 @@ class Updater(private val context: Context) {
 				putString(KEY_READY_SHA, sha)
 				putString(KEY_READY_VERSION, info.str("versionName"))
 			}
+			app.thelauncher.diag.Diagnostics.count("update_ready")
 			Timber.i("Update %s downloaded and verified", info.str("versionName"))
 		}.onFailure {
 			apk.delete()
@@ -224,6 +225,8 @@ class Updater(private val context: Context) {
 /** Install result from PackageInstaller. */
 class UpdateStatusReceiver : BroadcastReceiver() {
 	override fun onReceive(context: Context, intent: Intent) {
+		app.thelauncher.diag.Diagnostics.init(context.applicationContext)
+		app.thelauncher.diag.Diagnostics.count("update_status:" + intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999))
 		when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999)) {
 			PackageInstaller.STATUS_PENDING_USER_ACTION -> {
 				@Suppress("DEPRECATION")

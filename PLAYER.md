@@ -69,6 +69,8 @@ Nothing is remembered about a TV's failures: every film is judged fresh, and a f
 
 Everything can be turned off, and what is off costs nothing. Links and tokens never reach logs or reports.
 
+**What a film leaves behind** (`FilmLog`, `LegWatch`): one record without its title. How long it took to find and start, every stream tried (promised and real quality, decoder, how the sound went out, stalls, dropped pictures, sound running dry, the clock jumping against real time, memory, heat, speed) and a timeline of what happened when. Media3 does the counting (`PlaybackStatsListener`). Kept every minute, so a TV switched off at the wall still tells most of it.
+
 ## Measured on the VOX (0.8.12-test1, 22 December)
 
 - Broken first link: dropped, next film decoding about 1.8 s later.
