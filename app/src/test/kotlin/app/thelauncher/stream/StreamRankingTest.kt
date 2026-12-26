@@ -158,6 +158,8 @@ class StreamRankingTest {
 		assertEquals("extended", cut("Film One EXTENDED EDITION 2001 1080p.mkv"))
 		assertEquals("extended", cut("The Lord of the Rings - The Fellowship of the Ring (2001) EE (1080p BluRay x265).mkv"))
 		assertEquals("extended", cut("Film.2001.EXT.1080p.BluRay.mkv"))
+		assertEquals("extended", cut("The Lord of the Rings I The Fellowship of the Ring EXTENDED 2001 1080p x265.mkv"))
+		assertEquals("extended", cut("The.Lord.of.the.Rings.The.Fellowship.of.the.Ring.Extended.Editions.2001.1080p.mkv"))
 		assertNull(cut("EE.Film.2001.1080p.TrueHD.x264.mkv"))
 		assertEquals("director", cut("Aliens Directors Cut 1986 1080p BluRay.mkv"))
 		assertEquals("director", cut("Film.1998.Director's.Cut.1080p.mkv"))

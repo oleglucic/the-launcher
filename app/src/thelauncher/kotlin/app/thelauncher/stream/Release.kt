@@ -97,7 +97,7 @@ data class Release(
 		private val CUTS = listOf(
 			"director" to word("director\\W?s?\\W?(?:cut|edition|version)"),
 			"final" to word("final\\W?cut"),
-			"extended" to word("(?:extended|ultimate|special|assembly|rogue)\\W?(?:cut|edition|version)|redux"),
+			"extended" to word("(?:extended|ultimate|special|assembly|rogue)\\W?(?:cut|edition|version)s?|redux|extended(?=\\W{1,2}(?:19|20)\\d{2})"),
 			"uncut" to word("(?:uncut|unrated)\\W?(?:cut|edition|version)"),
 		)
 		/** One word alone can be part of a title ("Uncut Gems"): only after the year. */
