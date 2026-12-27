@@ -115,7 +115,7 @@
 	<string name="weather_sunrise">izlazak sunca</string>
 	<string name="weather_sunset">zalazak</string>
 	<string name="weather_thunderstorm">grmljavina</string>
-	<string name="weather_wrong_place_pick_yours_on">Pogrešno mesto? Izaberi svoje na stranici za podešavanje na telefonu (podešavanja za setl → QR).</string>
+	<string name="weather_wrong_place_pick_yours_on">pogrešno mesto? izaberi svoje na telefonu</string>
 	<string name="update_card_title">setl %1$s je spreman</string>
 	<string name="update_card_body">Kad pritisneš instaliraj sada, TV će još jednom tražiti potvrdu.</string>
 	<string name="update_card_install">instaliraj sada</string>

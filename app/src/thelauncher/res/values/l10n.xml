@@ -115,7 +115,7 @@
 	<string name="weather_sunrise">sunrise</string>
 	<string name="weather_sunset">sunset</string>
 	<string name="weather_thunderstorm">thunderstorm</string>
-	<string name="weather_wrong_place_pick_yours_on">Wrong place? Pick yours on the phone setup page (setl settings → QR).</string>
+	<string name="weather_wrong_place_pick_yours_on">wrong place? pick yours on the phone setup page</string>
 	<string name="update_card_title">setl %1$s is ready</string>
 	<string name="update_card_body">After you press install now, the TV asks once more to confirm.</string>
 	<string name="update_card_install">install now</string>
