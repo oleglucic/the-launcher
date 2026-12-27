@@ -372,8 +372,8 @@ class HomeActivity : ComponentActivity() {
 	override fun onNewIntent(intent: Intent) {
 		super.onNewIntent(intent)
 		if (safeMode) return
-		// Home pressed while already home: close All apps, back to the hero's main button.
-		homeFocusNonce.intValue++
+		// Home pressed while already home: close All apps, back to the hero's main button. A question stays.
+		if (nudgeCards == 0) homeFocusNonce.intValue++
 	}
 
 	/** The remote's search button, on TVs that pass it on. */

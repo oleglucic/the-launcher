@@ -32,6 +32,7 @@ import app.thelauncher.designsystem.component.PillButton
  */
 @Composable
 fun NudgeCard(title: String, body: String?, primary: String, onPrimary: () -> Unit, secondary: String, onDismiss: () -> Unit) {
+	androidx.compose.runtime.DisposableEffect(Unit) { nudgeCards++; onDispose { nudgeCards-- } }
 	val focus = remember { FocusRequester() }
 	BackHandler(onBack = onDismiss)
 	LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -52,3 +53,7 @@ fun NudgeCard(title: String, body: String?, primary: String, onPrimary: () -> Un
 		}
 	}
 }
+
+/** Questions on screen: Home must not take the focus from them. Main thread. */
+internal var nudgeCards = 0
+	private set
