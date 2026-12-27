@@ -1,12 +1,11 @@
 package app.thelauncher.title
 
+import app.thelauncher.designsystem.component.FactsRow
+import app.thelauncher.designsystem.component.FactGap
 import kotlinx.coroutines.delay
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.text.font.FontWeight
-import app.thelauncher.designsystem.endsAt
-import app.thelauncher.designsystem.rememberMinute
 import app.thelauncher.designsystem.component.SlidingPanel
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExitTransition
@@ -264,25 +263,19 @@ private fun Hero(details: TitleDetails, loaded: Boolean, visit: Int, onTitle: (T
 		var scores by remember(details) { mutableStateOf<List<String>>(emptyList()) }
 		LaunchedEffect(details) { scores = Repos.titles(context).scores(details) }
 		Spacer(Modifier.height(14.dp))
-		Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-			listOfNotNull(
-				details.certificate,
-				item.year,
-				item.genres.take(2).takeIf { it.isNotEmpty() }?.joinToString(", "),
-				item.runtime,
-				item.rating?.let { "IMDb $it" },
-			).forEach { BasicText(it, style = LauncherType.HeroMeta, maxLines = 1, color = { LauncherColors.TextPrimary.copy(alpha = 0.85f) }) }
-			// Only when the length is really known: an average of a series would be a guess.
-			val minute by rememberMinute()
-			val length = if (item.type == "movie") details.minutes ?: Durations.parse(item.runtime) else details.episode(next?.first, next?.second)?.minutes
-			val left = remember(item.id, length, watched, fromSimkl) { if (ours) Playback.leftMs(context, item.id, length) else null }
+		Row(horizontalArrangement = Arrangement.spacedBy(FactGap)) {
+			FactsRow(
+				listOfNotNull(
+					item.year,
+					item.genres.take(2).takeIf { it.isNotEmpty() }?.joinToString(", ")?.lowercase(L10n.dateLocale),
+					item.runtime,
+					details.certificate,
+				),
+				rating = item.rating,
+				modifier = Modifier.alignByBaseline(),
+			)
 			// At the end of the line, so nothing moves when they arrive.
-			AnimatedVisibility(scores.isNotEmpty(), enter = fadeIn(tween(ARRIVE_MS)), exit = ExitTransition.None) {
-				Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-					scores.forEach { BasicText(it, style = LauncherType.HeroMeta, maxLines = 1, color = { LauncherColors.TextPrimary.copy(alpha = 0.85f) }) }
-				}
-			}
-			if (left != null && loaded) BasicText(endsAt(context, minute, left), style = LauncherType.HeroMeta.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, color = { LauncherColors.TextPrimary })
+			AnimatedVisibility(scores.isNotEmpty(), Modifier.alignByBaseline(), enter = fadeIn(tween(ARRIVE_MS)), exit = ExitTransition.None) { FactsRow(scores, null) }
 		}
 		Spacer(Modifier.height(10.dp))
 		// Two lines to decide by; the longest text is under About.
@@ -326,7 +319,12 @@ private fun Hero(details: TitleDetails, loaded: Boolean, visit: Int, onTitle: (T
 					)
 				}
 			}
-			if (ours || nuvio || service != null) PillButton(L10n.tr(R.string.hero_trailer), { actions.trailer(item, details.trailer) })
+			if ((ours || nuvio || service != null) && details.trailer != null) IconSquareButton(
+				icon = LauncherIcons.Trailer,
+				contentDescription = L10n.tr(R.string.hero_trailer),
+				named = true,
+				onClick = { actions.trailer(item, details.trailer) },
+			)
 			list?.takeIf { it.available }?.let { state ->
 				IconSquareButton(
 					icon = LauncherIcons.MyList,
@@ -390,7 +388,13 @@ private fun WhatPlays(title: Title, loaded: Boolean) {
 		kotlinx.coroutines.delay(400) // passing through
 		// Always what Play would start at this moment: a slow source may still have something better.
 		try {
-			Repos.streamFinder(context).updates(title).collect { found -> found.ready.firstOrNull()?.let { badges = Badges.of(it.release, found.tv) } }
+			Repos.streamFinder(context).updates(title).collect { found -> 
+				found.ready.firstOrNull()?.let {
+					badges = Badges.of(it.release, found.tv)
+					// Home says the same the next time the title stands there.
+					app.thelauncher.hero.HomeBadges.keep(context, title.imdb, badges)
+				}
+			 }
 		} catch (e: CancellationException) { throw e } catch (e: Exception) { }
 	}
 	AnimatedVisibility(

@@ -163,7 +163,7 @@ One row, sources mixed by last watched, each card with a small app badge; each s
   SmartTube, TiviMate, Twitch, Crunchyroll, Paramount+, DAZN, Pluto…), built by
   `scripts/icons/build_icons.py` from Simple Icons (CC0) where available, same metrics as now.
   Unknown apps keep falling back to their own banner/icon.
-- ~~**Dock position:**~~ **Done 2026-12-21 (next build, test on TVs).** (phone page too) user picks top bar (compact) or below the hero (current), on the phone page.
+- ~~**Dock position:**~~ **Done 2026-12-21 (next build, test on TVs).** (phone page too) user picks top bar (compact) or below the hero (current), on the phone page. **Gone again 2026-12-27:** Home is one line about one title with the apps in one line under it, always; the setting and "where you left off" are removed (an old saved setup with them still loads).
 - **Fallback hero + "Watch on…":** Partly done 2026-12-21: "Popular on <service>" from the public Streaming Catalogs addon for installed apps, "Watch on" from those lists + TMDB watch providers (JustWatch, needs the TMDB key; attribution still to add in About). Opens the app's search, else the app. Still open: TMDB trending without an addon, real Top 10 lists (MDBList). Was: when no addon/recommendations are set up, the hero shows TMDB
   trending (or a list the user picks: popular, top rated, by genre, by streaming service).
   TMDB's watch-provider data (from JustWatch, per country) tells where each title streams; the

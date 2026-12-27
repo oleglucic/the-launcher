@@ -134,6 +134,13 @@ class StreamFinder(context: Context, private val torBox: TorBox) {
 		return now.found ?: throw (now.error ?: java.io.IOException("No source has answered"))
 	}
 
+	/** The best there is after [patience] or when all have answered, for a badge: the line isn't measured for it. */
+	suspend fun peek(title: Title, patience: Long): Found? {
+		var last: Found? = null
+		withTimeoutOrNull(patience) { follow(search(title, measure = false)).collect { last = it } }
+		return last
+	}
+
 	/** What's known now, and again each time a source adds to it, until all have answered. */
 	fun updates(title: Title): Flow<Found> = follow(search(title, measure = true))
 

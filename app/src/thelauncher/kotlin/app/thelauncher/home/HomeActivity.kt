@@ -52,7 +52,6 @@ class HomeActivity : ComponentActivity() {
 	private var safeMode = false
 	private var jankStats: androidx.metrics.performance.JankStats? = null
 	private val fullScreenHero = mutableStateOf(true)
-	private val dockBelowHero = mutableStateOf(false)
 	private val playerOn = mutableStateOf(false)
 	private val searchOn = mutableStateOf(false)
 	/** Counts the times the name arrives: when Home starts cold, and after a night's standby. */
@@ -268,7 +267,7 @@ class HomeActivity : ComponentActivity() {
 				}
 			}
 			val nowPlaying = session.let { s -> if (s is NowPlaying.Music && s.upNext.isEmpty() && webQueue.isNotEmpty()) s.copy(upNext = webQueue) else s }
-			val media = remember(heroItems, progress, simklState, nowPlaying, playerOn.value, searchOn.value) { HomeMedia(heroItems, model.hero.catalogLabel, progress, simklState, nowPlaying, playerOn.value, searchOn.value) }
+			val media = remember(heroItems, progress, simklState, nowPlaying, playerOn.value, searchOn.value) { HomeMedia(heroItems, progress, simklState, nowPlaying, playerOn.value, searchOn.value) }
 			LauncherTheme {
 				androidx.compose.foundation.layout.Box {
 				HomeRoot(
@@ -280,7 +279,6 @@ class HomeActivity : ComponentActivity() {
 					homeFocusNonce = homeFocusNonce.intValue,
 					actions = actions,
 					fullScreenHero = fullScreenHero.value,
-					dockBelowHero = dockBelowHero.value,
 					arrive = arrive.intValue,
 				)
 				if (psCard && updateOffer.value == null) {
@@ -346,7 +344,6 @@ class HomeActivity : ComponentActivity() {
 		}
 		app.thelauncher.config.LauncherConfig(applicationContext).let {
 			fullScreenHero.value = it.fullScreenHero
-			dockBelowHero.value = it.dockBelowHero
 			searchOn.value = it.search
 			playerOn.value = app.thelauncher.player.Playback.ready(this)
 			// TizenTube as YouTube: the YouTube button remap follows the setting (when allowed).

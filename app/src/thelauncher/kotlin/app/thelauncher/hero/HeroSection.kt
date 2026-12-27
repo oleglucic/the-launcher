@@ -1,5 +1,9 @@
 package app.thelauncher.hero
 
+import app.thelauncher.designsystem.component.FactsRow
+import kotlinx.coroutines.withTimeoutOrNull
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.em
 import app.thelauncher.home.seatSpot
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.AnimatedContent
@@ -13,7 +17,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -51,7 +54,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.thelauncher.designsystem.LauncherColors
 import app.thelauncher.designsystem.LauncherMotion
-import app.thelauncher.designsystem.LauncherSpacing
 import app.thelauncher.designsystem.LauncherType
 import app.thelauncher.designsystem.component.CarouselDots
 import app.thelauncher.designsystem.component.IconSquareButton
@@ -62,9 +64,6 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import kotlinx.coroutines.delay
 
-/** Darkening at the left edge, behind the hero title and the clock. */
-const val LEFT_SCRIM = 0.82f
-
 /** When a key was last pressed, for the screensaver; never triggers recomposition. */
 class Idle {
 	var lastInputAt: Long = 0L
@@ -72,7 +71,7 @@ class Idle {
 
 /**
  * Full-bleed backdrop behind the top of Home: the hero's textless backdrop, crossfading
- * (~600 ms) between slides, fading to pure black at the left (behind the text) and bottom.
+ * (~600 ms) between slides, with its shade already in it.
  */
 @Composable
 fun HeroBackdrop(item: HeroItem?, modifier: Modifier = Modifier, dusk: Float = 0f) {
@@ -116,113 +115,78 @@ fun HeroBackdrop(item: HeroItem?, modifier: Modifier = Modifier, dusk: Float = 0
 /** What's left of the picture's red, green and blue at night. */
 private val EVENING = Color(0.82f, 0.74f, 0.64f)
 
+/** Its line on Home: the middle is here, and it is never higher. */
+private val LineHeight = 120.dp
+
 /**
- * Text and buttons of the title on Home. It stays until someone comes back from elsewhere; Left and
- * Right at the ends of the button row go through the others. [leftOff]: this one was stopped halfway.
+ * The title on Home, one line that reads like a sentence: its name, what it is about, play. It stays
+ * until someone comes back from elsewhere; Right from play and Left from info go through the others.
  */
 @Composable
 fun HeroContent(
 	items: List<HeroItem>,
 	index: Int,
 	onIndexChange: (Int) -> Unit,
-	catalogLabel: String,
-	minute: Long,
 	mainButtonFocus: FocusRequester,
 	onPlay: (HeroItem) -> Unit,
 	onInfo: (HeroItem) -> Unit,
-	onDownFromButtons: () -> Boolean,
+	onDown: () -> Boolean,
 	modifier: Modifier = Modifier,
 	playerOn: Boolean = false,
-	leftOff: app.thelauncher.player.Watched? = null,
 ) {
 	val item = items.getOrNull(index)
 	val context = LocalContext.current
 	// Our own player, once it's set up: "Resume" when this title was started.
 	val watched by remember { app.thelauncher.home.Repos.history(context).items }.collectAsState()
 	val started = remember(item?.id, playerOn, watched) { playerOn && item != null && app.thelauncher.player.Playback.resumePoint(context, item.id)?.started == true }
-	// A series: only once its episode was begun, for then its length is known.
-	val left = remember(item?.id, item?.runtime, watched, playerOn) {
-		if (item == null) null
-		else app.thelauncher.player.Playback.leftMs(context, item.id, if (item.type == "movie") app.thelauncher.designsystem.Durations.parse(item.runtime) else null)
-	}
-	val ends = remember(left, minute) { left?.let { app.thelauncher.designsystem.endsAt(context, minute, it) } }
 	// The marks say where you are while you go through the titles, then leave.
 	var steps by remember { mutableIntStateOf(0) }
 	var marks by remember { mutableStateOf(false) }
 	LaunchedEffect(steps) { if (steps > 0) { marks = true; delay(3_000); marks = false } }
 	val marksShown = animateFloatAsState(if (marks) 1f else 0f, tween(LauncherMotion.HeroTextOut), label = "marks")
-	var kept by remember { mutableStateOf(false) }
-	LaunchedEffect(HomeTitle.keptUntil) {
-		val rest = HomeTitle.keptUntil - android.os.SystemClock.elapsedRealtime()
-		if (rest > 0) { kept = true; app.thelauncher.diag.Diagnostics.count("home_kept_at"); delay(rest); kept = false }
+	// The words wait for the logo: they stand beside its real width and never move afterwards.
+	var stands by remember { mutableStateOf<HeroItem?>(null) }
+	LaunchedEffect(item) {
+		if (item != null && stands?.id != item.id && !HomeTitle.logoReady(item)) withTimeoutOrNull(900) { HomeTitle.logo(context, item) }
+		stands = item
+		// The next one either way is ready when it's asked for.
+		if (steps > 0 && items.size > 1) for (by in listOf(1, items.size - 1)) HomeTitle.logo(context, items[(index + by) % items.size])
 	}
+	LaunchedEffect(Unit) { HomeBadges.pictures(context) }
+	val now = if (item != null && HomeTitle.unseen && HomeTitle.logoReady(item)) item else stands
 
-	Column(modifier) {
-		// Title (logo artwork or serif title), meta and description crossfade + rise, staggered.
-		AnimatedContent(
-			targetState = item,
-			transitionSpec = {
-				// Gentle: the old text fades out softly, the new one rises a few dp after a beat.
-				if (HomeTitle.unseen) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
-				else (fadeIn(tween(LauncherMotion.HeroTextIn, delayMillis = LauncherMotion.Stagger, easing = LauncherMotion.EaseOut)) +
-					slideInVertically(tween(LauncherMotion.HeroTextIn, delayMillis = LauncherMotion.Stagger, easing = LauncherMotion.EaseOut)) { it / 28 }) togetherWith
-					fadeOut(tween(LauncherMotion.HeroTextOut, easing = LauncherMotion.EaseInOut))
-			},
-			label = "heroText",
-		) { shown ->
-			Column {
-				if (leftOff != null) {
-					BasicText(
-						if (kept) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.home_kept_at, app.thelauncher.media.time(leftOff.positionMs)) else app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.home_where_you_left_off),
-						style = LauncherType.Label,
-						color = { LauncherColors.TextSecondary },
-					)
-					Spacer(Modifier.height(6.dp))
-				}
-				Box(Modifier.height(96.dp).widthIn(max = if (shown?.logoUrl != null) 300.dp else 460.dp), contentAlignment = Alignment.BottomStart) {
-					HeroTitle(shown, 72.dp)
-				}
-				Spacer(Modifier.height(14.dp))
-				val meta = if (leftOff != null) listOfNotNull(
-					leftOff.season?.let { "S$it E${leftOff.episode}" },
-					app.thelauncher.player.Playback.timeLeft(leftOff.durationMs - leftOff.positionMs),
-				) else listOfNotNull(
-					shown?.year,
-					shown?.genres?.takeIf { it.isNotEmpty() }?.joinToString(", "),
-					shown?.runtime,
-					shown?.rating?.let { if (shown.ratingSource == "tmdb") "TMDB $it" else "IMDb $it" },
-				)
-				Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-					meta.forEach { BasicText(it, style = LauncherType.HeroMeta, color = { LauncherColors.TextPrimary.copy(alpha = 0.85f) }) }
-					if (ends != null) BasicText(ends, style = LauncherType.HeroMeta.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = { LauncherColors.TextPrimary })
-				}
-				if (leftOff == null) Spacer(Modifier.height(8.dp))
-				if (leftOff == null) BasicText(
-					shown?.description.orEmpty(),
-					Modifier.width(470.dp).heightIn(min = 40.dp),
-					style = LauncherType.Body,
-					color = { LauncherColors.TextSecondary },
-					maxLines = 2,
-					overflow = TextOverflow.Ellipsis,
-				)
-			}
-		}
-		Spacer(Modifier.height(16.dp))
-		Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LauncherSpacing.Medium)) {
-			fun Modifier.carouselKeys(isFirst: Boolean, isLast: Boolean) = onPreviewKeyEvent { e ->
-				if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-				when {
-					e.key == Key.DirectionLeft && isFirst && items.size > 1 -> { steps++; onIndexChange((index - 1 + items.size) % items.size); true }
-					e.key == Key.DirectionRight && isLast && items.size > 1 -> { steps++; onIndexChange((index + 1) % items.size); true }
-					e.key == Key.DirectionDown -> onDownFromButtons()
-					else -> false
-				}
-			}
+	Box(modifier.fillMaxWidth().height(LineHeight)) {
+		Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+			AnimatedContent(
+				targetState = now,
+				modifier = Modifier.weight(1f),
+				contentKey = { it?.id },
+				contentAlignment = Alignment.CenterStart,
+				transitionSpec = {
+					// Gentle: the old text fades out softly, the new one rises a few dp after a beat.
+					(if (HomeTitle.unseen) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+					else (fadeIn(tween(LauncherMotion.HeroTextIn, delayMillis = LauncherMotion.Stagger, easing = LauncherMotion.EaseOut)) +
+						slideInVertically(tween(LauncherMotion.HeroTextIn, delayMillis = LauncherMotion.Stagger, easing = LauncherMotion.EaseOut)) { it / 28 }) togetherWith
+						fadeOut(tween(LauncherMotion.HeroTextOut, easing = LauncherMotion.EaseInOut))) using null
+				},
+				label = "heroText",
+			) { shown -> if (shown != null) Row(Modifier.height(LineHeight), verticalAlignment = Alignment.CenterVertically) { Sentence(shown) } }
 			// Two buttons only. Play: one app, picked by the "Play button" setting (installed
 			// streaming app that has the title, or Nuvio; the trailer when neither). Info: the
 			// title's page in Nuvio when it's installed, else our own info card (with a QR to
 			// the title's page for the phone). Streaming apps can't open a title's page from
 			// outside, so the info button never goes to them.
+			val infoFocus = remember { FocusRequester() }
+			fun Modifier.keys(left: () -> Unit, right: () -> Unit) = onPreviewKeyEvent { e ->
+				if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+				when (e.key) {
+					Key.DirectionLeft -> { left(); true }
+					Key.DirectionRight -> { right(); true }
+					Key.DirectionDown -> onDown()
+					else -> false
+				}
+			}
+			fun step(by: Int) { if (items.size > 1) { steps++; onIndexChange((index + by + items.size) % items.size) } }
 			val nuvio = remember(items) { Trailers.nuvioInstalled(context) }
 			val playButton = remember(items) { app.thelauncher.config.LauncherConfig(context).playButton }
 			val service = item?.watchOn?.takeIf { playButton != "nuvio_only" }
@@ -230,49 +194,12 @@ fun HeroContent(
 			val useService = service != null && serviceName != null && (playButton == "service" || !nuvio)
 			var infoFor by remember { mutableStateOf<HeroItem?>(null) }
 			var menuFor by remember { mutableStateOf<HeroItem?>(null) }
-			Box {
-			PillButton(
-				text = when {
-					playerOn -> app.thelauncher.designsystem.L10n.tr(if (started) nl.ndat.tvlauncher.R.string.title_resume else nl.ndat.tvlauncher.R.string.title_play)
-					useService -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.hero_watch_on, serviceName!!)
-					nuvio -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.hero_play_in_nuvio)
-					else -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.hero_trailer)
-				},
-				onClick = {
-					item?.let {
-						when {
-							playerOn -> onPlay(it)
-							useService -> {
-								app.thelauncher.diag.Diagnostics.count("hero_watch_on")
-								HeroTaste.record(context, it)
-								app.thelauncher.sources.StreamingServices.open(context, service!!, it.title)
-							}
-							nuvio -> onPlay(it)
-							else -> Trailers.open(context, it)
-						}
-					}
-				},
-				icon = LauncherIcons.Play,
-				onLongClick = if (playerOn) ({ menuFor = item }) else null,
-				modifier = Modifier.focusRequester(mainButtonFocus).seatSpot().carouselKeys(isFirst = true, isLast = false),
-			)
-			menuFor?.let { title ->
-				val close = { menuFor = null }
-				fun go(intent: android.content.Intent) { close(); runCatching { context.startActivity(intent) } }
-				app.thelauncher.allapps.AppMenu(
-					title = null,
-					entries = buildList {
-						add(app.thelauncher.allapps.MenuEntry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.title_start_over)) { go(app.thelauncher.player.Playback.intent(context, title, fromStart = true)) })
-						add(app.thelauncher.allapps.MenuEntry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.title_versions)) { go(app.thelauncher.title.TitleActivity.intent(context, title, versions = true)) })
-						if (nuvio) add(app.thelauncher.allapps.MenuEntry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.title_open_in_nuvio)) { go(NuvioLinks.details(title.type, title.id)) })
-					},
-					onDismiss = close,
-				)
-			}
-			}
+			// 24 between the story and the sign, which stands in the middle of its place.
+			Spacer(Modifier.width(15.dp))
 			IconSquareButton(
 				icon = LauncherIcons.Info,
-				contentDescription = app.thelauncher.designsystem.L10n.tr(if (nuvio && !playerOn) nl.ndat.tvlauncher.R.string.hero_more_info_in_nuvio else nl.ndat.tvlauncher.R.string.hero_more_info),
+				contentDescription = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.home_info),
+				bare = true,
 				onClick = {
 					item?.let {
 						if (playerOn || nuvio) onInfo(it) else {
@@ -281,26 +208,103 @@ fun HeroContent(
 						}
 					}
 				},
-				modifier = Modifier.carouselKeys(isFirst = false, isLast = true),
+				modifier = Modifier.focusRequester(infoFocus).keys(left = { step(-1) }, right = { runCatching { mainButtonFocus.requestFocus() } }),
 			)
-			infoFor?.let { shown -> InfoCard(shown) { infoFor = null } }
-			Spacer(Modifier.weight(1f))
-			if (items.size > 1) {
-				// The catalog the current title comes from (mixed catalogs: changes per slide).
-				// Fades with the title when the slide changes catalog.
-				Crossfade(
-					targetState = if (leftOff != null) null else (item?.catalog ?: catalogLabel.takeIf { it.isNotBlank() })?.let(::catalogName),
-					animationSpec = tween(LauncherMotion.HeroTextIn, easing = LauncherMotion.EaseInOut),
-					label = "catalogLabel",
-				) { label ->
-					if (label != null) BasicText(label, style = LauncherType.Label, color = { LauncherColors.TextTertiary })
+			infoFor?.let { title -> InfoCard(title) { infoFor = null } }
+			Spacer(Modifier.width(8.dp))
+			Box {
+				PillButton(
+					text = when {
+						playerOn -> app.thelauncher.designsystem.L10n.tr(if (started) nl.ndat.tvlauncher.R.string.title_resume else nl.ndat.tvlauncher.R.string.title_play)
+						useService -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.hero_watch_on, serviceName!!)
+						nuvio -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.hero_play_in_nuvio)
+						else -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.hero_trailer)
+					},
+					onClick = {
+						item?.let {
+							when {
+								playerOn -> onPlay(it)
+								useService -> {
+									app.thelauncher.diag.Diagnostics.count("hero_watch_on")
+									HeroTaste.record(context, it)
+									app.thelauncher.sources.StreamingServices.open(context, service!!, it.title)
+								}
+								nuvio -> onPlay(it)
+								else -> Trailers.open(context, it)
+							}
+						}
+					},
+					icon = LauncherIcons.Play,
+					onLongClick = if (playerOn) ({ menuFor = item }) else null,
+					modifier = Modifier.focusRequester(mainButtonFocus).seatSpot().keys(left = { runCatching { infoFocus.requestFocus() } }, right = { step(1) }),
+				)
+				menuFor?.let { title ->
+					val close = { menuFor = null }
+					fun go(intent: android.content.Intent) { close(); runCatching { context.startActivity(intent) } }
+					app.thelauncher.allapps.AppMenu(
+						title = null,
+						entries = buildList {
+							add(app.thelauncher.allapps.MenuEntry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.title_start_over)) { go(app.thelauncher.player.Playback.intent(context, title, fromStart = true)) })
+							add(app.thelauncher.allapps.MenuEntry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.title_versions)) { go(app.thelauncher.title.TitleActivity.intent(context, title, versions = true)) })
+							if (nuvio) add(app.thelauncher.allapps.MenuEntry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.title_open_in_nuvio)) { go(NuvioLinks.details(title.type, title.id)) })
+						},
+						onDismiss = close,
+					)
 				}
-				Spacer(Modifier.width(LauncherSpacing.Medium))
-				CarouselDots(count = items.size, selected = index, modifier = Modifier.graphicsLayer { alpha = marksShown.value })
+			}
+		}
+		if (items.size > 1) CarouselDots(count = items.size, selected = index, modifier = Modifier.align(Alignment.TopEnd).padding(top = 20.dp).graphicsLayer { alpha = marksShown.value })
+	}
+}
+
+/** The name, and beside its real width what it is about. */
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.Sentence(item: HeroItem) {
+	val context = LocalContext.current
+	// As it was when the title came: nothing is added while someone is looking.
+	val badges = remember(item.id) { HomeBadges.of(context, item.id) }
+	var logoFailed by remember(item.logoUrl) { mutableStateOf(false) }
+	if (item.logoUrl != null && !logoFailed) AsyncImage(
+		model = logoRequest(context, item.logoUrl),
+		imageLoader = Images.loader(context),
+		contentDescription = item.title,
+		contentScale = ContentScale.Fit,
+		onError = { logoFailed = true },
+		modifier = Modifier.widthIn(max = 210.dp).heightIn(max = 72.dp),
+	) else BasicText(
+		item.title,
+		Modifier.widthIn(max = 210.dp).heightIn(max = 96.dp),
+		style = LauncherType.HeroTitle.copy(lineHeight = 1.1.em),
+		color = { LauncherColors.TextPrimary },
+		maxLines = 2,
+		overflow = TextOverflow.Ellipsis,
+		// A long name gets smaller before it's cut.
+		autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 20.sp, maxFontSize = LauncherType.HeroTitle.fontSize, stepSize = 1.sp),
+	)
+	Spacer(Modifier.width(36.dp))
+	androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f, fill = false).widthIn(max = 470.dp)) {
+		val measurer = androidx.compose.ui.text.rememberTextMeasurer(cacheSize = 0)
+		val width = constraints.maxWidth
+		val story = remember(item.description, width) {
+			wholeSentences(item.description.orEmpty()) { text ->
+				!measurer.measure(text, StoryStyle, maxLines = 2, constraints = androidx.compose.ui.unit.Constraints(maxWidth = width)).hasVisualOverflow
+			}
+		}
+		Column {
+			FactsRow(
+				listOfNotNull(item.genres.firstOrNull()?.lowercase(app.thelauncher.designsystem.L10n.dateLocale), item.runtime),
+				rating = item.rating?.takeIf { item.ratingSource != "tmdb" },
+				badges = badges,
+			)
+			if (story.isNotEmpty()) {
+				Spacer(Modifier.height(5.dp))
+				BasicText(story, style = StoryStyle, color = { LauncherColors.TextPrimary.copy(alpha = 0.72f) }, maxLines = 2, overflow = TextOverflow.Ellipsis)
 			}
 		}
 	}
 }
+
+private val StoryStyle = LauncherType.Body.copy(lineHeight = 22.sp)
 
 /** [fade]: a logo that has to be loaded first comes up softly. */
 @Composable
@@ -326,28 +330,6 @@ internal fun HeroTitle(item: HeroItem?, logoHeight: androidx.compose.ui.unit.Dp 
 internal fun logoRequest(context: android.content.Context, url: String, fade: Boolean = false): ImageRequest =
 	ImageRequest.Builder(context).data(Images.tmdbSized(context, url))
 		.size(if (Images.highRes(context)) 1000 else 500, if (Images.highRes(context)) 400 else 200).crossfade(if (fade) 260 else 0).build()
-
-/** Common catalog names (Cinemeta and most addons) in the UI language; others as the addon names them. */
-internal fun catalogName(name: String, serbian: Boolean = app.thelauncher.designsystem.L10n.serbian): String {
-	val sr = mapOf(
-		"Popular" to "Popularno", "Featured" to "Izdvojeno", "New" to "Novo", "Trending" to "U trendu",
-		"Top" to "Najbolje", "Top Rated" to "Najbolje ocenjeno", "Top Picks for You" to "Preporuke za tebe",
-		"Top picks for you" to "Preporuke za tebe", "Movies" to "Filmovi", "Series" to "Serije",
-	)
-	// Words of ours are small; an addon's own names stay as it writes them.
-	sr[name.trim()]?.let { return (if (serbian) it else name.trim()).lowercase() }
-	// "THE CORE" beside "Top picks for you" shouts: written like the others. Short names stay (HBO, TV).
-	if (name.any(Char::isLowerCase) || name.count(Char::isLetter) < 5) return name
-	return name.split(' ').map { word ->
-		when {
-			word in SHORT_NAMES || word.any(Char::isDigit) -> word
-			else -> word.lowercase()
-		}
-	}.joinToString(" ")
-}
-
-private val SHORT_NAMES = setOf("HBO", "BBC", "AMC", "ABC", "NBC", "CBS", "TV", "UK", "US", "USA", "DC", "MCU", "IMDB", "HDR")
-
 
 /** Page for a title on the phone: IMDb when known, else TMDB. */
 private fun phoneUrl(item: HeroItem): String = when {

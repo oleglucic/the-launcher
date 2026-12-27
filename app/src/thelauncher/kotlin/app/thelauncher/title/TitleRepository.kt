@@ -153,11 +153,12 @@ class TitleRepository(context: Context) {
 			brief = brief(texts),
 			story = texts.maxByOrNull { it.length },
 			tagline = extra?.tagline?.let(L10n::toLatin),
-			facts = facts(item.type == "movie", extra, meta),
+			facts = facts(item, extra, meta),
 		)
 	}
 
-	private fun facts(film: Boolean, extra: Extra?, meta: JsonObject?): List<Pair<Int, String>> {
+	private fun facts(item: HeroItem, extra: Extra?, meta: JsonObject?): List<Pair<Int, String>> {
+		val film = item.type == "movie"
 		val d = extra?.raw
 		val crew = (d?.get("credits") as? JsonObject).objects("crew")
 		fun crew(vararg jobs: String) = crew.filter { it.str("job") in jobs }.mapNotNull(::called)
@@ -170,6 +171,7 @@ class TitleRepository(context: Context) {
 		val to = if (d?.str("status") in ENDED) d?.str("last_air_date")?.take(4) else ""
 		return listOf(
 			(if (film) R.string.fact_director else R.string.fact_creator) to names(makers),
+			R.string.fact_rating to (meta?.str("imdbRating") ?: item.rating)?.let { L10n.tr(R.string.rating_source, it) },
 			R.string.fact_writers to names(crew("Screenplay", "Writer", "Story").ifEmpty { meta?.strings("writer").orEmpty() } - makers.toSet()),
 			R.string.fact_music to names(crew("Original Music Composer")),
 			(if (film) R.string.fact_released else R.string.fact_aired) to if (film) day(d?.str("release_date") ?: meta?.str("released")) else from?.let { if (to == it) it else "$it – ${to.orEmpty()}".trim() },

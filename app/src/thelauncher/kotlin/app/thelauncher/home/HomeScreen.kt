@@ -1,5 +1,8 @@
 package app.thelauncher.home
 
+import kotlinx.coroutines.launch
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -16,12 +19,10 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -42,9 +43,8 @@ import app.thelauncher.designsystem.LauncherMotion
 import app.thelauncher.designsystem.LauncherSpacing
 import app.thelauncher.designsystem.component.LauncherIcons
 import app.thelauncher.designsystem.component.PillButton
-import app.thelauncher.dock.Dock
+import app.thelauncher.dock.DockLine
 import app.thelauncher.dock.DockApp
-import app.thelauncher.dock.DockFocusRequest
 import app.thelauncher.hero.HeroBackdrop
 import app.thelauncher.hero.HeroContent
 import app.thelauncher.hero.HeroItem
@@ -93,7 +93,6 @@ interface HomeActions {
 @Immutable
 data class HomeMedia(
 	val hero: List<HeroItem> = emptyList(),
-	val heroLabel: String = "",
 	val continueWatching: List<ProgressItem> = emptyList(),
 	val simkl: SimklState = SimklState.Off,
 	/** Hero priority: Nuvio paused > Spotify playing > Top picks carousel. */
@@ -126,7 +125,6 @@ fun HomeRoot(
 	homeFocusNonce: Int,
 	actions: HomeActions,
 	fullScreenHero: Boolean = true,
-	dockBelowHero: Boolean = false,
 	/** Counts up each time the name should arrive before Home does. */
 	arrive: Int = 0,
 ) {
@@ -154,8 +152,6 @@ fun HomeRoot(
 	// Dock move mode: the live order while moving; committed on OK, dropped on Back.
 	var movingKey by remember { mutableStateOf<String?>(null) }
 	var moveOrder by remember { mutableStateOf<List<DockApp>?>(null) }
-	var dockFocus by remember { mutableStateOf<DockFocusRequest?>(null) }
-	var focusNonce by remember { mutableIntStateOf(0) }
 	fun startMove(key: String) {
 		movingKey = key
 		moveOrder = dock
@@ -168,12 +164,12 @@ fun HomeRoot(
 		requestWithRetry(heroFocus)
 	}
 	// The hero's main button replaces the stand-in when the catalog first arrives: focus it.
-	LaunchedEffect(media.hero.isNotEmpty() || HomeTitle.leftOff != null) {
+	LaunchedEffect(media.hero.isNotEmpty()) {
 		if (!allAppsOpen && movingKey == null) requestWithRetry(heroFocus)
 	}
 	LaunchedEffect(allAppsOpen) {
 		if (allAppsOpen) requestWithRetry(allAppsFocus)
-		else if (dockFocus == null) requestWithRetry(heroFocus)
+		else requestWithRetry(heroFocus)
 	}
 	BackHandler(enabled = allAppsOpen) { allAppsOpen = false }
 
@@ -265,12 +261,10 @@ fun HomeRoot(
 				onConnectSimkl = actions::connectSimkl,
 				actions = actions,
 				dock = moveOrder ?: dock,
-				items = items,
 				playStationOn = playStationOn,
 				weather = weather,
 				heroFocus = heroFocus,
 				movingKey = movingKey,
-				dockFocus = dockFocus,
 				onDockLongPress = ::startMove,
 				onDockMoveBy = { delta ->
 					moveOrder = moveOrder?.let { list ->
@@ -284,12 +278,11 @@ fun HomeRoot(
 					movingKey = null
 					moveOrder = null
 				},
-				onOpenAllApps = { dockFocus = null; allAppsOpen = true },
+				onOpenAllApps = { allAppsOpen = true },
 				onOpenNuvio = actions::openNuvio,
 				fullScreenHero = fullScreenHero,
 				weatherFocus = weatherFocus,
 				onOpenWeather = { weatherOpen = true; app.thelauncher.diag.Diagnostics.count("weather_panel") },
-				dockBelowHero = dockBelowHero,
 			)
 		}
 		if (allAppsReady || allAppsOpen || sliding) {
@@ -337,8 +330,8 @@ internal suspend fun requestWithRetry(requester: FocusRequester) {
 }
 
 /**
- * Home: top bar + dock, the hero (Top picks carousel over a full-bleed backdrop) and Continue
- * watching. Whatever is Home's last row, Down from it opens All apps.
+ * Home: one line about one title over its picture, one line of apps under it, and Continue watching
+ * below the edge until Down is pressed. Whatever is Home's last row, Down from it opens All apps.
  */
 @Composable
 private fun HomeContent(
@@ -351,12 +344,10 @@ private fun HomeContent(
 	onConnectSimkl: () -> Unit,
 	actions: HomeActions,
 	dock: List<DockApp>,
-	items: List<LauncherItem>,
 	playStationOn: Boolean,
 	weather: Weather?,
 	heroFocus: FocusRequester,
 	movingKey: String?,
-	dockFocus: DockFocusRequest?,
 	onDockLongPress: (String) -> Unit,
 	onDockMoveBy: (Int) -> Unit,
 	onDockMoveEnd: (Boolean) -> Unit,
@@ -365,11 +356,9 @@ private fun HomeContent(
 	fullScreenHero: Boolean,
 	weatherFocus: FocusRequester,
 	onOpenWeather: () -> Unit,
-	dockBelowHero: Boolean,
 ) {
 	// One title, which stays: see HomeTitle.
-	val left = HomeTitle.leftOff
-	val titles = remember(media.hero, left) { HomeTitle.titles(media.hero) }
+	val titles = media.hero
 	val heroIndex = titles.indexOfFirst { it.id == HomeTitle.shown }.coerceAtLeast(0)
 	val current = titles.getOrNull(heroIndex)
 	LaunchedEffect(current?.id) { current?.let { HomeTitle.seen(it.id) } }
@@ -412,40 +401,39 @@ private fun HomeContent(
 		lastHeroKind = heroKind
 		if (playing != NowPlaying.None || wasMedia) requestWithRetry(heroFocus)
 	}
-	val downFromHero = { if (!media.showsContinueRow && !dockBelowHero) { onOpenAllApps(); true } else false }
+	val scope = androidx.compose.runtime.rememberCoroutineScope()
+	val firstApp = remember { FocusRequester() }
 	val dockEntry = remember { FocusRequester() }
-	// Up from the music / paused-video hero: to the dock when it's on top, else to the top bar's weather.
-	val upToDock = {
-		val moved: Any? = runCatching { if (dockBelowHero) weatherFocus.requestFocus() else dockEntry.requestFocus() }.getOrNull()
-		if ((moved == null || moved == false) && media.search) actions.openSearch()
+	val firstCard = remember { FocusRequester() }
+	val row = androidx.compose.foundation.lazy.rememberLazyListState()
+	/** False when there is nobody to take the focus. */
+	fun focus(on: FocusRequester): Boolean {
+		val moved: Any? = runCatching { on.requestFocus() }.getOrNull()
+		return moved != null && moved != false
 	}
-	// Full-screen hero (Netflix / Apple TV pattern): at rest the hero fills the screen and only the
-	// top of Continue watching peeks in at the bottom; one Down slides the row up and dims the hero.
-	// Translation only (graphicsLayer), so the slide never recomposes.
-	val peek = fullScreenHero && playing == NowPlaying.None && (media.showsContinueRow || dockBelowHero)
+	// One way down: play, the apps, Continue watching from its first card, All apps.
+	val belowApps: () -> Unit = {
+		if (media.showsContinueRow) scope.launch { row.scrollToItem(0); requestWithRetry(firstCard) } else onOpenAllApps()
+	}
+	val downFromHero = { if (dock.isEmpty() || !focus(firstApp)) belowApps(); true }
+	// Up from the music / paused-video hero: the weather, else what lies above Home.
+	val upFromMedia = { if (!focus(weatherFocus) && media.search) actions.openSearch() }
+	// At rest only the title's line and the apps are there; Continue watching waits below the edge. On the
+	// apps everything rises until it shows, in it until it is whole. Translation only, never recomposes.
+	val line = playing == NowPlaying.None
 	var rowFocused by remember { mutableStateOf(false) }
-	var bigDockFocused by remember { mutableStateOf(false) }
-	// Heights of what sits under the hero, measured, so each Down reveals exactly the next section.
-	var dockBlockPx by remember { mutableIntStateOf(0) }
-	var rowBlockPx by remember { mutableIntStateOf(0) }
-	val density = androidx.compose.ui.platform.LocalDensity.current
-	val shiftPx = if (!peek) 0f else with(density) {
-		val peekPx = PeekVisible.toPx()
-		when {
-			rowFocused -> 0f
-			// Apps up, Continue watching peeking below them.
-			bigDockFocused -> (rowBlockPx - peekPx).coerceAtLeast(0f)
-			// At rest: only the top of the first section below the hero shows.
-			dockBelowHero -> (rowBlockPx + dockBlockPx - peekPx).coerceAtLeast(0f)
-			else -> PeekShift.toPx()
-		}
+	var dockFocused by remember { mutableStateOf(false) }
+	val riseTo = when {
+		!line || !media.showsContinueRow -> 0.dp
+		rowFocused -> RowRise
+		dockFocused || !fullScreenHero -> DockRise
+		else -> 0.dp
 	}
-	LaunchedEffect(media.showsContinueRow) { if (!media.showsContinueRow) rowBlockPx = 0 }
-	val shift = animateFloatAsState(shiftPx, tween(LauncherMotion.ScreenSlide, easing = LauncherMotion.EaseInOut), label = "sectionsShift")
-	val rowUp = animateFloatAsState(
-		targetValue = if (rowFocused || bigDockFocused || !peek) 1f else 0f,
+	val rise = animateFloatAsState(with(androidx.compose.ui.platform.LocalDensity.current) { riseTo.toPx() }, tween(LauncherMotion.ScreenSlide, easing = LauncherMotion.EaseInOut), label = "homeRise")
+	val below = animateFloatAsState(
+		targetValue = if (line && (rowFocused || dockFocused && media.showsContinueRow)) 1f else 0f,
 		animationSpec = tween(LauncherMotion.ScreenSlide, easing = LauncherMotion.EaseInOut),
-		label = "rowUp",
+		label = "homeBelow",
 	)
 	androidx.compose.runtime.CompositionLocalProvider(
 		app.thelauncher.designsystem.LocalGlassTone provides glassTone,
@@ -457,48 +445,92 @@ private fun HomeContent(
 		when (playing) {
 			is NowPlaying.Music -> AmbientGlow(app.thelauncher.media.rememberCover(playing), Modifier.fillMaxSize())
 			is NowPlaying.VideoPaused -> AmbientGlow(playing.art, Modifier.fillMaxSize())
-			NowPlaying.None -> if (current != null) HeroBackdrop(
-				current,
-				if (fullScreenHero) Modifier.fillMaxSize()
-				else Modifier.fillMaxWidth().height(if (media.showsContinueRow) 430.dp else 540.dp),
-				dusk = dusk,
-			)
-		}
-		if (peek) {
-			// Dims the hero while the row is up.
-			Box(Modifier.fillMaxSize().graphicsLayer { alpha = rowUp.value * 0.45f }.background(LauncherColors.Black))
+			NowPlaying.None -> if (current != null) HeroBackdrop(current, Modifier.fillMaxSize(), dusk = dusk)
 		}
 		// Search lies above Home, as All apps lies below: Up from whatever is on top brings it in.
 		// A held Up stops at the top row first.
-		val focus = androidx.compose.ui.platform.LocalFocusManager.current
-		Column(
+		val manager = androidx.compose.ui.platform.LocalFocusManager.current
+		Box(
 			Modifier.fillMaxSize()
 				.onKeyEvent { e ->
 					if (!media.search || movingKey != null || e.type != KeyEventType.KeyDown || e.key != Key.DirectionUp) return@onKeyEvent false
-					if (!focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Up) && e.nativeKeyEvent.repeatCount == 0) actions.openSearch()
+					if (!manager.moveFocus(androidx.compose.ui.focus.FocusDirection.Up) && e.nativeKeyEvent.repeatCount == 0) actions.openSearch()
 					true
-				}
-				.padding(horizontal = LauncherSpacing.SafeHorizontal, vertical = LauncherSpacing.SafeVertical),
+				},
 		) {
-			val dockRow: @Composable () -> Unit = {
-				Dock(
-					modifier = Modifier.focusRequester(dockEntry),
+			val dockLine: @Composable (Modifier) -> Unit = { place ->
+				DockLine(
 					apps = dock,
 					playStationOn = playStationOn,
 					movingKey = movingKey,
-					focusRequest = dockFocus,
+					first = firstApp,
 					onLongPress = onDockLongPress,
 					onMoveBy = onDockMoveBy,
 					onMoveEnd = onDockMoveEnd,
+					onUp = { focus(heroFocus) },
+					onDown = belowApps,
+					modifier = place.focusRequester(dockEntry).onFocusChanged { dockFocused = it.hasFocus },
 				)
 			}
-			// Dock position (Launcher settings): in the top bar, or below the hero where it's easier to reach.
-			TopBar(weather = weather, weatherFocus = weatherFocus, onWeatherClick = onOpenWeather) { if (!dockBelowHero) dockRow() }
-			// The hero takes all the space the Continue watching row (pinned to the bottom) leaves.
-			Spacer(Modifier.weight(1f))
-			Column(Modifier.graphicsLayer { translationY = shift.value }) {
+			val watching: @Composable (Modifier) -> Unit = { place ->
+				ContinueWatchingRow(
+					items = media.continueWatching,
+					simkl = media.simkl,
+					state = row,
+					first = firstCard,
+					onOpen = onOpenProgress,
+					onRemove = onRemoveProgress,
+					onHideShow = onHideShow,
+					onDetails = actions::progressDetails,
+					onMark = actions::markProgress,
+					onRest = actions::progressRest,
+					onConnectSimkl = onConnectSimkl,
+					onDown = onOpenAllApps,
+					onUp = { if (dock.isEmpty() || !focus(dockEntry)) focus(heroFocus) },
+					modifier = place.onFocusChanged { rowFocused = it.hasFocus },
+				)
+			}
+			TopBar(Modifier.padding(horizontal = LauncherSpacing.SafeHorizontal, vertical = LauncherSpacing.SafeVertical), weather, weatherFocus, onOpenWeather)
+			if (line) {
+				// Darker behind what has come up.
+				Box(Modifier.fillMaxSize().graphicsLayer { alpha = below.value * 0.35f }.background(LauncherColors.Black))
+				// Taller than the screen: what waits below the edge is part of it.
+				Box(
+					Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(SheetHeight)
+						.graphicsLayer { translationY = -rise.value }
+						.padding(horizontal = LauncherSpacing.SafeHorizontal),
+				) {
+					if (titles.isNotEmpty()) HeroContent(
+						items = titles,
+						index = heroIndex,
+						onIndexChange = { HomeTitle.step(titles[it].id) },
+						mainButtonFocus = heroFocus,
+						onPlay = onPlayHero,
+						onInfo = onInfoHero,
+						onDown = downFromHero,
+						playerOn = media.playerOn,
+						modifier = Modifier.padding(top = TitleTop),
+					)
+					// No catalog configured yet (or never loaded): only a quiet stand-in for play.
+					else Box(Modifier.padding(top = TitleTop).fillMaxWidth().height(120.dp), contentAlignment = Alignment.CenterEnd) {
+						PillButton(
+							text = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.home_open_nuvio),
+							onClick = onOpenNuvio,
+							icon = LauncherIcons.Play,
+							onImagery = false,
+							modifier = Modifier
+								.focusRequester(heroFocus)
+								.onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) downFromHero() else false },
+						)
+					}
+					if (dock.isNotEmpty()) dockLine(Modifier.padding(top = DockTop))
+					if (media.showsContinueRow) watching(Modifier.padding(top = RowTop))
+				}
+			} else Column(Modifier.fillMaxSize().padding(horizontal = LauncherSpacing.SafeHorizontal, vertical = LauncherSpacing.SafeVertical)) {
+				// Music and a paused video take the title's place; everything under them is in sight.
+				Spacer(Modifier.weight(1f))
 				if (playing is NowPlaying.Music) {
-					MusicHero(playing, mainFocus = heroFocus, onOpenApp = actions::openSpotify, onDown = downFromHero, onUp = upToDock)
+					MusicHero(playing, mainFocus = heroFocus, onOpenApp = actions::openSpotify, onDown = downFromHero, onUp = upFromMedia)
 				} else if (playing is NowPlaying.VideoPaused) {
 					VideoPausedHero(
 						playing,
@@ -506,71 +538,14 @@ private fun HomeContent(
 						onResume = { actions.resumeVideo(playing) },
 						onStartOver = { actions.startOverVideo(playing) },
 						onDown = downFromHero,
-						onUp = upToDock,
-					)
-				} else if (titles.isNotEmpty()) {
-					HeroContent(
-						items = titles,
-						index = heroIndex,
-						onIndexChange = { HomeTitle.step(titles[it].id) },
-						catalogLabel = media.heroLabel,
-						minute = minute,
-						leftOff = left?.takeIf { it.item.id == current?.id },
-						mainButtonFocus = heroFocus,
-						onPlay = onPlayHero,
-						onInfo = onInfoHero,
-						playerOn = media.playerOn,
-						onDownFromButtons = { if (!media.showsContinueRow && !dockBelowHero) { onOpenAllApps(); true } else false },
-					)
-				} else {
-					// No catalog configured yet (or never loaded): a quiet stand-in hero.
-					PillButton(
-						text = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.home_open_nuvio),
-						onClick = onOpenNuvio,
-						icon = LauncherIcons.Play,
-						onImagery = false,
-						modifier = Modifier
-							.focusRequester(heroFocus)
-							.onPreviewKeyEvent { e ->
-								if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown && !media.showsContinueRow) { onOpenAllApps(); true } else false
-							},
+						onUp = upFromMedia,
 					)
 				}
-				if (dockBelowHero) {
-					// Below the hero the dock is the large, wordmark-tile version (shared/family TVs).
-					Column(Modifier.onSizeChanged { dockBlockPx = it.height }) {
-					Spacer(Modifier.height(18.dp))
-					app.thelauncher.dock.BigDock(
-						apps = dock,
-						items = items,
-						movingKey = movingKey,
-						focusRequest = dockFocus,
-						onLongPress = onDockLongPress,
-						onMoveBy = onDockMoveBy,
-						onMoveEnd = onDockMoveEnd,
-						modifier = Modifier.focusRequester(dockEntry).onFocusChanged { bigDockFocused = it.hasFocus },
-						onDown = { if (!media.showsContinueRow) { onOpenAllApps(); true } else false },
-					)
-					}
-				}
-				if (media.showsContinueRow) Column(Modifier.onSizeChanged { rowBlockPx = it.height }) {
-					Spacer(Modifier.height(26.dp))
-					ContinueWatchingRow(
-						items = media.continueWatching,
-						simkl = media.simkl,
-						onOpen = onOpenProgress,
-						onRemove = onRemoveProgress,
-						onHideShow = onHideShow,
-						onDetails = actions::progressDetails,
-						onMark = actions::markProgress,
-						onRest = actions::progressRest,
-						onConnectSimkl = onConnectSimkl,
-						onDown = onOpenAllApps,
-						modifier = Modifier.onFocusChanged { rowFocused = it.hasFocus },
-					)
-				} else {
-					// Classic layout keeps the hero at the same height without the row; full-screen lets it sit low.
-					Spacer(Modifier.height(if (fullScreenHero) 24.dp else 120.dp))
+				Spacer(Modifier.height(14.dp))
+				if (dock.isNotEmpty()) dockLine(Modifier)
+				if (media.showsContinueRow) {
+					Spacer(Modifier.height(10.dp))
+					watching(Modifier)
 				}
 			}
 		}
@@ -578,8 +553,12 @@ private fun HomeContent(
 	}
 }
 
-/** How far the hero and Continue watching sit lower at rest: leaves the row's title and the top of its cards in view. */
-private val PeekShift = 100.dp
+/** Where the three parts of Home stand, on 960 x 540: the middle of the title's line at 400, of the apps at 500. */
+private val TitleTop = 340.dp
+private val DockTop = 476.dp
+private val RowTop = 540.dp
+private val SheetHeight = 720.dp
 
-/** How much of the next section shows at the bottom while it isn't focused. */
-private val PeekVisible = 44.dp
+/** How far they rise when the apps have the focus, and when Continue watching has it. */
+private val DockRise = 96.dp
+private val RowRise = 154.dp

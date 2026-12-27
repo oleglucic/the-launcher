@@ -21,12 +21,35 @@ class HeroLookTest {
 
 	@Test fun darkPicturesStayAsTheyAre() = assertEquals(0f, BackdropTone.protection(0.2f, 0.4f), 0f)
 
-	@Test fun listNamesDontShout() {
-		assertEquals("the core", catalogName("THE CORE", serbian = false))
-		assertEquals("top picks for you", catalogName("Top Picks for You", serbian = false))
-		assertEquals("preporuke za tebe", catalogName("Top Picks for You", serbian = true))
-		assertEquals("Because you loved Wednesday", catalogName("Because you loved Wednesday", serbian = false))
-		assertEquals("HBO originals", catalogName("HBO ORIGINALS", serbian = false))
-		assertEquals("BBC", catalogName("BBC", serbian = false))
+	private fun short(max: Int) = { text: String -> text.length <= max }
+
+	@Test fun storiesAreWholeSentences() {
+		val text = "A man wakes up. He is not alone! Dr. King finds him in 24 hours."
+		assertEquals(text, wholeSentences(text, short(200)))
+		assertEquals("A man wakes up. He is not alone!", wholeSentences(text, short(50)))
+		assertEquals("A man wakes up.", wholeSentences(text, short(20)))
+		assertEquals("", wholeSentences("  ", short(10)))
+	}
+
+	@Test fun aSentenceDoesNotEndAtAShortWord() {
+		assertEquals(listOf(21), sentenceEnds("Dr. King meets J. Doe"  + "."  ).map { it - 1 })
+		assertEquals("Dr. King and…", wholeSentences("Dr. King and the long road home.", short(16)))
+	}
+
+	@Test fun onlyATooLongFirstOneIsCut() {
+		assertEquals("In a world,…".replace(",", ""), wholeSentences("In a world, where nobody sleeps, one man does.", short(14)))
+		assertEquals("Superlong…", wholeSentences("Superlong", short(3)))
+	}
+
+	@Test fun twoBadgesAtMost() {
+		assertEquals(listOf("Dolby Vision", "Atmos"), HomeBadges.pick(listOf("4K", "Dolby Vision", "Atmos", "7.1")))
+		assertEquals(listOf("4K"), HomeBadges.pick(listOf("4K", "Dolby Digital+", "5.1")))
+		assertEquals(emptyList<String>(), HomeBadges.pick(listOf("1080p", "DTS", "5.1")))
+	}
+
+	@Test fun badgesStandOnTheLineWithoutTheTailOfAY() {
+		// Ten rows of letters from row 3, then a thin tail of two rows.
+		val ink = app.thelauncher.designsystem.component.Ink.of(20, 20) { x, y -> y in 3..12 && x in 2..17 || y in 13..14 && x == 9 }!!
+		assertEquals(listOf(2, 3, 18, 15, 3, 13), listOf(ink.left, ink.top, ink.right, ink.bottom, ink.capital, ink.base))
 	}
 }

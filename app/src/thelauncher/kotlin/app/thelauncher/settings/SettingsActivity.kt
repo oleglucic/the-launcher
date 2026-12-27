@@ -292,7 +292,6 @@ class SettingsActivity : ComponentActivity() {
 					put("mdblist_set", config.raw("mdblist_key") != null)
 					put("extras", buildJsonObject {
 						put("hero_layout", if (config.fullScreenHero) "full" else "classic")
-						put("dock_position", if (config.dockBelowHero) "below" else "top")
 						put("settings_button", if (config.settingsButtonPanel) "panel" else "settings")
 						put("play_button", config.playButton)
 						put("spoiler_free", if (config.spoilerFree) "on" else "off")
@@ -387,7 +386,6 @@ class SettingsActivity : ComponentActivity() {
 					val allowed = k in PAGE_SWITCHES && value in setOf("on", "off") ||
 						k == "spoiler_free" && value in setOf("on", "off") ||
 						k == "hero_layout" && value in setOf("full", "classic") ||
-						k == "dock_position" && value in setOf("top", "below") ||
 						k == "settings_button" && value in setOf("panel", "settings") ||
 						k == "play_button" && value in app.thelauncher.config.LauncherConfig.PLAY_BUTTON
 					if (allowed) config.set(k, value)

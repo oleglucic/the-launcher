@@ -1,5 +1,7 @@
 package app.thelauncher.hero
 
+import android.graphics.RadialGradient
+import android.graphics.Matrix
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -19,8 +21,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Pre-composes a hero slide ONCE: backdrop (center-cropped) + left scrim + bottom fade + the
- * image-adaptive top protection, baked into a single bitmap (hardware, GPU memory). A slide
+ * Pre-composes a hero slide ONCE: backdrop (center-cropped) + the shade from below + a dark corner
+ * behind the weather + the image-adaptive top protection, baked into a single bitmap (hardware, GPU memory). A slide
  * change then only crossfades two finished images instead of redrawing two backdrops and three
  * full-screen gradients every frame (that ran at ~14 fps on this TV).
  */
@@ -60,17 +62,21 @@ object BackdropComposer {
 			val black = 0xFF000000.toInt()
 			fun a(alpha: Float) = (alpha.coerceIn(0f, 1f) * 255).toInt() shl 24
 			val paint = Paint()
-			// Left scrim behind the title and text.
-			paint.shader = LinearGradient(0f, 0f, w.toFloat(), 0f, intArrayOf(a(LEFT_SCRIM), a(0.45f), 0), floatArrayOf(0f, 0.36f, 0.62f), Shader.TileMode.CLAMP)
-			canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
-			// Bottom fade into the black page.
-			paint.shader = LinearGradient(0f, 0f, 0f, h.toFloat(), intArrayOf(0, 0, black), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
-			canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+			// From below, behind the title, its story and the apps.
+			paint.shader = LinearGradient(0f, h * (285f / 540f), 0f, h.toFloat(), intArrayOf(0, a(0.72f), a(0.92f)), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+			canvas.drawRect(0f, h * (285f / 540f), w.toFloat(), h.toFloat(), paint)
+			// A soft dark corner behind the weather: 330 wide, 150 high.
+			val cornerW = w * (330f / 960f)
+			val cornerH = h * (150f / 540f)
+			paint.shader = RadialGradient(0f, 0f, 1f, intArrayOf(a(CORNER), a(CORNER * 0.72f), a(CORNER * 0.3f), 0), floatArrayOf(0f, 0.35f, 0.7f, 1f), Shader.TileMode.CLAMP).apply {
+				setLocalMatrix(Matrix().apply { setScale(cornerW, cornerH); postTranslate(w.toFloat(), 0f) })
+			}
+			canvas.drawRect(w - cornerW, 0f, w.toFloat(), cornerH, paint)
 			// Top protection, only as strong as this image needs (0 on dark images).
 			val p = protectionFor(source)
 			if (p > 0.62f) app.thelauncher.diag.Diagnostics.count("hero_shade_strong")
 			if (p > 0f) {
-				val top = h * (110f / 430f)
+				val top = h * (138f / 540f)
 				paint.shader = LinearGradient(
 					0f, 0f, 0f, top,
 					intArrayOf(a(p), a(p * 0.7f), a(p * 0.38f), a(p * 0.12f), 0),
@@ -90,7 +96,7 @@ object BackdropComposer {
 
 	fun clear() = cache.evictAll()
 
-	/** Brightest top-strip region and spot (clock / dock / weather) → protection strength, see [BackdropTone]. */
+	/** Brightest region and spot behind the clock and the weather → protection strength, see [BackdropTone]. */
 	private fun protectionFor(bitmap: Bitmap): Float {
 		val small = Bitmap.createScaledBitmap(bitmap, 48, 27, true)
 		val strip = (small.height * 0.22f).toInt().coerceAtLeast(1)
@@ -100,20 +106,25 @@ object BackdropComposer {
 				0.2126f * (c shr 16 and 0xFF) / 255f + 0.7152f * (c shr 8 and 0xFF) / 255f + 0.0722f * (c and 0xFF) / 255f
 			}
 		}
-		val average = listOf(0f to 0.36f, 0.36f to 0.64f, 0.7f to 1f).maxOf { (from, to) ->
+		// Time and date on the left, weather on the right, which already has its dark corner.
+		val sides = listOf(Triple(0f, 0.32f, 1f), Triple(0.7f, 1f, 1f - CORNER * 0.5f))
+		val average = sides.maxOf { (from, to, left) ->
 			val columns = (small.width * from).toInt() until (small.width * to).toInt()
-			light.sumOf { row -> columns.sumOf { row[it].toDouble() } }.toFloat() / (strip * columns.count())
+			light.sumOf { row -> columns.sumOf { row[it].toDouble() } }.toFloat() / (strip * columns.count()) * left
 		}
-		// The rows the words stand on, from the dock to the right edge: the left has its own shade.
+		// The rows the words stand on.
 		var spot = 0f
-		for (y in 1 until minOf(3, strip - 1)) for (x in (small.width * 0.36f).toInt()..small.width - SPOT) {
+		for ((from, to, left) in sides) for (y in 1 until minOf(3, strip - 1)) for (x in (small.width * from).toInt()..(small.width * to).toInt() - SPOT) {
 			var sum = 0f
 			for (i in 0 until SPOT) sum += light[y][x + i] + light[y + 1][x + i]
-			spot = maxOf(spot, sum / (SPOT * 2))
+			spot = maxOf(spot, sum / (SPOT * 2) * left)
 		}
 		if (small !== bitmap) small.recycle()
 		return BackdropTone.protection(average, spot)
 	}
+
+	/** Strength of the dark corner behind the weather. */
+	private const val CORNER = 0.68f
 
 	/** A short word, in columns of the small copy. */
 	private const val SPOT = 4

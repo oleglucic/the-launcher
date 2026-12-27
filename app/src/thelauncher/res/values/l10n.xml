@@ -43,7 +43,6 @@
 	<string name="settings_all_catalogs">all catalogs</string>
 	<string name="settings_always">always</string>
 	<string name="settings_approximate">" · approximate"</string>
-	<string name="settings_below_the_hero">below the hero</string>
 	<string name="settings_bing_photos">Bing photos</string>
 	<string name="settings_classic">classic</string>
 	<string name="settings_connect">connect</string>
@@ -52,7 +51,6 @@
 	<string name="settings_connected_up_next_shows_your">connected: up next shows your queue</string>
 	<string name="settings_crashes_and_a_daily_summary">Crashes and a daily summary (start time, memory, smoothness, feature counts) to help fix problems. Never keys, titles, history or location.</string>
 	<string name="settings_detecting">detecting…</string>
-	<string name="settings_dock">dock</string>
 	<string name="settings_each_image">each image</string>
 	<string name="settings_full_screen">full screen</string>
 	<string name="settings_hero">hero</string>
@@ -85,7 +83,6 @@
 	<string name="settings_show">show</string>
 	<string name="settings_show_tizentube_as_youtube">show TizenTube as YouTube</string>
 	<string name="settings_sign_out">sign out</string>
-	<string name="settings_top_bar">top bar</string>
 	<string name="settings_top_picks">top picks</string>
 	<string name="settings_update_installs_when_you_open">" · update %1$s installs when you open an app"</string>
 	<string name="settings_updates_itself">" · updates itself"</string>
@@ -348,9 +345,6 @@
 	<string name="weather_snow_from">snow from %1$s</string>
 	<string name="weather_sleet">sleet</string>
 	<string name="weather_heavy_rain">heavy rain</string>
-	<string name="home_where_you_left_off">where you left off</string>
-	<string name="home_where_you_left_off_hint">a film or episode stopped halfway in the last 7 days waits on Home</string>
-	<string name="home_kept_at">kept at %1$s</string>
 	<string name="empty_my_list">nothing here yet</string>
 	<string name="empty_fewer_letters">try fewer letters</string>
 	<string name="empty_apps_here">your apps are still here</string>
@@ -385,8 +379,6 @@
 	<string name="group_picture">picture and versions</string>
 	<string name="state_nothing_connected">nothing connected yet</string>
 	<string name="state_connected_more">%1$s and %2$d more</string>
-	<string name="state_dock_top">dock on top</string>
-	<string name="state_dock_below">dock below</string>
 	<string name="state_light_on">evening light</string>
 	<string name="state_light_off">no evening light</string>
 	<string name="state_needs_torbox">needs TorBox</string>
@@ -408,4 +400,11 @@
 	<string name="first_place_wifi">%1$s, found by Wi-Fi. For the weather and the sunset</string>
 	<string name="first_place_found">%1$s. For the weather and the sunset</string>
 	<string name="first_scan">scan for your films</string>
+	<string name="progress_kept_at">kept at %1$s</string>
+	<string name="home_badges">badges on Home</string>
+	<string name="home_badges_hint">4K, HDR, Dolby Vision and Atmos after the rating, when a title really plays like that here</string>
+	<string name="home_info">info</string>
+	<string name="rating_spoken">rating %1$s on IMDb</string>
+	<string name="fact_rating">rating</string>
+	<string name="rating_source">%1$s on IMDb</string>
 </resources>

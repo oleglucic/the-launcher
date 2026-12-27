@@ -43,7 +43,6 @@
 	<string name="settings_all_catalogs">svi katalozi</string>
 	<string name="settings_always">uvek</string>
 	<string name="settings_approximate">" · približno"</string>
-	<string name="settings_below_the_hero">ispod glavnog prikaza</string>
 	<string name="settings_bing_photos">Bing fotografije</string>
 	<string name="settings_classic">klasično</string>
 	<string name="settings_connect">poveži</string>
@@ -52,7 +51,6 @@
 	<string name="settings_connected_up_next_shows_your">povezano: sledeće prikazuje tvoj red</string>
 	<string name="settings_crashes_and_a_daily_summary">Padovi i dnevni pregled (pokretanje, memorija, glatkoća, korišćenje) radi ispravki. Nikad ključevi, naslovi, istorija ni lokacija.</string>
 	<string name="settings_detecting">traži se…</string>
-	<string name="settings_dock">traka sa aplikacijama</string>
 	<string name="settings_each_image">svaka slika</string>
 	<string name="settings_full_screen">ceo ekran</string>
 	<string name="settings_hero">glavni prikaz</string>
@@ -85,7 +83,6 @@
 	<string name="settings_show">prikaži</string>
 	<string name="settings_show_tizentube_as_youtube">prikaži TizenTube kao YouTube</string>
 	<string name="settings_sign_out">odjavi se</string>
-	<string name="settings_top_bar">gore</string>
 	<string name="settings_top_picks">preporuke</string>
 	<string name="settings_update_installs_when_you_open">" · ažuriranje %1$s se instalira kad otvoriš aplikaciju"</string>
 	<string name="settings_updates_itself">" · ažurira se samo"</string>
@@ -348,9 +345,6 @@
 	<string name="weather_snow_from">sneg od %1$s</string>
 	<string name="weather_sleet">susnežica</string>
 	<string name="weather_heavy_rain">jaka kiša</string>
-	<string name="home_where_you_left_off">gde si stao</string>
-	<string name="home_where_you_left_off_hint">film ili epizoda prekinuta u poslednjih 7 dana čeka te na početnom ekranu</string>
-	<string name="home_kept_at">sačuvano na %1$s</string>
 	<string name="empty_my_list">ovde još nema ničega</string>
 	<string name="empty_fewer_letters">probaj sa manje slova</string>
 	<string name="empty_apps_here">tvoje aplikacije su i dalje tu</string>
@@ -385,8 +379,6 @@
 	<string name="group_picture">slika i verzije</string>
 	<string name="state_nothing_connected">još ništa nije povezano</string>
 	<string name="state_connected_more">%1$s i još %2$d</string>
-	<string name="state_dock_top">dok gore</string>
-	<string name="state_dock_below">dok ispod</string>
 	<string name="state_light_on">večernje svetlo</string>
 	<string name="state_light_off">bez večernjeg svetla</string>
 	<string name="state_needs_torbox">treba TorBox</string>
@@ -408,4 +400,11 @@
 	<string name="first_place_wifi">%1$s, nađeno preko Wi-Fi mreže. Za vreme i zalazak sunca</string>
 	<string name="first_place_found">%1$s. Za vreme i zalazak sunca</string>
 	<string name="first_scan">skeniraj za svoje filmove</string>
+	<string name="progress_kept_at">sačuvano na %1$s</string>
+	<string name="home_badges">oznake na početnom ekranu</string>
+	<string name="home_badges_hint">4K, HDR, Dolby Vision i Atmos posle ocene, kad se naslov ovde zaista tako pušta</string>
+	<string name="home_info">info</string>
+	<string name="rating_spoken">ocena %1$s na IMDb-u</string>
+	<string name="fact_rating">ocena</string>
+	<string name="rating_source">%1$s na IMDb-u</string>
 </resources>

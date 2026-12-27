@@ -101,8 +101,6 @@ class HeroRepository(context: Context) {
 	private val _items = MutableStateFlow<List<HeroItem>>(emptyList())
 	val items: StateFlow<List<HeroItem>> = _items.asStateFlow()
 
-	val catalogLabel: String get() = prefs.getString(KEY_LABEL, null) ?: config.catalogNames.firstOrNull().orEmpty()
-
 	/** Settings changed (addon, catalogs, TMDB key): refetch now, ignoring the cache age. */
 	suspend fun refreshNow() {
 		prefs.edit { remove(KEY_FETCHED_AT) }
@@ -200,12 +198,12 @@ class HeroRepository(context: Context) {
 	 */
 	private suspend fun fetchAll(manifest: String, installed: List<String>): List<HeroItem> = coroutineScope {
 		val started = android.os.SystemClock.elapsedRealtime()
-		val main = async { runCatching { fetchCatalogs(manifest, config.catalogNames, primary = true) }.onFailure { app.thelauncher.diag.Diagnostics.count("hero_src_fail:main"); Timber.w(it, "Main addon failed") }.getOrDefault(emptyList()) }
+		val main = async { runCatching { fetchCatalogs(manifest, config.catalogNames) }.onFailure { app.thelauncher.diag.Diagnostics.count("hero_src_fail:main"); Timber.w(it, "Main addon failed") }.getOrDefault(emptyList()) }
 		val extra = config.extraAddons.map { line ->
 			async {
 				val url = line.substringBefore('|').trim()
 				val names = line.substringAfter('|', "").split(',').map { it.trim() }.filter { it.isNotEmpty() }
-				runCatching { fetchCatalogs(url, names, primary = false) }.onFailure { app.thelauncher.diag.Diagnostics.count("hero_src_fail:addon"); Timber.w(it, "Extra addon failed") }.getOrDefault(emptyList())
+				runCatching { fetchCatalogs(url, names) }.onFailure { app.thelauncher.diag.Diagnostics.count("hero_src_fail:addon"); Timber.w(it, "Extra addon failed") }.getOrDefault(emptyList())
 			}
 		}
 		// Streaming Catalogs (public): trending per installed service, also used for "Watch on".
@@ -260,7 +258,7 @@ class HeroRepository(context: Context) {
 	// --- Stremio addon protocol: manifest.json → catalogs[], then /catalog/{type}/{id}.json
 
 	/** Several catalogs mixed: their titles interleaved (1st of each, 2nd of each…), no duplicates. */
-	private suspend fun fetchCatalogs(manifestUrl: String, wantedNames: List<String>, primary: Boolean): List<HeroItem> {
+	private suspend fun fetchCatalogs(manifestUrl: String, wantedNames: List<String>): List<HeroItem> {
 		val base = manifestUrl.substringBeforeLast("/manifest.json").trimEnd('/')
 		val manifest = Http.json.parseToJsonElement(Http.get(manifestUrl)).jsonObject
 		// Catalogs that need a search term (or another required extra) can't be listed: skip them.
@@ -276,8 +274,6 @@ class HeroRepository(context: Context) {
 		}
 		check(chosen.isNotEmpty()) { "Addon has no listable catalogs" }
 		// Without a TMDB key, a missing addon background falls back to Cinemeta's by IMDb id below.
-		val names = chosen.mapNotNull { it.str("name") }.distinct()
-		if (primary) prefs.edit { putString(KEY_LABEL, if (names.size == 1) names[0] else wantedNames.singleOrNull().orEmpty()) }
 
 		val lists = chosen.map { catalog -> runCatching { fetchCatalog(base, catalog) }.getOrDefault(emptyList()) }
 		val mixed = LinkedHashMap<String, HeroItem>()
@@ -487,6 +483,5 @@ class HeroRepository(context: Context) {
 		private const val KEY_SHOWN = "shown"
 		private const val KEY_FETCHED_AT = "fetched_at"
 		private const val KEY_SOURCE = "source"
-		private const val KEY_LABEL = "label"
 	}
 }

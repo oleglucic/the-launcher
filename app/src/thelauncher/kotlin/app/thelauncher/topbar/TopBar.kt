@@ -1,5 +1,6 @@
 package app.thelauncher.topbar
 
+import androidx.compose.foundation.layout.offset
 import android.content.Intent
 import android.content.IntentFilter
 import android.text.format.DateFormat
@@ -38,24 +39,23 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 /**
- * Clock + date (left), dock (centre), weather mirroring the clock (right): condition word in
+ * Clock + date (left), weather mirroring the clock (right): condition word in
  * the date's style, temperature in the clock's size and weight, baseline-aligned. No pills.
  */
 @Composable
 fun TopBar(
+	modifier: Modifier,
 	weather: Weather?,
-	modifier: Modifier = Modifier,
 	weatherFocus: androidx.compose.ui.focus.FocusRequester? = null,
 	onWeatherClick: (() -> Unit)? = null,
-	dock: @Composable () -> Unit,
 ) {
 	// One colour everywhere (white). Legibility on bright art comes from the hero's targeted
 	// top protection gradient, plus a faint shadow as a fallback.
 	val right = LauncherColors.TextPrimary
 	Box(modifier.fillMaxWidth()) {
 		Row(Modifier.align(Alignment.CenterStart)) { ClockAndDate(LauncherColors.TextPrimary) }
-		Box(Modifier.align(Alignment.Center)) { dock() }
-		Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
+		// The degrees end at the margin; the seat reaches 10 past it.
+		Row(Modifier.align(Alignment.CenterEnd).offset(x = 10.dp), verticalAlignment = Alignment.CenterVertically) {
 		if (weather != null) {
 			// Selectable: opens the weather panel. Focused = white fill, black text (like the dock).
 			val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }

@@ -4,46 +4,32 @@ import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.os.Bundle
-import android.os.SystemClock
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
-import app.thelauncher.config.LauncherConfig
 import app.thelauncher.diag.Diagnostics
 import app.thelauncher.home.HomeActivity
 import app.thelauncher.home.Repos
 import app.thelauncher.images.Images
-import app.thelauncher.player.Playback
 import app.thelauncher.player.PlayerActivity
-import app.thelauncher.player.WatchHistory
-import app.thelauncher.player.Watched
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
  * Which title Home shows. It never changes by itself in front of anyone: after a film, another app,
- * the screensaver or standby another one stands there (or what was stopped halfway), chosen and
- * loaded while Home was out of sight. After one of our own pages it's still the same. Main thread.
+ * the screensaver or standby another one stands there, chosen and loaded while Home was out of sight. After one of our own pages it's still the same. Main thread.
  */
 object HomeTitle {
 	var shown by mutableStateOf<String?>(null)
 		private set
-	/** What was stopped halfway, when Home stands on it or could be stepped back to it. */
-	var leftOff by mutableStateOf<Watched?>(null)
-		private set
 	/** The last change happened out of sight: the new title is there at once, without a fade. */
 	var unseen by mutableStateOf(true)
 		private set
-	/** Straight from a film: until then its place is told ("kept at 41:12"). */
-	var keptUntil by mutableLongStateOf(0L)
-		private set
+	/** Logos that are in memory: the words beside a title stand where they belong from the start. */
+	private val logos = HashSet<String>()
 
 	/** Size Home's picture is composed at. */
 	private var width = 0
@@ -87,8 +73,16 @@ object HomeTitle {
 
 	fun picture(url: String, w: Int, h: Int): ImageBitmap? = pictures.values.firstOrNull { it.url == url && it.w == w && it.h == h }?.image
 
-	/** What Left and Right go through: what was left off first, then the picks. */
-	fun titles(picks: List<HeroItem>): List<HeroItem> = leftOff?.let { l -> listOf(l.item) + picks.filter { it.id != l.item.id } } ?: picks
+	fun logoReady(item: HeroItem): Boolean = item.logoUrl == null || item.logoUrl in logos
+
+	/** Loads the logo, so its width is known before it's shown. */
+	suspend fun logo(context: Context, item: HeroItem) {
+		val url = item.logoUrl ?: return
+		if (url in logos) return
+		runCatching { Images.loader(context).execute(logoRequest(context, url)) }
+		if (logos.size > 60) logos.clear()
+		logos += url
+	}
 
 	/** Stands on Home now. */
 	fun seen(id: String) {
@@ -106,34 +100,28 @@ object HomeTitle {
 		due = true
 		work?.cancel()
 		work = scope.launch {
-			if (!film) { load(context, leftNow(context)?.item ?: Repos.hero(context).upNext()?.also { coming = it }); return@launch }
-			// The film first; its own place in the history comes half a minute in.
-			Repos.history(context).items.map { it.firstOrNull()?.item?.id }.distinctUntilChanged().collectLatest {
-				delay(20_000)
-				load(context, leftNow(context)?.item)
-				if (coming == null) coming = Repos.hero(context).upNext()
-				load(context, coming)
-			}
+			// The film first.
+			if (film) delay(20_000)
+			val next = Repos.hero(context).upNext() ?: return@launch
+			coming = next
+			load(context, next)
+			runCatching { HomeBadges.pictures(context); HomeBadges.prepare(context, next) }
 		}
 	}
 
 	private fun arrive(context: Context) {
-		if (shown == null) { leftNow(context)?.let { leftOff = it; shown = it.item.id }; due = false; return }
+		if (shown == null) { due = false; return }
 		if (!due) return
-		val fromFilm = film
 		due = false
 		film = false
 		work?.cancel()
-		val left = leftNow(context)
-		val next = left?.item ?: coming ?: return
+		val next = coming ?: return
 		if (next.id != shown && next.id !in pictures) { Diagnostics.count("home_title_late"); return }
 		if (next.id != shown) unseen = true
-		Diagnostics.count(if (left != null) "home_left_off" else "home_title_new")
-		leftOff = left
+		Diagnostics.count("home_title_new")
 		shown = next.id
 		coming = null
 		pictures.keys.retainAll { it == next.id }
-		if (fromFilm && left != null) keptUntil = SystemClock.elapsedRealtime() + 5_000
 	}
 
 	private suspend fun load(context: Context, item: HeroItem?) {
@@ -141,17 +129,7 @@ object HomeTitle {
 		if (width <= 0 || pictures[item.id]?.let { it.url == url && it.w == width && it.h == height } == true) return
 		val (w, h) = width to height
 		val image = runCatching { BackdropComposer.compose(context, url, w, h) }.getOrNull() ?: return
-		if (item.logoUrl != null) runCatching { Images.loader(context).execute(logoRequest(context, item.logoUrl)) }
+		logo(context, item)
 		pictures[item.id] = Picture(url, w, h, image)
 	}
-
-	/** Only the very last thing played counts: whatever was played since puts it aside. */
-	private fun leftNow(context: Context): Watched? {
-		if (!LauncherConfig(context).leftOff || !Playback.ready(context)) return null
-		val last = Repos.history(context).items.value.firstOrNull()?.takeIf { halfway(it, System.currentTimeMillis()) } ?: return null
-		return last.takeIf { Playback.stillOpen(listOf(it), Repos.library(context).entries.value).isNotEmpty() && Playback.onRow(context, it) }
-	}
-
-	internal fun halfway(w: Watched, now: Long): Boolean =
-		!w.finished && w.positionMs > 0 && w.fraction * 100 < WatchHistory.DONE_PERCENT && now - w.at < 7 * 24 * 3_600_000L
 }

@@ -132,8 +132,8 @@ class LauncherConfig(context: Context) {
 	/** After sunset the picture on Home slowly dims and warms. */
 	val eveningLight: Boolean get() = on("evening_light")
 
-	/** A film stopped halfway in the last days waits on Home. Off: Continue watching already shows it (Oleg, 27 Dec 2026). */
-	val leftOff: Boolean get() = prefs.getString("left_off", null) == "on"
+	/** 4K, HDR, Dolby Vision and Atmos after a title's rating on Home. */
+	val homeBadges: Boolean get() = on("home_badges")
 
 	/** From this hour until 05:00 no episode starts by itself. null: off. */
 	val quietFrom: Int? get() = (raw("quiet_evenings")?.takeIf { it in QUIET } ?: QUIET.first()).toIntOrNull()
@@ -146,10 +146,7 @@ class LauncherConfig(context: Context) {
 	 */
 	val tizenTubeAsYouTube: Boolean get() = prefs.getString(KEY_YT_CAMOUFLAGE, null) != "off"
 
-	/** Dock in the top bar ("top", default) or below the hero ("below"). */
-	val dockBelowHero: Boolean get() = prefs.getString("dock_position", null) == "below"
-
-	/** Full-screen hero with Continue watching peeking in (default) vs. the classic split layout. */
+	/** Only the title and the apps until Down is pressed (default), or Continue watching always in sight ("classic"). */
 	val fullScreenHero: Boolean get() = prefs.getString("hero_layout", null) != "classic"
 
 	/**
@@ -256,7 +253,7 @@ class LauncherConfig(context: Context) {
 			"next_episode" to "next_episode",
 			"skip_segments" to "skip_segments",
 			"evening_light" to "evening_light",
-			"left_off" to "left_off",
+			"home_badges" to "home_badges",
 			// Hour from which episodes wait: "22" (default), "23", "24" or "off".
 			"quiet_evenings" to "quiet_evenings",
 			"search" to "search",
@@ -279,8 +276,6 @@ class LauncherConfig(context: Context) {
 			"tmdb_lists" to "tmdb_lists",
 			// "full" (default) or "classic".
 			"hero_layout" to "hero_layout",
-			// "top" (default) or "below".
-			"dock_position" to "dock_position",
 			"move_input" to "move_input",
 			"translator_key" to "translator_key",
 			"translator_region" to "translator_region",

@@ -19,7 +19,7 @@ object SetupSnapshot {
 		val metrics = context.resources.displayMetrics
 		buildJsonObject {
 			put("hero_layout", if (c.fullScreenHero) "full" else "classic")
-			put("dock", if (c.dockBelowHero) "below" else "top")
+			put("home_badges", c.homeBadges)
 			put("addon_set", c.catalogManifestUrl != null)
 			put("extra_addons", c.extraAddons.size)
 			put("tmdb_key", c.hasOwnTmdbKey)

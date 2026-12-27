@@ -92,6 +92,7 @@ fun PillButton(
 
 /**
  * Square icon-only button (e.g. Info), same height, corners and states as [PillButton].
+ * [bare]: only the sign, smaller and without a box, until it's focused.
  * [named]: its name slides out beside the icon while it's focused, for signs that aren't obvious.
  */
 @Composable
@@ -102,6 +103,7 @@ fun IconSquareButton(
 	modifier: Modifier = Modifier,
 	onImagery: Boolean = true,
 	named: Boolean = false,
+	bare: Boolean = false,
 	/** The same sign, full: it fills from the bottom up when [on], and empties again. */
 	filled: ImageVector? = null,
 	on: Boolean = false,
@@ -109,21 +111,22 @@ fun IconSquareButton(
 ) {
 	val progress by animateFocus(interactionSource)
 	val focused by interactionSource.collectIsFocusedAsState()
-	val restFill = if (onImagery) app.thelauncher.designsystem.Glass.fill else LauncherColors.ButtonRestOnBlack
+	val sign = if (bare) 16.dp else 18.dp
+	val restFill = if (bare) LauncherColors.White.copy(alpha = 0f) else if (onImagery) app.thelauncher.designsystem.Glass.fill else LauncherColors.ButtonRestOnBlack
 	Row(
 		modifier = modifier
 			.tvClickable(interactionSource, onClick = onClick)
 			.launcherFocus(interactionSource, cornerRadius = LauncherRadius.Button, scale = LauncherMotion.DockFocusScale, bright = false)
 			.height(LauncherSpacing.ButtonHeight)
-			.then(if (onImagery) Modifier.frostedSurface(LauncherRadius.Button) else Modifier)
+			.then(if (onImagery && !bare) Modifier.frostedSurface(LauncherRadius.Button) else Modifier)
 			.drawBehind {
 				drawRoundRect(color = lerp(restFill, LauncherColors.White, progress), cornerRadius = CornerRadius(LauncherRadius.Button.toPx()))
 			}
 			// The icon keeps its place while the name comes and goes.
-			.padding(horizontal = (LauncherSpacing.ButtonHeight - 18.dp) / 2),
+			.padding(horizontal = (LauncherSpacing.ButtonHeight - sign) / 2),
 		verticalAlignment = Alignment.CenterVertically,
 	) {
-		FillingSign(icon, filled, on, 18.dp, contentDescription, lerp(LauncherColors.TextPrimary, LauncherColors.OnFocus, progress))
+		FillingSign(icon, filled, on, sign, contentDescription, lerp(if (bare) LauncherColors.TextPrimary.copy(alpha = 0.85f) else LauncherColors.TextPrimary, LauncherColors.OnFocus, progress))
 		if (named) AnimatedVisibility(focused, enter = expandHorizontally(tween(180)) + fadeIn(tween(180)), exit = shrinkHorizontally(tween(140)) + fadeOut(tween(90))) {
 			BasicText(contentDescription, Modifier.padding(start = 8.dp, end = 4.dp), style = ButtonLabel, maxLines = 1, softWrap = false, color = { lerp(LauncherColors.TextPrimary, LauncherColors.OnFocus, progress) })
 		}

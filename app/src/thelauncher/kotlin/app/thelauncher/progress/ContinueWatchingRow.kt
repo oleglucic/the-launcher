@@ -1,5 +1,7 @@
 package app.thelauncher.progress
 
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
@@ -14,7 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.text.BasicText
@@ -52,11 +54,17 @@ import coil.request.ImageRequest
 private val CardWidth = 161.dp
 private val CardHeight = 90.dp
 
-/** "Continue watching": started items show how much is left, "next up" items don't. Down opens All apps. */
+/**
+ * "Continue watching": started items show how much is left, "next up" items don't. The one stopped last
+ * first tells where its place is kept (see [KeptAt]). Down opens All apps.
+ */
 @Composable
 fun ContinueWatchingRow(
 	items: List<ProgressItem>,
 	simkl: SimklState,
+	state: androidx.compose.foundation.lazy.LazyListState,
+	/** The first card. */
+	first: androidx.compose.ui.focus.FocusRequester,
 	onOpen: (ProgressItem) -> Unit,
 	onRemove: (ProgressItem) -> Unit,
 	onHideShow: (ProgressItem) -> Unit,
@@ -65,12 +73,25 @@ fun ContinueWatchingRow(
 	onRest: (ProgressItem) -> Unit,
 	onConnectSimkl: () -> Unit,
 	onDown: () -> Unit,
+	onUp: () -> Unit,
 	modifier: Modifier = Modifier,
 ) {
-	Column(modifier) {
+	val context = LocalContext.current
+	val told = KeptAt.told(context)
+	val kept = remember(items, told) { KeptAt.of(context, items) }
+	var inside by remember { androidx.compose.runtime.mutableStateOf(false) }
+	/** The stop someone has seen here. Told once they've left the row, never while they're in it. */
+	var read by remember { androidx.compose.runtime.mutableStateOf<app.thelauncher.player.Watched?>(null) }
+	androidx.compose.runtime.LaunchedEffect(inside, kept) {
+		if (inside) { if (kept != null && read?.at != kept.at) { read = kept; app.thelauncher.diag.Diagnostics.count("home_kept_at") } }
+		// The focus is nowhere for a moment on its way from card to card.
+		else read?.let { kotlinx.coroutines.delay(600); KeptAt.tell(context, it); read = null }
+	}
+	Column(modifier.onFocusChanged { inside = it.hasFocus }) {
 		BasicText(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.progress_continue_watching), style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
 		Spacer(Modifier.height(8.dp))
 		LazyRow(
+			state = state,
 			horizontalArrangement = Arrangement.spacedBy(14.dp),
 			// Full-bleed: the row reaches the screen edges and pads its content back to the safe
 			// area, so a focused (scaled) card at either end is never clipped.
@@ -83,13 +104,20 @@ fun ContinueWatchingRow(
 					layout(placeable.width - 2 * bleed, placeable.height) { placeable.place(-bleed, 0) }
 				}
 				.onPreviewKeyEvent { e ->
-					if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) { onDown(); true } else false
+					if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+					when (e.key) {
+						Key.DirectionDown -> { onDown(); true }
+						Key.DirectionUp -> { onUp(); true }
+						else -> false
+					}
 				},
 		) {
-			items(items, key = { it.key }, contentType = { "cw" }) { item -> Card(item, onOpen, onRemove, onHideShow, onDetails, onMark, onRest) }
+			itemsIndexed(items, key = { _, it -> it.key }, contentType = { _, _ -> "cw" }) { index, item ->
+				Card(item, if (index == 0) kept?.let(KeptAt::text) else null, if (index == 0) Modifier.focusRequester(first) else Modifier, onOpen, onRemove, onHideShow, onDetails, onMark, onRest)
+			}
 			// Offer Simkl after what's already there (Android's own list works without it).
 			if (simkl is SimklState.SignedOut || simkl is SimklState.Pin) {
-				item(key = "simkl", contentType = "simkl") { ConnectSimklCard(simkl, onConnectSimkl) }
+				item(key = "simkl", contentType = "simkl") { ConnectSimklCard(simkl, if (items.isEmpty()) Modifier.focusRequester(first) else Modifier, onConnectSimkl) }
 			}
 		}
 	}
@@ -98,6 +126,9 @@ fun ContinueWatchingRow(
 @Composable
 private fun Card(
 	item: ProgressItem,
+	/** Said in the place of how much is left. */
+	kept: String?,
+	modifier: Modifier,
 	onOpen: (ProgressItem) -> Unit,
 	onRemove: (ProgressItem) -> Unit,
 	onHideShow: (ProgressItem) -> Unit,
@@ -114,7 +145,7 @@ private fun Card(
 		if (focused) { kotlinx.coroutines.delay(900); onRest(item) }
 	}
 	Box(
-		Modifier
+		modifier
 			.aboveOthers(interaction, held = menu)
 			.onPreviewKeyEvent { e ->
 				val n = e.nativeKeyEvent
@@ -175,7 +206,7 @@ private fun Card(
 		Box(Modifier.fillMaxSize().bottomScrim(LauncherShapes.Card))
 		Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 9.dp, vertical = 8.dp)) {
 			BasicText(item.title, style = LauncherType.CardTitle, color = { LauncherColors.TextPrimary }, maxLines = 1, overflow = TextOverflow.Ellipsis)
-			val sub = item.subtitle?.let { if (item.newEpisode) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.progress_new_episode) + " · " + it else it }
+			val sub = kept ?: item.subtitle?.let { if (item.newEpisode) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.progress_new_episode) + " · " + it else it }
 			sub?.let { BasicText(it, style = LauncherType.CardSubtitle, color = { if (item.newEpisode) LauncherColors.TextPrimary else LauncherColors.TextSecondary }, maxLines = 1) }
 		}
 		// Along the lower edge, over the full width; the words stand at the same height on every card.
@@ -197,10 +228,10 @@ private val foundStills = androidx.compose.runtime.mutableStateMapOf<String?, St
 
 /** Sign-in card: OK shows a code to enter at simkl.com/pin (Simkl's TV sign-in). */
 @Composable
-private fun ConnectSimklCard(state: SimklState, onConnect: () -> Unit) {
+private fun ConnectSimklCard(state: SimklState, modifier: Modifier, onConnect: () -> Unit) {
 	val interaction = remember { MutableInteractionSource() }
 	Box(
-		Modifier
+		modifier
 			.tvClickable(interaction, onClick = onConnect)
 			.launcherFocus(interaction, cornerRadius = LauncherRadius.Card)
 			.size(CardWidth * 1.4f, CardHeight),

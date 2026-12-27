@@ -51,8 +51,6 @@ internal object SetupPage {
     <h2>Home</h2>
     <label for="hero_layout">Hero</label>
     <select id="hero_layout" class="x" style="width:100%;padding:11px 12px;border-radius:6px;border:1px solid #2a2a2a;background:#0a0a0a;color:#fff;font-size:15px"><option value="full">Full screen</option><option value="classic">Classic</option></select>
-    <label for="dock_position">Dock</label>
-    <select id="dock_position" class="x" style="width:100%;padding:11px 12px;border-radius:6px;border:1px solid #2a2a2a;background:#0a0a0a;color:#fff;font-size:15px"><option value="top">Top bar</option><option value="below">Below the hero</option></select>
     <label><input type="checkbox" class="x" id="service_slides"> Popular on your streaming apps (Netflix, HBO Max, Disney+, Prime Video, Apple TV)</label>
     <label for="play_button">Play button opens</label>
     <select id="play_button" class="x" style="width:100%;padding:11px 12px;border-radius:6px;border:1px solid #2a2a2a;background:#0a0a0a;color:#fff;font-size:15px"><option value="service">Streaming app on this TV first (Netflix, …), else Nuvio</option><option value="nuvio">Nuvio first, else the streaming app</option><option value="nuvio_only">Nuvio only</option></select>

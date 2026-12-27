@@ -131,7 +131,8 @@ fun AllAppsScreen(
 ) {
 	val context = LocalContext.current
 	val byKey = remember(items) { items.associateBy { it.key } }
-	val dockKeys = remember(dock, byKey) { dock.map { it.key }.filter { it in byKey } }
+	// As they stand on Home: the first app of the dock on the far right.
+	val dockKeys = remember(dock, byKey) { dock.map { it.key }.filter { it in byKey }.asReversed().toList() }
 	// HDMI inputs live in Quick settings; here only the ones in the dock (Move).
 	val others = remember(items, dockKeys) { items.filter { it.key !in dockKeys && !it.isInput }.sortedBy { it.label.lowercase() } }
 
@@ -188,7 +189,7 @@ fun AllAppsScreen(
 						// It goes up onto the shelf, still lifted, so its place can be chosen at once.
 						dismiss()
 						actions.addToDock(item.key)
-						order = dockKeys + item.key
+						order = listOf(item.key) + dockKeys
 						moving = item.key
 						arrived = item.key
 						Diagnostics.count("shelf_add")
@@ -254,7 +255,7 @@ fun AllAppsScreen(
 											val to = (from + by).coerceIn(0, list.lastIndex)
 											if (from >= 0 && from != to) order = list.toMutableList().apply { add(to, removeAt(from)) }
 										}) { keep ->
-											if (keep) order?.let(actions::setDockOrder) else order = null
+											if (keep) order?.let { actions.setDockOrder(it.asReversed().toList()) } else order = null
 											moving = null
 										} else false },
 									size = DpSize(tile, high), menuOpen = menuFor == itemKey, wanted = arrived == itemKey, onWanted = { arrived = null },

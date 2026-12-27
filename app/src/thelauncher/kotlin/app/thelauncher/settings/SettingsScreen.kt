@@ -224,7 +224,7 @@ internal class Rows(private val config: LauncherConfig, private val first: Focus
 			}
 		}
 		Group.HOME -> listOf(
-			word(if (config.dockBelowHero) R.string.state_dock_below else R.string.state_dock_top),
+			word(if (config.fullScreenHero) R.string.settings_full_screen else R.string.settings_classic),
 			word(if (config.eveningLight) R.string.state_light_on else R.string.state_light_off),
 		).joinToString(" · ")
 		Group.WATCHING -> if (accounts.torBox != TorBoxState.SignedIn) word(R.string.state_needs_torbox) else listOf(
@@ -300,12 +300,11 @@ internal class Rows(private val config: LauncherConfig, private val first: Focus
 	fun HomeRows() {
 		val context = LocalContext.current
 		Choice("hero_layout", R.string.settings_hero, listOf("full", "classic"), focus = first) { word(if (it == "full") R.string.settings_full_screen else R.string.settings_classic) }
-		Choice("dock_position", R.string.settings_dock, listOf("top", "below")) { word(if (it == "below") R.string.settings_below_the_hero else R.string.settings_top_bar) }
 		Switch("evening_light", R.string.evening_light, R.string.evening_light_hint)
 		Location(context)
 
 		Header(word(R.string.group_titles))
-		Switch("left_off", R.string.home_where_you_left_off, R.string.home_where_you_left_off_hint, default = false)
+		if (app.thelauncher.player.Playback.ready(context)) Switch("home_badges", R.string.home_badges, R.string.home_badges_hint)
 		Switch("service_slides", R.string.settings_service_slides, R.string.settings_service_slides_hint)
 		Switch("watchlist_hero", R.string.settings_watchlist_hero)
 		Switch("hide_seen", R.string.settings_hide_seen)
