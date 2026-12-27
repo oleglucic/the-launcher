@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -75,8 +74,10 @@ fun DockLine(
 	apps: List<DockApp>,
 	playStationOn: Boolean,
 	movingKey: String?,
-	/** The first app. */
+	/** The first app, under play. */
 	first: FocusRequester,
+	/** The app that had the focus last. */
+	last: FocusRequester,
 	onLongPress: (String) -> Unit,
 	onMoveBy: (Int) -> Unit,
 	onMoveEnd: (Boolean) -> Unit,
@@ -87,6 +88,8 @@ fun DockLine(
 	var here by remember { mutableStateOf(false) }
 	val seen = animateFloatAsState(if (here) ON_LINE else REST, tween(LauncherMotion.FocusIn, easing = LauncherMotion.EaseOut), label = "dockSeen")
 	val signs = apps.size >= SIGNS_FROM
+	var lastKey by remember { mutableStateOf<String?>(null) }
+	val back = apps.firstOrNull { it.key == lastKey } ?: apps.firstOrNull()
 	Row(
 		modifier
 			.fillMaxWidth()
@@ -99,7 +102,6 @@ fun DockLine(
 					else -> false
 				}
 			}
-			.focusRestorer(first)
 			.focusGroup(),
 		horizontalArrangement = if (apps.size == 1) Arrangement.End else Arrangement.SpaceBetween,
 		verticalAlignment = Alignment.CenterVertically,
@@ -110,7 +112,11 @@ fun DockLine(
 					app, signs, seen,
 					on = app.showsStatusDot && playStationOn,
 					moving = movingKey == app.key,
-					modifier = if (app.key == apps.first().key) Modifier.focusRequester(first) else Modifier,
+					// Down from play always comes to the one under it, Up from Continue watching to where one was.
+					modifier = Modifier
+						.then(if (app.key == apps.first().key) Modifier.focusRequester(first) else Modifier)
+						.then(if (app.key == back?.key) Modifier.focusRequester(last) else Modifier)
+						.onFocusChanged { if (it.isFocused) lastKey = app.key },
 					onLongPress = { onLongPress(app.key) },
 					// The order runs from right to left.
 					onMoveBy = { onMoveBy(-it) },

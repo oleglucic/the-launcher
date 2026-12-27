@@ -52,4 +52,13 @@ class HeroLookTest {
 		val ink = app.thelauncher.designsystem.component.InkArea.of(20, 20) { x, y -> y in 3..12 && x in 2..17 || y in 13..14 && x == 9 }!!
 		assertEquals(listOf(2, 3, 18, 15, 3, 13), listOf(ink.left, ink.top, ink.right, ink.bottom, ink.capital, ink.base))
 	}
+
+	@Test fun aPlaceIsToldOnlyForSomethingStoppedHalfway() {
+		val now = 1_000_000_000_000L
+		val item = HeroItem(id = "tt1", type = "movie", title = "A")
+		fun stopped(position: Long, ago: Long = 0, finished: Boolean = false) =
+			app.thelauncher.player.Watched(item, positionMs = position, durationMs = 100_000, at = now - ago, finished = finished)
+		val halfway = { w: app.thelauncher.player.Watched -> app.thelauncher.progress.KeptAt.halfway(w, now) }
+		assertEquals(listOf(true, false, false, false, false), listOf(stopped(41_000), stopped(0), stopped(95_000), stopped(41_000, finished = true), stopped(41_000, ago = 8 * 86_400_000L)).map(halfway))
+	}
 }

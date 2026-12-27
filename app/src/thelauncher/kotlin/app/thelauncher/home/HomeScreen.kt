@@ -403,7 +403,7 @@ private fun HomeContent(
 	}
 	val scope = androidx.compose.runtime.rememberCoroutineScope()
 	val firstApp = remember { FocusRequester() }
-	val dockEntry = remember { FocusRequester() }
+	val lastApp = remember { FocusRequester() }
 	val firstCard = remember { FocusRequester() }
 	val row = androidx.compose.foundation.lazy.rememberLazyListState()
 	/** False when there is nobody to take the focus. */
@@ -464,12 +464,13 @@ private fun HomeContent(
 					playStationOn = playStationOn,
 					movingKey = movingKey,
 					first = firstApp,
+					last = lastApp,
 					onLongPress = onDockLongPress,
 					onMoveBy = onDockMoveBy,
 					onMoveEnd = onDockMoveEnd,
 					onUp = { focus(heroFocus) },
 					onDown = belowApps,
-					modifier = place.focusRequester(dockEntry).onFocusChanged { dockFocused = it.hasFocus },
+					modifier = place.onFocusChanged { dockFocused = it.hasFocus },
 				)
 			}
 			val watching: @Composable (Modifier) -> Unit = { place ->
@@ -486,7 +487,7 @@ private fun HomeContent(
 					onRest = actions::progressRest,
 					onConnectSimkl = onConnectSimkl,
 					onDown = onOpenAllApps,
-					onUp = { if (dock.isEmpty() || !focus(dockEntry)) focus(heroFocus) },
+					onUp = { if (dock.isEmpty() || !focus(lastApp)) focus(heroFocus) },
 					modifier = place.onFocusChanged { rowFocused = it.hasFocus },
 				)
 			}
