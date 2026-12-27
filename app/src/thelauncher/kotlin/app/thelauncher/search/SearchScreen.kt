@@ -1,6 +1,12 @@
 package app.thelauncher.search
 
-import androidx.compose.foundation.Image
+import app.thelauncher.designsystem.component.SlidingPanel
+import app.thelauncher.designsystem.component.IconSquareButton
+import app.thelauncher.designsystem.component.Empty
+import app.thelauncher.designsystem.LauncherShapes
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -37,9 +43,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -114,7 +118,17 @@ fun SearchScreen(text: String, onSpeak: (() -> Unit)?, onClose: () -> Unit, onTe
 		offline = found == null
 		results = found.orEmpty()
 	}
-	Row(Modifier.fillMaxSize().background(LauncherColors.Black).onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key in ARROWS) at.key = null; false }.padding(start = LauncherSpacing.SafeHorizontal, top = LauncherSpacing.SafeVertical)) {
+	/** The panel with the code for the phone. The focus stays on its button. */
+	var phone by remember { mutableStateOf(false) }
+	// Typing on the phone, or leaving the network, has done with it.
+	LaunchedEffect(text, phoneUrl == null) { phone = false }
+	BackHandler(enabled = phone) { phone = false }
+	Row(
+		Modifier.fillMaxSize().background(LauncherColors.Black).onPreviewKeyEvent { e ->
+			if (e.type == KeyEventType.KeyDown && e.key in ARROWS) at.key = null
+			phone && e.key in ARROWS // nothing moves behind the panel
+		}.padding(start = LauncherSpacing.SafeHorizontal, top = LauncherSpacing.SafeVertical),
+	) {
 		Column(Modifier.width(240.dp).fillMaxHeight()) {
 			BasicText(
 				text.ifEmpty { L10n.tr(R.string.search_hint) },
@@ -123,28 +137,29 @@ fun SearchScreen(text: String, onSpeak: (() -> Unit)?, onClose: () -> Unit, onTe
 			)
 			Spacer(Modifier.height(16.dp))
 			Column(Modifier.focusRestorer(firstKey).focusGroup()) {
-				if (onSpeak != null) SpeakKey(onSpeak)
+				if (onSpeak != null || phoneUrl != null) Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+					if (onSpeak != null) IconSquareButton(icon = LauncherIcons.Mic, contentDescription = L10n.tr(R.string.search_speak), named = true, onClick = onSpeak)
+					if (phoneUrl != null) IconSquareButton(icon = LauncherIcons.Phone, contentDescription = L10n.tr(R.string.search_phone_button), named = true, onClick = {
+						if (!phone) Diagnostics.count("search_phone")
+						phone = !phone
+					})
+				}
 				KEYS.chunked(6).forEach { row ->
 					Row {
-						row.forEach { c -> LetterKey(c.uppercase(), Modifier.size(40.dp, 34.dp).then(if (c == 'a') Modifier.focusRequester(firstKey) else Modifier)) { onText(text + c) } }
+						row.forEach { c -> LetterKey(c.toString(), Modifier.size(40.dp, 34.dp).then(if (c == 'a') Modifier.focusRequester(firstKey) else Modifier), quiet = c.isDigit()) { onText(text + c) } }
 					}
 				}
 				// Down past the letters goes back to Home, unless something is typed.
 				Row(
-					Modifier.onPreviewKeyEvent { e ->
+					Modifier.padding(top = 8.dp).onPreviewKeyEvent { e ->
 						if (text.isEmpty() && e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown && e.nativeKeyEvent.repeatCount == 0) { onClose(); true } else false
 					},
+					horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
 				) {
 					LetterKey(L10n.tr(R.string.search_space), Modifier.size(80.dp, 34.dp)) { onText("$text ") }
-					LetterKey(L10n.tr(R.string.search_delete), Modifier.size(80.dp, 34.dp)) { onText(text.dropLast(1)) }
-					LetterKey(L10n.tr(R.string.search_clear), Modifier.size(80.dp, 34.dp)) { onText("") }
+					IconSquareButton(icon = LauncherIcons.Back, contentDescription = L10n.tr(R.string.search_delete), named = true, onClick = { onText(text.dropLast(1)) })
+					IconSquareButton(icon = LauncherIcons.Close, contentDescription = L10n.tr(R.string.search_clear), named = true, onClick = { onText("") })
 				}
-			}
-			Spacer(Modifier.weight(1f))
-			if (phoneUrl != null) Row(Modifier.padding(bottom = LauncherSpacing.SafeVertical), verticalAlignment = Alignment.CenterVertically) {
-				QrCode(phoneUrl, Modifier.background(LauncherColors.White, app.thelauncher.designsystem.LauncherShapes.Button).padding(6.dp).size(76.dp))
-				Spacer(Modifier.width(12.dp))
-				BasicText(L10n.tr(R.string.search_phone), style = LauncherType.Label, color = { LauncherColors.TextSecondary })
 			}
 		}
 		Spacer(Modifier.width(34.dp))
@@ -154,8 +169,6 @@ fun SearchScreen(text: String, onSpeak: (() -> Unit)?, onClose: () -> Unit, onTe
 			val shown = if (typed) results.orEmpty() else open?.let { shelves[it] } ?: popular
 			val note = when {
 				!typed -> L10n.tr(R.string.search_popular)
-				offline -> L10n.tr(R.string.search_offline)
-				results?.isEmpty() == true -> L10n.tr(R.string.search_nothing, query)
 				else -> ""
 			}
 			if (!typed && shelves.isNotEmpty()) LazyRow(
@@ -183,10 +196,12 @@ fun SearchScreen(text: String, onSpeak: (() -> Unit)?, onClose: () -> Unit, onTe
 				landAt = at.index.coerceAtMost(shown.lastIndex)
 				requestWithRetry(if (shown.isEmpty()) chips else landing)
 			}
-			if (!typed && open == Library.PLANNED && shown.isEmpty()) {
-				BasicText(L10n.tr(R.string.my_list_empty), Modifier.padding(start = 28.dp, top = 24.dp), style = LauncherType.Body, color = { LauncherColors.TextSecondary })
+			when {
+				!typed && open == Library.PLANNED && shown.isEmpty() -> Empty(LauncherIcons.MyList, L10n.tr(R.string.empty_my_list), L10n.tr(R.string.my_list_empty))
+				typed && offline -> Empty(LauncherIcons.NoInternet, L10n.tr(R.string.search_offline), L10n.tr(R.string.empty_apps_here))
+				typed && results?.isEmpty() == true -> Empty(LauncherIcons.NothingFound, L10n.tr(R.string.search_nothing, query), L10n.tr(R.string.empty_fewer_letters))
 			}
-			LazyVerticalGrid(
+			if (shown.isNotEmpty()) LazyVerticalGrid(
 				columns = GridCells.FixedSize(104.dp),
 				state = grid,
 				contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 24.dp, bottom = LauncherSpacing.SafeVertical),
@@ -203,6 +218,12 @@ fun SearchScreen(text: String, onSpeak: (() -> Unit)?, onClose: () -> Unit, onTe
 			}
 		}
 	}
+	SlidingPanel(visible = phone && phoneUrl != null, width = 320.dp) {
+		if (phoneUrl != null) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+			QrCode(phoneUrl, Modifier.background(LauncherColors.White, LauncherShapes.Card).padding(14.dp).size(212.dp))
+			BasicText(L10n.tr(R.string.search_phone), Modifier.padding(top = 18.dp), style = LauncherType.Body, color = { LauncherColors.TextSecondary })
+		}
+	}
 }
 
 private val ARROWS = setOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight)
@@ -212,26 +233,7 @@ private class Spot(var key: String? = null, var index: Int = 0)
 private const val KEYS = "abcdefghijklmnopqrstuvwxyz1234567890"
 
 @Composable
-private fun SpeakKey(onClick: () -> Unit) {
-	val source = remember { MutableInteractionSource() }
-	val progress by animateFocus(source)
-	val shape = app.thelauncher.designsystem.LauncherShapes.Button
-	Row(
-		Modifier.padding(bottom = 8.dp).size(240.dp, 36.dp)
-			.background(LauncherColors.White.copy(alpha = 0.10f), shape)
-			.drawBehind { drawRoundRect(LauncherColors.White.copy(alpha = progress), cornerRadius = CornerRadius(LauncherRadius.Button.toPx())) }
-			.tvClickable(source, onClick = onClick),
-		horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-	) {
-		val color = lerp(LauncherColors.TextPrimary, LauncherColors.OnFocus, progress)
-		Image(rememberVectorPainter(LauncherIcons.Mic), contentDescription = null, modifier = Modifier.size(17.dp), colorFilter = ColorFilter.tint(color))
-		Spacer(Modifier.width(8.dp))
-		BasicText(L10n.tr(R.string.search_speak), style = LauncherType.Button, maxLines = 1, color = { color })
-	}
-}
-
-@Composable
-private fun LetterKey(label: String, modifier: Modifier, onClick: () -> Unit) {
+private fun LetterKey(label: String, modifier: Modifier, quiet: Boolean = false, onClick: () -> Unit) {
 	val source = remember { MutableInteractionSource() }
 	val progress by animateFocus(source)
 	Box(
@@ -240,6 +242,6 @@ private fun LetterKey(label: String, modifier: Modifier, onClick: () -> Unit) {
 			.tvClickable(source, onClick = onClick),
 		contentAlignment = Alignment.Center,
 	) {
-		BasicText(label, style = LauncherType.Button, maxLines = 1, color = { lerp(LauncherColors.TextPrimary, LauncherColors.OnFocus, progress) })
+		BasicText(label, style = if (label.length == 1) LauncherType.Button.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium) else LauncherType.Button, maxLines = 1, color = { lerp(if (quiet) LauncherColors.TextSecondary else LauncherColors.TextPrimary, LauncherColors.OnFocus, progress) })
 	}
 }

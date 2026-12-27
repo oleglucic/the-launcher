@@ -88,13 +88,27 @@ object Playback {
 		}
 	}
 
+	/** "2 h 37 min left". */
+	fun timeLeft(ms: Long): String = L10n.tr(R.string.media_left, app.thelauncher.designsystem.Durations.minutes((ms / 60_000).toInt().coerceAtLeast(1)))
+
+	/** Not taken off Continue watching by hand. */
+	fun onRow(context: Context, w: Watched): Boolean = app.thelauncher.progress.HiddenProgress.filter(context, listOf(row(w))).isNotEmpty()
+
+	/** How long what Play starts now will take; null when its length isn't known. [minutes]: of the whole film or that episode. */
+	fun leftMs(context: Context, id: String, minutes: Int?): Long? {
+		val resume = resumePoint(context, id)
+		val mine = Repos.history(context).of(id)
+		if (resume != null && resume.positionMs > 0 && mine != null && mine.durationMs > 0) return mine.durationMs - mine.positionMs
+		return minutes?.let { (it * 60_000L * (1f - (resume?.fraction ?: 0f))).toLong() }
+	}
+
 	private fun row(w: Watched): ProgressItem {
 		val label = if (w.season != null) "S${w.season} E${w.episode}" else null
 		val started = w.positionMs > 0
 		return ProgressItem(
 			key = "tv:${w.item.id}",
 			title = w.item.title,
-			subtitle = if (started) listOfNotNull(label, L10n.tr(R.string.progress_watched, (w.fraction * 100).toInt())).joinToString(", ") else label?.let { L10n.tr(R.string.progress_next_up, it) },
+			subtitle = if (started) listOfNotNull(label, timeLeft(w.durationMs - w.positionMs)).joinToString(", ") else label?.let { L10n.tr(R.string.progress_next_up, it) },
 			progress = w.fraction.takeIf { started },
 			artUri = w.item.backdropUrl,
 			intentUri = NuvioLinks.play(w.item.type, w.item.id, w.item.title, w.season, w.episode).toUri(Intent.URI_INTENT_SCHEME),

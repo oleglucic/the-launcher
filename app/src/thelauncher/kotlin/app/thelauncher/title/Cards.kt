@@ -1,5 +1,20 @@
 package app.thelauncher.title
 
+import app.thelauncher.designsystem.component.FillingSign
+import app.thelauncher.designsystem.LauncherSpacing
+import app.thelauncher.designsystem.LauncherMotion
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.Image
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -34,10 +49,8 @@ import app.thelauncher.designsystem.LauncherRadius
 import app.thelauncher.designsystem.LauncherShapes
 import app.thelauncher.designsystem.LauncherType
 import app.thelauncher.designsystem.component.LauncherIcons
-import app.thelauncher.designsystem.component.ProgressBar
 import app.thelauncher.designsystem.component.Tile
 import app.thelauncher.designsystem.component.aboveOthers
-import app.thelauncher.designsystem.component.bottomScrim
 import app.thelauncher.designsystem.component.launcherFocus
 import app.thelauncher.designsystem.component.tvClickable
 import app.thelauncher.hero.HeroItem
@@ -48,7 +61,7 @@ import coil.request.ImageRequest
 import nl.ndat.tvlauncher.R
 
 @Composable
-internal fun Picture(url: String?, width: Int, height: Int, modifier: Modifier, scale: ContentScale = ContentScale.Crop, onError: () -> Unit = {}) {
+internal fun Picture(url: String?, width: Int, height: Int, modifier: Modifier, scale: ContentScale = ContentScale.Crop, alignment: Alignment = Alignment.Center, onError: () -> Unit = {}) {
 	if (url == null) return
 	val context = LocalContext.current
 	AsyncImage(
@@ -56,6 +69,7 @@ internal fun Picture(url: String?, width: Int, height: Int, modifier: Modifier, 
 		imageLoader = Images.loader(context),
 		contentDescription = null,
 		contentScale = scale,
+		alignment = alignment,
 		modifier = modifier,
 		onError = { onError() },
 	)
@@ -66,9 +80,21 @@ internal fun Picture(url: String?, width: Int, height: Int, modifier: Modifier, 
 internal fun SeenTick(modifier: Modifier = Modifier) {
 	Box(modifier.padding(6.dp).size(18.dp).background(LauncherColors.Black.copy(alpha = 0.62f), CircleShape), contentAlignment = Alignment.Center) {
 		androidx.compose.foundation.Image(
-			LauncherIcons.Check, L10n.tr(R.string.title_watched), Modifier.size(12.dp),
+			LauncherIcons.WatchedFilled, L10n.tr(R.string.title_watched), Modifier.size(14.dp),
 			colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(LauncherColors.White),
 		)
+	}
+}
+
+/** What a menu just did, shown on the poster itself: the sign fills, or empties. */
+class Told(val sign: ImageVector, val filled: ImageVector, val on: Boolean)
+
+@Composable
+private fun ToldSign(told: Told, modifier: Modifier) {
+	var on by remember(told) { mutableStateOf(!told.on) }
+	LaunchedEffect(told) { withFrameNanos { }; on = told.on }
+	Box(modifier.size(LauncherSpacing.ButtonHeight).background(LauncherColors.Black.copy(alpha = 0.72f), LauncherShapes.Button), contentAlignment = Alignment.Center) {
+		FillingSign(told.sign, told.filled, on, 20.dp, null, LauncherColors.White)
 	}
 }
 
@@ -77,7 +103,7 @@ internal fun SeenTick(modifier: Modifier = Modifier) {
  * [menu], held open by [menuOpen], is placed against the poster's resting frame, not the grown one.
  */
 @Composable
-fun PosterCard(item: HeroItem, onClick: () -> Unit, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, menuOpen: Boolean = false, wide: Boolean = false, menu: @Composable () -> Unit = {}) {
+fun PosterCard(item: HeroItem, onClick: () -> Unit, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, menuOpen: Boolean = false, wide: Boolean = false, told: Told? = null, menu: @Composable () -> Unit = {}) {
 	val source = remember { MutableInteractionSource() }
 	val context = LocalContext.current
 	val seen by remember { Repos.library(context).watched }.collectAsState()
@@ -85,7 +111,7 @@ fun PosterCard(item: HeroItem, onClick: () -> Unit, modifier: Modifier = Modifie
 		Box(
 			Modifier
 				.tvClickable(source, onLongClick = onLongClick, onClick = onClick)
-				.launcherFocus(source, cornerRadius = LauncherRadius.Card, held = menuOpen)
+				.launcherFocus(source, cornerRadius = LauncherRadius.Card, held = menuOpen, lit = !menuOpen)
 				.size(if (wide) 178.dp else 104.dp, if (wide) 100.dp else 156.dp),
 		) {
 			Tile(Modifier.fillMaxSize()) {
@@ -94,8 +120,9 @@ fun PosterCard(item: HeroItem, onClick: () -> Unit, modifier: Modifier = Modifie
 			var bare by remember(item.posterUrl) { mutableStateOf(item.posterUrl == null) }
 			val onPicture = item.backdropUrl != null && (wide || bare)
 			if (onPicture) LogoOnPicture(item, wide)
-			else if (!bare) Picture(item.posterUrl, 210, 315, Modifier.fillMaxSize().clip(LauncherShapes.Card)) { bare = true }
+			else if (!bare) Picture(item.posterUrl, 210, 315, Modifier.fillMaxSize().clip(LauncherShapes.Card), onError = { bare = true })
 			if (item.id in seen) SeenTick(Modifier.align(Alignment.TopEnd))
+			if (told != null) ToldSign(told, Modifier.align(Alignment.Center))
 		}
 		if (menuOpen) menu()
 	}
@@ -111,19 +138,22 @@ private fun LogoOnPicture(item: HeroItem, wide: Boolean) = Box(Modifier.fillMaxS
 	var logo by remember(item.id) { mutableStateOf(item.logoUrl) }
 	LaunchedEffect(item.id) { logo = Repos.titles(context).logo(item) }
 	val url = logo
-	if (!url.isNullOrEmpty()) Picture(url, 250, 120, if (wide) Modifier.size(124.dp, 56.dp) else Modifier.size(84.dp, 60.dp), ContentScale.Fit) { logo = "" }
+	if (!url.isNullOrEmpty()) Picture(url, 250, 120, if (wide) Modifier.size(124.dp, 56.dp) else Modifier.size(84.dp, 60.dp), ContentScale.Fit, onError = { logo = "" })
 	else if (url != null) BasicText(item.title, Modifier.padding(8.dp), style = LauncherType.CardTitle.copy(textAlign = TextAlign.Center), maxLines = 4, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextPrimary })
 }
 
 /** [hidden]: spoiler-free, the picture is only a soft blur. [menu] opens next to the picture. */
 @Composable
-internal fun EpisodeCard(episode: Episode, caption: String?, progress: Float?, hidden: Boolean, watched: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier, menu: @Composable () -> Unit = {}) {
+internal fun EpisodeCard(episode: Episode, caption: String?, progress: Float?, hidden: Boolean, watched: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier, menuOpen: Boolean = false, menu: @Composable () -> Unit = {}) {
 	val source = remember { MutableInteractionSource() }
-	Column(modifier.aboveOthers(source).width(178.dp)) {
+	val focused by source.collectIsFocusedAsState()
+	val dark = animateFloatAsState(if (watched && !focused && !menuOpen) 0.58f else 0f, tween(300), label = "watched")
+	val atFirst = remember { watched }
+	Column(modifier.aboveOthers(source, held = menuOpen).width(178.dp)) {
 		Box(
 			Modifier
 				.tvClickable(source, onLongClick = onLongClick, onClick = onClick)
-				.launcherFocus(source, cornerRadius = LauncherRadius.Card)
+				.launcherFocus(source, cornerRadius = LauncherRadius.Card, held = menuOpen, lit = !menuOpen)
 				.size(178.dp, 100.dp),
 		) {
 			menu()
@@ -132,11 +162,21 @@ internal fun EpisodeCard(episode: Episode, caption: String?, progress: Float?, h
 			}
 			// Decoded tiny, it scales up as a blur (works on every Android).
 			Picture(episode.picture, if (hidden) 20 else 356, if (hidden) 11 else 200, Modifier.fillMaxSize().clip(LauncherShapes.Card))
-			if (progress != null) {
-				Box(Modifier.fillMaxSize().bottomScrim(LauncherShapes.Card))
-				ProgressBar(progress, Modifier.align(Alignment.BottomCenter).padding(8.dp))
+			// Seen, it steps back; the one you're on shows its whole picture.
+			Box(Modifier.fillMaxSize().clip(LauncherShapes.Card).drawBehind { if (dark.value > 0f) drawRect(LauncherColors.Black, alpha = dark.value) })
+			if (progress != null) Box(
+				Modifier.fillMaxSize().clip(LauncherShapes.Card).drawBehind {
+					val high = 2.dp.toPx()
+					drawRect(LauncherColors.White, Offset(0f, size.height - high), Size(size.width, high), alpha = 0.25f)
+					drawRect(LauncherColors.White, Offset(0f, size.height - high), Size(size.width * progress.coerceIn(0f, 1f), high))
+				},
+			)
+			if (watched) {
+				// Marked just now: the tick drops into its place.
+				val drop = remember { Animatable(if (atFirst) 1f else 0f) }
+				LaunchedEffect(Unit) { drop.animateTo(1f, tween(180, easing = LauncherMotion.EaseOut)) }
+				SeenTick(Modifier.align(Alignment.TopEnd).graphicsLayer { alpha = drop.value; translationY = (drop.value - 1f) * 6.dp.toPx() })
 			}
-			if (watched) SeenTick(Modifier.align(Alignment.TopEnd))
 		}
 		Spacer(Modifier.height(8.dp))
 		BasicText(listOfNotNull("${episode.number}.", episode.name).joinToString(" "), style = LauncherType.CardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextPrimary })
@@ -148,11 +188,12 @@ internal fun EpisodeCard(episode: Episode, caption: String?, progress: Float?, h
 internal fun PersonCard(person: Person, modifier: Modifier = Modifier) {
 	val source = remember { MutableInteractionSource() }
 	Column(modifier.aboveOthers(source).width(92.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-		Box(Modifier.tvClickable(source) {}.launcherFocus(source, cornerRadius = 36.dp).size(72.dp)) {
-			Tile(Modifier.fillMaxSize(), shape = CircleShape) {
-				BasicText(person.name.split(' ').mapNotNull { it.firstOrNull() }.take(2).joinToString(""), Modifier.align(Alignment.Center), style = LauncherType.SectionTitle, color = { LauncherColors.TextTertiary })
+		Box(Modifier.tvClickable(source) {}.launcherFocus(source, cornerRadius = LauncherRadius.Card).size(72.dp, 90.dp)) {
+			Tile(Modifier.fillMaxSize()) {
+				Image(LauncherIcons.Person, null, Modifier.align(Alignment.Center).size(32.dp), colorFilter = ColorFilter.tint(LauncherColors.TextTertiary))
 			}
-			Picture(person.photo, 144, 144, Modifier.fillMaxSize().clip(CircleShape))
+			// Held at the top, so only the bottom is cut and nobody loses their forehead.
+			Picture(person.photo, 144, 216, Modifier.fillMaxSize().clip(LauncherShapes.Card), alignment = Alignment.TopCenter)
 		}
 		Spacer(Modifier.height(8.dp))
 		BasicText(person.name, Modifier.fillMaxWidth(), style = LauncherType.CardSubtitle.copy(textAlign = TextAlign.Center), maxLines = 1, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextPrimary })

@@ -68,6 +68,7 @@ object BackdropComposer {
 			canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
 			// Top protection, only as strong as this image needs (0 on dark images).
 			val p = protectionFor(source)
+			if (p > 0.62f) app.thelauncher.diag.Diagnostics.count("hero_shade_strong")
 			if (p > 0f) {
 				val top = h * (110f / 430f)
 				paint.shader = LinearGradient(
@@ -89,23 +90,33 @@ object BackdropComposer {
 
 	fun clear() = cache.evictAll()
 
-	/** Brightest top-strip region (clock / dock / weather) → protection strength 0..0.62. */
+	/** Brightest top-strip region and spot (clock / dock / weather) → protection strength, see [BackdropTone]. */
 	private fun protectionFor(bitmap: Bitmap): Float {
 		val small = Bitmap.createScaledBitmap(bitmap, 48, 27, true)
 		val strip = (small.height * 0.22f).toInt().coerceAtLeast(1)
-		val brightest = listOf(0f to 0.36f, 0.36f to 0.64f, 0.7f to 1f).maxOf { (from, to) ->
-			var sum = 0f
-			var n = 0
-			for (y in 0 until strip) for (x in (small.width * from).toInt() until (small.width * to).toInt()) {
+		val light = Array(strip) { y ->
+			FloatArray(small.width) { x ->
 				val c = small.getPixel(x, y)
-				sum += 0.2126f * (c shr 16 and 0xFF) / 255f + 0.7152f * (c shr 8 and 0xFF) / 255f + 0.0722f * (c and 0xFF) / 255f
-				n++
+				0.2126f * (c shr 16 and 0xFF) / 255f + 0.7152f * (c shr 8 and 0xFF) / 255f + 0.0722f * (c and 0xFF) / 255f
 			}
-			if (n == 0) 0f else sum / n
+		}
+		val average = listOf(0f to 0.36f, 0.36f to 0.64f, 0.7f to 1f).maxOf { (from, to) ->
+			val columns = (small.width * from).toInt() until (small.width * to).toInt()
+			light.sumOf { row -> columns.sumOf { row[it].toDouble() } }.toFloat() / (strip * columns.count())
+		}
+		// The rows the words stand on, from the dock to the right edge: the left has its own shade.
+		var spot = 0f
+		for (y in 1 until minOf(3, strip - 1)) for (x in (small.width * 0.36f).toInt()..small.width - SPOT) {
+			var sum = 0f
+			for (i in 0 until SPOT) sum += light[y][x + i] + light[y + 1][x + i]
+			spot = maxOf(spot, sum / (SPOT * 2))
 		}
 		if (small !== bitmap) small.recycle()
-		return ((brightest - 0.25f) * 1.5f).coerceIn(0f, BackdropTone.MAX)
+		return BackdropTone.protection(average, spot)
 	}
+
+	/** A short word, in columns of the small copy. */
+	private const val SPOT = 4
 
 	private fun key(url: String, w: Int, h: Int) = "$url@${w}x$h"
 }

@@ -23,7 +23,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import timber.log.Timber
 import java.io.File
 import java.net.URLEncoder
@@ -95,12 +94,11 @@ class HeroRepository(context: Context) {
 	}
 
 	// Shuffled: every Home start (and every catalog refresh) opens on a different title.
-	// The saved pool holds up to POOL_MAX titles; Home shows a random SHOWN of them, picked again
-	// at most once an hour, so the carousel isn't always the catalogs' same top 10.
+	// The saved pool holds up to POOL_MAX titles; Home has SHOWN of them at hand and goes through
+	// the whole pool before a title comes back.
 	// Starts empty: the saved pool (hundreds of titles) is read in the background by the first
 	// refresh, so building Home never waits on it.
 	private val _items = MutableStateFlow<List<HeroItem>>(emptyList())
-	@Volatile private var pickedAt = System.currentTimeMillis()
 	val items: StateFlow<List<HeroItem>> = _items.asStateFlow()
 
 	val catalogLabel: String get() = prefs.getString(KEY_LABEL, null) ?: config.catalogNames.firstOrNull().orEmpty()
@@ -129,10 +127,6 @@ class HeroRepository(context: Context) {
 		val upToDate = _items.value.all { it.catalog != null }
 		if (_items.value.isEmpty()) _items.value = pick(readCatalog())
 		if (sameSource && upToDate && now - fetchedAt < CATALOG_TTL_MS && _items.value.isNotEmpty()) {
-			if (now - pickedAt > REPICK_MS) {
-				_items.value = pick(readCatalog())
-				pickedAt = now
-			}
 			enrich() // artwork/text for the titles on screen (cached ones apply at once)
 			return@withLock
 		}
@@ -143,8 +137,7 @@ class HeroRepository(context: Context) {
 				putLong(KEY_FETCHED_AT, now)
 				putString(KEY_SOURCE, source)
 			}
-			_items.value = pick(items)
-			pickedAt = now
+			_items.value = keeping(pick(items))
 		}.onFailure { Timber.w(it, "Catalog refresh failed; keeping the last good one") }
 		enrich()
 	}
@@ -163,7 +156,40 @@ class HeroRepository(context: Context) {
 		val seen = if (config.hideSeen) app.thelauncher.progress.SimklLists.seen(appContext) else emptySet()
 		val fresh = pool.filter { it.id !in seen }.ifEmpty { pool }
 		if (seen.isNotEmpty()) app.thelauncher.diag.Diagnostics.gauge("hero_seen_left_out", (pool.size - fresh.size).toLong())
-		return if (config.timeOfDay) HeroTaste.pick(appContext, fresh, SHOWN) else fresh.shuffled().take(SHOWN)
+		val before = shownIds()
+		val unshown = fresh.filter { it.id !in before }.ifEmpty {
+			// All of them had their turn: from the start, without the last few.
+			val last = before.takeLast(minOf(SHOWN, fresh.size / 2))
+			prefs.edit { putString(KEY_SHOWN, last.joinToString(",")) }
+			fresh.filter { it.id !in last }
+		}
+		return if (config.timeOfDay) HeroTaste.pick(appContext, unshown, SHOWN) else unshown.shuffled().take(SHOWN)
+	}
+
+	/** A new list never takes away the title that stands on Home. */
+	private fun keeping(list: List<HeroItem>): List<HeroItem> {
+		val now = _items.value.firstOrNull { it.id == HomeTitle.shown } ?: return list
+		return listOf(now) + list.filter { it.id != now.id }
+	}
+
+	/** Titles Home has shown, oldest first. */
+	private fun shownIds(): List<String> = prefs.getString(KEY_SHOWN, null)?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
+
+	fun markShown(id: String) {
+		val before = shownIds()
+		if (before.lastOrNull() != id) prefs.edit { putString(KEY_SHOWN, ((before - id) + id).takeLast(POOL_MAX).joinToString(",")) }
+	}
+
+	/** The title for the next time someone comes home. */
+	suspend fun upNext(): HeroItem? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+		mutex.withLock {
+			fun next() = shownIds().toSet().let { shown -> _items.value.firstOrNull { it.id !in shown && it.id != HomeTitle.shown } }
+			next() ?: run {
+				_items.value = keeping(pick(readCatalog()))
+				enrich()
+				next()
+			}
+		}
 	}
 
 	/**
@@ -458,7 +484,7 @@ class HeroRepository(context: Context) {
 		private const val MAX_PAGES = 3
 		private const val MAX_TMDB_ENTRIES = 1000
 		private const val POOL_MAX = 500
-		private const val REPICK_MS = 60 * 60 * 1000L
+		private const val KEY_SHOWN = "shown"
 		private const val KEY_FETCHED_AT = "fetched_at"
 		private const val KEY_SOURCE = "source"
 		private const val KEY_LABEL = "label"

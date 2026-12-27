@@ -1,109 +1,103 @@
 package app.thelauncher.title
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
+import app.thelauncher.designsystem.Glass
 import app.thelauncher.designsystem.L10n
 import app.thelauncher.designsystem.LauncherColors
-import app.thelauncher.designsystem.LauncherShapes
+import app.thelauncher.designsystem.LauncherRadius
 import app.thelauncher.designsystem.LauncherSpacing
 import app.thelauncher.designsystem.LauncherType
 import app.thelauncher.designsystem.component.LauncherIcons
+import app.thelauncher.designsystem.component.animateFocus
 import app.thelauncher.designsystem.component.tvClickable
+import app.thelauncher.designsystem.frostedSurface
 import app.thelauncher.home.requestWithRetry
 import kotlinx.coroutines.launch
 import nl.ndat.tvlauncher.R
 
 /**
- * Ten stars above the button that opened them. Left and right choose (left of nothing is ten), OK
- * saves, Back leaves it as it was. [save] says whether it worked.
+ * One to ten beside the star that opened them, in the same row of buttons. OK saves and closes, Back
+ * or walking away leaves it as it was. A rated title also gets a cross that takes the rating back.
+ * [save] says whether it worked; [onClose] whether the star should get the focus back.
  */
 @Composable
-fun RatingStars(current: Int, save: suspend (Int) -> Boolean, onClose: () -> Unit) {
+fun RatingRow(current: Int, save: suspend (Int) -> Boolean, onClose: (back: Boolean) -> Unit) {
 	val scope = rememberCoroutineScope()
-	val focus = remember { FocusRequester() }
-	val source = remember { MutableInteractionSource() }
-	var value by remember { mutableIntStateOf(current) }
+	val start = remember { FocusRequester() }
 	var saving by remember { mutableStateOf(false) }
 	var failed by remember { mutableStateOf(false) }
-	val up = with(LocalDensity.current) { (LauncherSpacing.ButtonHeight + 10.dp).roundToPx() }
-	Popup(Alignment.BottomStart, IntOffset(0, -up), onDismissRequest = onClose, properties = PopupProperties(focusable = true)) {
-		LaunchedEffect(Unit) { requestWithRetry(focus) }
-		Column(
-			Modifier
-				.background(LauncherColors.Tile, LauncherShapes.Panel)
-				.focusRequester(focus)
-				.onPreviewKeyEvent { e ->
-					val step = when (e.key) { Key.DirectionLeft -> -1; Key.DirectionRight -> 1; else -> return@onPreviewKeyEvent false }
-					if (e.type == KeyEventType.KeyDown && !saving) {
-						failed = false
-						value = if (value == 0 && step < 0 && e.nativeKeyEvent.repeatCount == 0) 10 else (value + step).coerceIn(0, 10)
-					}
-					true
-				}
-				.tvClickable(source, onClick = {
-					when {
-						saving -> Unit
-						value == current -> onClose()
-						else -> {
-							saving = true
-							scope.launch {
-								failed = !save(value)
-								saving = false
-								if (!failed) onClose()
-							}
-						}
-					}
-				})
-				.padding(horizontal = 18.dp, vertical = 14.dp)
-				.width(268.dp),
-		) {
-			Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-				BasicText(L10n.tr(R.string.title_your_rating), style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
-				BasicText(if (value == 0) L10n.tr(R.string.title_rating_none) else "$value / 10", style = LauncherType.Label, color = { LauncherColors.TextSecondary })
-			}
-			Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-				for (i in 1..10) {
-					val on = i <= value
-					Image(
-						rememberVectorPainter(if (on) LauncherIcons.StarFilled else LauncherIcons.Star), contentDescription = null, modifier = Modifier.size(22.dp),
-						colorFilter = ColorFilter.tint(LauncherColors.White.copy(alpha = if (!on) 0.35f else if (saving) 0.6f else 1f)),
-					)
-				}
-			}
-			BasicText(L10n.tr(if (failed) R.string.title_rating_failed else R.string.title_rating_hint), style = LauncherType.Label, maxLines = 1, color = { LauncherColors.TextTertiary })
+	var entered by remember { mutableStateOf(false) }
+	LaunchedEffect(Unit) { requestWithRetry(start) }
+	BackHandler { onClose(true) }
+	fun choose(value: Int) {
+		if (saving) return
+		if (value == current) return onClose(true)
+		saving = true
+		failed = false
+		scope.launch {
+			failed = !save(value)
+			saving = false
+			if (!failed) onClose(true)
+		}
+	}
+	Row(
+		Modifier.onFocusChanged { if (it.hasFocus) entered = true else if (entered && !saving) onClose(false) },
+		horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically,
+	) {
+		val from = if (current > 0) current else USUAL
+		for (i in 1..10) Key("$i", if (i == from) Modifier.focusRequester(start) else Modifier) { choose(i) }
+		if (current > 0) Key(null, Modifier) { choose(0) }
+		if (failed) BasicText(L10n.tr(R.string.title_rating_failed), style = LauncherType.Label, maxLines = 1, color = { LauncherColors.TextSecondary })
+	}
+}
+
+/** Where someone who hasn't rated it yet starts: near most answers. */
+private const val USUAL = 7
+
+/** [number] null: the cross. */
+@Composable
+private fun Key(number: String?, modifier: Modifier, onClick: () -> Unit) {
+	val source = remember { MutableInteractionSource() }
+	val progress by animateFocus(source)
+	val rest = Glass.fill
+	Box(
+		modifier
+			.tvClickable(source, onClick = onClick)
+			.size(LauncherSpacing.ButtonHeight)
+			.frostedSurface(LauncherRadius.Button)
+			.drawBehind { drawRoundRect(lerp(rest, LauncherColors.White, progress), cornerRadius = CornerRadius(LauncherRadius.Button.toPx())) },
+		contentAlignment = Alignment.Center,
+	) {
+		if (number != null) BasicText(number, style = LauncherType.Button, color = { lerp(LauncherColors.TextPrimary, LauncherColors.OnFocus, progress) })
+		else {
+			val name = L10n.tr(R.string.title_rating_none)
+			Image(LauncherIcons.Close, null, Modifier.size(16.dp).semantics { contentDescription = name }, colorFilter = ColorFilter.tint(lerp(LauncherColors.TextPrimary, LauncherColors.OnFocus, progress)))
 		}
 	}
 }

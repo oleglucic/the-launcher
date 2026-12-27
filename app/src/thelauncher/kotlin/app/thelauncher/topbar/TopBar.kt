@@ -60,6 +60,9 @@ fun TopBar(
 			// Selectable: opens the weather panel. Focused = white fill, black text (like the dock).
 			val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
 			val focused by interaction.collectIsFocusedAsState()
+			val context = LocalContext.current
+			val minute by app.thelauncher.designsystem.rememberMinute()
+			val line = remember(weather, minute) { app.thelauncher.weather.WeatherRepository.line(weather, minute) { app.thelauncher.designsystem.clockText(context, it) } }
 			val fg by animateColorAsState(if (focused) LauncherColors.OnFocus else right, tween(150), label = "weatherFg")
 			Row(
 				Modifier
@@ -68,7 +71,7 @@ fun TopBar(
 					.then(if (onWeatherClick != null) Modifier.tvClickable(interaction, onClick = onWeatherClick) else Modifier)
 					.padding(horizontal = 10.dp, vertical = 4.dp),
 			) {
-				BasicText(app.thelauncher.weather.WeatherRepository.display(weather.condition), Modifier.alignByBaseline(), style = LauncherType.WeatherCondition.let { if (focused) it else it.withShadow() }, color = { fg.copy(alpha = if (focused) 0.8f else 0.78f) })
+				BasicText(line, Modifier.alignByBaseline(), style = LauncherType.WeatherCondition.let { if (focused) it else it.withShadow() }, color = { fg.copy(alpha = if (focused) 0.8f else 0.78f) })
 				Spacer(Modifier.width(10.dp))
 				BasicText(weather.temperature, Modifier.alignByBaseline(), style = LauncherType.WeatherTemp.let { if (focused) it else it.withShadow() }, color = { fg })
 			}
@@ -102,7 +105,7 @@ private fun androidx.compose.foundation.layout.RowScope.ClockAndDate(color: Colo
 
 	BasicText(time.format(timeFormat), Modifier.alignByBaseline(), style = LauncherType.Clock.withShadow(), color = { color })
 	Spacer(Modifier.width(10.dp))
-	BasicText(time.format(dateFormat), Modifier.alignByBaseline(), style = LauncherType.Date.withShadow(), color = { color.copy(alpha = 0.78f) })
+	BasicText(time.format(dateFormat).lowercase(app.thelauncher.designsystem.L10n.dateLocale), Modifier.alignByBaseline(), style = LauncherType.Date.withShadow(), color = { color.copy(alpha = 0.78f) })
 }
 
 /** Faint, wide shadow: invisible on dark art, keeps edges legible on bright spots. */

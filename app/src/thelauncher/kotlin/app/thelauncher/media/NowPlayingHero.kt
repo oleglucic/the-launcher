@@ -1,12 +1,12 @@
 package app.thelauncher.media
 
+import app.thelauncher.home.seatSpot
 import android.graphics.Bitmap
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,14 +58,13 @@ import app.thelauncher.designsystem.LauncherRadius
 import app.thelauncher.designsystem.LauncherShapes
 import app.thelauncher.designsystem.LauncherSpacing
 import app.thelauncher.designsystem.LauncherType
-import app.thelauncher.designsystem.component.CircleIconButton
+import app.thelauncher.designsystem.component.IconSquareButton
 import app.thelauncher.designsystem.component.LauncherIcons
 import app.thelauncher.designsystem.component.MarqueeText
 import app.thelauncher.designsystem.component.PillButton
 import app.thelauncher.designsystem.component.ProgressBar
 import app.thelauncher.designsystem.component.Tile
 import app.thelauncher.designsystem.component.animateFocus
-import app.thelauncher.designsystem.component.launcherFocus
 import app.thelauncher.designsystem.component.tvClickable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -179,15 +178,14 @@ fun MusicHero(
 			}
 			Spacer(Modifier.height(10.dp))
 			Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LauncherSpacing.Medium)) {
-				CircleIconButton(LauncherIcons.SkipPrevious, app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.media_previous), { music.controls.previous() }, modifier = controlKeys)
-				CircleIconButton(
+				IconSquareButton(LauncherIcons.SkipPrevious, app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.media_previous), { music.controls.previous() }, modifier = controlKeys)
+				IconSquareButton(
 					if (music.playing) LauncherIcons.Pause else LauncherIcons.Play,
 					if (music.playing) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.media_pause) else app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.media_play),
 					{ music.controls.playPause(music.playing) },
-					large = true,
-					modifier = Modifier.focusRequester(mainFocus).then(controlKeys),
+					modifier = Modifier.focusRequester(mainFocus).seatSpot().then(controlKeys),
 				)
-				CircleIconButton(LauncherIcons.SkipNext, app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.media_next), { music.controls.next() }, modifier = controlKeys)
+				IconSquareButton(LauncherIcons.SkipNext, app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.media_next), { music.controls.next() }, modifier = controlKeys)
 			}
 		}
 		if (music.upNext.isNotEmpty()) {
@@ -198,12 +196,11 @@ fun MusicHero(
 }
 
 /**
- * Up next: frosted glass, same size and corners as the album art.
+ * Up next: a solid panel, same size and corners as the album art.
  */
 @Composable
 private fun UpNextPanel(music: NowPlaying.Music, downKey: Modifier, onUp: () -> Unit) {
-	// Frosted glass panel (translucent tint + hairline), same size and corners as the album art.
-	app.thelauncher.designsystem.component.GlassPanel(Modifier.size(ArtSize), strong = true) {
+	app.thelauncher.designsystem.component.Panel(Modifier.size(ArtSize)) {
 		Column(Modifier.padding(12.dp)) {
 			BasicText(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.media_up_next), Modifier.padding(start = 6.dp), style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
 			Spacer(Modifier.height(6.dp))
@@ -303,7 +300,7 @@ private fun ArtBox(art: Bitmap?, modifier: Modifier) {
 	}
 }
 
-private fun time(ms: Long): String {
+internal fun time(ms: Long): String {
 	val s = (ms / 1000).coerceAtLeast(0)
 	return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
 }

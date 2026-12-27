@@ -1,5 +1,8 @@
 package app.thelauncher.designsystem.component
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.interaction.PressInteraction
 import android.view.KeyEvent
 import android.view.ViewConfiguration
 import androidx.compose.foundation.focusable
@@ -34,6 +37,7 @@ private class PressState {
 	var downTime = -1L // KeyEvent.downTime of the press we're tracking
 	var longFired = false
 	var timer: Job? = null
+	var press: PressInteraction.Press? = null
 }
 
 /**
@@ -52,7 +56,10 @@ fun Modifier.tvClickable(
 ): Modifier = composed {
 	val state = remember { PressState() }
 	val scope = rememberCoroutineScope()
+	fun lift() { state.press?.let { interactionSource.tryEmit(PressInteraction.Release(it)) }; state.press = null }
 	this
+		// The key goes up somewhere else when the focus leaves while it's down.
+		.onFocusChanged { if (!it.isFocused) lift() }
 		.onPreviewKeyEvent { event ->
 			val native = event.nativeKeyEvent
 			if (native.keyCode !in SelectKeys) return@onPreviewKeyEvent false
@@ -67,11 +74,14 @@ fun Modifier.tvClickable(
 						state.downTime = native.downTime
 						state.longFired = false
 						state.timer?.cancel()
+						lift()
+						state.press = PressInteraction.Press(Offset.Zero).also { interactionSource.tryEmit(it) }
 						if (onLongClick != null) {
 							state.timer = scope.launch {
 								delay(longPressMillis)
 								if (state.down && !state.longFired) {
 									state.longFired = true
+									lift()
 									onLongClick()
 								}
 							}
@@ -82,6 +92,7 @@ fun Modifier.tvClickable(
 						// The system marks the first repeat after the long-press timeout (FLAG_LONG_PRESS).
 						state.timer?.cancel()
 						state.longFired = true
+						lift()
 						onLongClick()
 					}
 					true
@@ -89,6 +100,7 @@ fun Modifier.tvClickable(
 				KeyEvent.ACTION_UP -> {
 					Timber.v("select up held=%dms down=%b long=%b", native.eventTime - native.downTime, state.down, state.longFired)
 					state.timer?.cancel()
+					lift()
 					// Released after the threshold but neither timer nor repeat fired: still a long press.
 					if (state.down && !state.longFired && onLongClick != null && native.eventTime - native.downTime >= longPressMillis) {
 						state.down = false

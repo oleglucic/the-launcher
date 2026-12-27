@@ -458,12 +458,17 @@ object Ranking {
 	private const val UNKNOWN_SPEED = 20.0
 	private const val OTHER_CUT = -500.0
 
-	/** Worth a change while the film runs: a sharper picture, or real sound instead of stereo. Not a bigger file. */
+	/** Worth a change while the film runs: a sharper picture, living colours, or real sound instead of stereo. Not a bigger file. */
 	fun worthSwitching(now: Release, better: Release, tv: TvAbilities): Boolean {
 		val a = now.height ?: return false
 		val b = better.height ?: return false
-		return b > a || b == a && sound(better, tv) - sound(now, tv) >= 20
+		val gain = sound(better, tv) - sound(now, tv)
+		// Colours never at the price of the sound.
+		return b > a || b == a && (gain >= 20 || gain > -20 && inColour(better, tv) && !inColour(now, tv))
 	}
+
+	/** HDR that this TV really shows as HDR. */
+	private fun inColour(r: Release, tv: TvAbilities) = r.hdr && (r.dolbyVision && tv.dolbyVision || tv.hdr && !r.dolbyVisionOnly)
 
 	/** [wanted]: languages the sound may be in, when a name says which it is. */
 	fun sort(list: List<Candidate>, tv: TvAbilities, mbit: Double?, title: Title, wanted: List<String> = emptyList(), longCut: Boolean = false): List<Candidate> =

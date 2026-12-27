@@ -78,10 +78,10 @@ async function dashboard(url, env) {
       <td><b>${esc(r.title)}</b> ${esc(b.message)}<details><summary>stack</summary><pre>${esc(frames)}</pre></details></td></tr>`;
   };
   const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>The Launcher reports</title>
+<title>setl reports</title>
 <style>body{font:14px system-ui,sans-serif;margin:24px;background:#0e0f11;color:#eee}h1{font-weight:600}table{border-collapse:collapse;width:100%;margin-bottom:28px}
 td,th{padding:6px 8px;border-bottom:1px solid #222;text-align:left;vertical-align:top}th{color:#999;font-weight:500}pre{white-space:pre-wrap;color:#aaa;font-size:12px}</style>
-<h1>The Launcher reports</h1>
+<h1>setl reports</h1>
 <h2>Crashes (latest 50)</h2><table><tr><th>When (UTC)</th><th>Device</th><th>Version</th><th>Error</th></tr>${crashes.map(crashRow).join("") || "<tr><td colspan=4>None</td></tr>"}</table>
 <h2>Daily summaries</h2><table><tr><th>Day</th><th>Device</th><th>Version</th><th>Start</th><th>Memory</th><th>Janky</th><th>Crashes</th><th></th></tr>${summaries.map(row).join("") || "<tr><td colspan=8>None yet</td></tr>"}</table>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });

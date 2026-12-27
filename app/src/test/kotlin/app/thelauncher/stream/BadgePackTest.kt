@@ -19,6 +19,13 @@ class BadgePackTest {
 		)
 	}
 
+	@Test fun `tells the Dolby sounds apart`() {
+		val found = BadgePack.read(pack(
+			"(?<![0-9])5[. ]1(?![0-9])" to "51", "(?i)\\b(?:ddp|e-?ac-?3|dd\\+)" to "ddp", "(?i)\\b(?:dd|ac-?3)\\b" to "dd",
+		))
+		assertEquals(mapOf("Dolby Digital+" to "ddp", "Dolby Digital" to "dd", "5.1" to "51").mapValues { "https://example.test/${it.value}.svg" }, found)
+	}
+
 	@Test fun `a broken rule doesn't cost the rest`() {
 		assertEquals(setOf("1080p"), BadgePack.read(pack("(?i)(1080p" to "bad", "1080p" to "good")).keys)
 	}

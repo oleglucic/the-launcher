@@ -35,14 +35,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import app.thelauncher.designsystem.LauncherColors
-import app.thelauncher.designsystem.LauncherMotion
 import app.thelauncher.designsystem.LauncherShapes
 import app.thelauncher.designsystem.LauncherSpacing
 import app.thelauncher.designsystem.LauncherTheme
 import app.thelauncher.designsystem.LauncherType
 import app.thelauncher.designsystem.component.CarouselDots
-import app.thelauncher.designsystem.component.CircleIconButton
-import app.thelauncher.designsystem.component.GlassPanel
+import app.thelauncher.designsystem.component.IconSquareButton
+import app.thelauncher.designsystem.component.Panel
 import app.thelauncher.designsystem.component.LauncherIcons
 import app.thelauncher.designsystem.component.MarqueeText
 import app.thelauncher.designsystem.component.PillButton
@@ -74,7 +73,7 @@ private fun DesignCatalog() {
 
 	LaunchedEffect(Unit) { firstFocus.requestFocus() }
 	LaunchedEffect(Unit) { while (true) { delay(1000); position = (position + 1) % 238 } }
-	LaunchedEffect(Unit) { while (true) { delay(LauncherMotion.CarouselInterval / 2); slide = (slide + 1) % 5 } }
+	LaunchedEffect(Unit) { while (true) { delay(4_000); slide = (slide + 1) % 5 } }
 
 	Box(
 		Modifier
@@ -137,13 +136,13 @@ private fun DesignCatalog() {
 					}
 					Spacer(Modifier.height(LauncherSpacing.Small))
 					Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LauncherSpacing.Small)) {
-						CircleIconButton(LauncherIcons.SkipPrevious, "Previous", {})
-						CircleIconButton(LauncherIcons.Pause, "Pause", {}, large = true)
-						CircleIconButton(LauncherIcons.SkipNext, "Next", {})
+						IconSquareButton(LauncherIcons.SkipPrevious, "Previous", {})
+						IconSquareButton(LauncherIcons.Pause, "Pause", {})
+						IconSquareButton(LauncherIcons.SkipNext, "Next", {})
 					}
 				}
 				Spacer(Modifier.width(LauncherSpacing.XLarge))
-				GlassPanel(Modifier.size(width = 200.dp, height = 180.dp)) {
+				Panel(Modifier.size(width = 200.dp, height = 180.dp)) {
 					Column(Modifier.padding(LauncherSpacing.Large)) {
 						T("Up next", LauncherType.SectionTitle)
 						Spacer(Modifier.height(LauncherSpacing.Small))

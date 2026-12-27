@@ -50,6 +50,21 @@ class TitleTest {
 		assertEquals("better", out.first().posterUrl)
 	}
 
+	@Test fun resultsWithoutAPictureComeLastAndTwinsAreJoined() {
+		fun item(id: String, title: String, poster: String?) = HeroItem(id = id, type = "movie", title = title, year = "2001", posterUrl = poster)
+		val out = TitleRepository.tidy(listOf(item("1", "Other", null), item("2", "Film", "a"), item("3", "Film again", "a"), item("4", "Film", null), item("5", "Film", "b")))
+		assertEquals(listOf("2", "5", "1"), out.map { it.id })
+	}
+
+	@Test fun rolesAndCollectionsInSerbian() {
+		assertEquals("Lično - voditelj", TitleRepository.role("Self - Host", serbian = true))
+		assertEquals("Jessica (glas)", TitleRepository.role("Jessica (voice)", serbian = true))
+		assertEquals("Selfridge", TitleRepository.role("Selfridge", serbian = true))
+		assertEquals("Paul", TitleRepository.role("Paul (uncredited)", serbian = false))
+		assertNull(TitleRepository.role("(uncredited)", serbian = true))
+		assertEquals("Dune – kolekcija", TitleRepository.collection("Dune Collection", serbian = true))
+	}
+
 	@Test fun languagesByAnyName() {
 		listOf("srp", "scc", "sr-RS", "hbs-srp", "SR").forEach { assertEquals(it, "sr", Lang.of(it)) }
 		assertEquals("en", Lang.of("eng"))

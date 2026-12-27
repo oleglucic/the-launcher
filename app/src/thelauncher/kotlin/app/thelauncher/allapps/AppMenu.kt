@@ -1,5 +1,15 @@
 package app.thelauncher.allapps
 
+import app.thelauncher.designsystem.component.glow
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -22,7 +32,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,81 +55,135 @@ import app.thelauncher.designsystem.component.tvClickable
 
 data class MenuEntry(val label: String, val onSelect: () -> Unit)
 
-/** Opens to the right of the anchor, or to the left when there's no room. */
-private object BesideAnchor : PopupPositionProvider {
-	override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
-		val gap = 12
-		val right = anchorBounds.right + gap
-		val x = if (right + popupContentSize.width <= windowSize.width) right else anchorBounds.left - gap - popupContentSize.width
-		val y = anchorBounds.top.coerceAtMost(windowSize.height - popupContentSize.height).coerceAtLeast(0)
-		return IntOffset(x.coerceAtLeast(0), y)
-	}
-}
+/** Room around the menu for its light. */
+private val Around = 14.dp
 
-/**
- * Grows out of the anchor's side, as tall as the anchor at least: for posters. [grown]: how much
- * bigger the focused anchor is drawn than it is.
- */
-private class JoinedToAnchor(private val grown: Float, private val overlap: Int) : PopupPositionProvider {
+/** Beside a button: to the right of it, or to the left when there's no room. */
+private class BesideAnchor(private val pad: Int, private val gap: Int) : PopupPositionProvider {
 	var onLeft by mutableStateOf(false)
 		private set
 
 	override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
-		val more = (anchorBounds.width * (grown - 1f) / 2).toInt() - overlap
-		val right = anchorBounds.right + more
-		onLeft = right + popupContentSize.width > windowSize.width
-		val x = if (onLeft) anchorBounds.left - more - popupContentSize.width else right
-		val y = (anchorBounds.top - anchorBounds.height * (grown - 1f) / 2).toInt()
-		return IntOffset(x.coerceAtLeast(0), y.coerceAtMost(windowSize.height - popupContentSize.height).coerceAtLeast(0))
+		val wide = popupContentSize.width - 2 * pad
+		val high = popupContentSize.height - 2 * pad
+		val right = anchorBounds.right + gap
+		onLeft = right + wide > windowSize.width
+		val x = if (onLeft) anchorBounds.left - gap - wide else right
+		val y = anchorBounds.top.coerceAtMost(windowSize.height - high - pad).coerceAtLeast(0)
+		return IntOffset(x.coerceAtLeast(0) - pad, y - pad)
+	}
+}
+
+/** Over the picture itself as it's drawn while focused, with the menu beside it: one window, so one light around both. */
+private class OverAnchor(val picture: IntSize, private val pad: Int) : PopupPositionProvider {
+	var onLeft by mutableStateOf(false)
+		private set
+	/** How far the menu begins above the picture, when there's too little room below. */
+	var up by mutableIntStateOf(0)
+		private set
+	var placed by mutableStateOf(false)
+		private set
+
+	override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+		val left = anchorBounds.center.x - picture.width / 2
+		val top = anchorBounds.center.y - picture.height / 2
+		val high = popupContentSize.height - 2 * pad
+		onLeft = left + popupContentSize.width - pad > windowSize.width
+		up = (top + high - (windowSize.height - pad)).coerceIn(0, (high - picture.height).coerceAtLeast(0))
+		placed = true
+		val x = if (onLeft) left + picture.width + pad - popupContentSize.width else left - pad
+		return IntOffset(x, top - up - pad)
 	}
 }
 
 /**
- * Small menu next to an app tile (Add to dock, Move in dock, App info, Uninstall…).
+ * Small menu beside what it belongs to (add to dock, app info, mark as watched…). It opens out of
+ * that edge, clipped, so its words stand still, and folds back before anything it did shows.
  * Must be placed inside the anchor's layout (Popup anchors to its parent). Back closes it.
- * [joined]: the height of a poster, whose extension the menu then is, over the posters next to it.
+ * [joined]: the size of a picture. The menu is then its extension, over the neighbours, with one
+ * light around both; the picture leaves its own out ([launcherFocus]'s `lit`).
  */
 @Composable
-fun AppMenu(title: String?, entries: List<MenuEntry>, onDismiss: () -> Unit, width: Dp = 190.dp, joined: Dp? = null) {
+fun AppMenu(title: String?, entries: List<MenuEntry>, onDismiss: () -> Unit, width: Dp = 190.dp, joined: DpSize? = null) {
 	val first = remember { FocusRequester() }
-	val overlap = with(LocalDensity.current) { LauncherRadius.Card.roundToPx() }
-	val beside = remember { if (joined != null) JoinedToAnchor(LauncherMotion.FocusScale, overlap) else null }
-	// Slides out of the poster.
-	val out = remember { Animatable(if (joined != null) 0f else 1f) }
-	LaunchedEffect(Unit) { out.animateTo(1f, tween(LauncherMotion.FocusIn, easing = LauncherMotion.EaseOut)) }
-	Popup(
-		popupPositionProvider = beside ?: BesideAnchor,
-		onDismissRequest = onDismiss,
-		properties = PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true),
-	) {
-		val corner = LauncherRadius.Panel
-		val shape = when (beside?.onLeft) {
-			null -> LauncherShapes.Panel
-			true -> RoundedCornerShape(topStart = corner, bottomStart = corner)
-			false -> RoundedCornerShape(topEnd = corner, bottomEnd = corner)
+	val density = LocalDensity.current
+	val pad = with(density) { Around.roundToPx() }
+	// As big as it's drawn while focused.
+	val picture = joined?.let { it * LauncherMotion.FocusScale }
+	val over = remember { picture?.let { with(density) { OverAnchor(IntSize(it.width.roundToPx(), it.height.roundToPx()), pad) } } }
+	val beside = remember { BesideAnchor(pad, with(density) { 8.dp.roundToPx() }) }
+	val open = remember { Animatable(0f) }
+	/** Set once: it folds back, then this happens. */
+	var then by remember { mutableStateOf<(() -> Unit)?>(null) }
+	LaunchedEffect(then) {
+		val after = then
+		if (after == null) open.animateTo(1f, tween(LauncherMotion.MenuIn, easing = LauncherMotion.EaseOut))
+		else {
+			open.animateTo(0f, tween(LauncherMotion.MenuOut, easing = LauncherMotion.EaseAway))
+			after()
 		}
-		Tile(
+	}
+	fun leave(after: () -> Unit) { if (then == null) then = after }
+	val latest by rememberUpdatedState(onDismiss)
+	Popup(
+		popupPositionProvider = over ?: beside,
+		onDismissRequest = { leave { latest() } },
+		// While it folds back the keys already go to what's behind it.
+		properties = PopupProperties(focusable = then == null, dismissOnBackPress = true, dismissOnClickOutside = true, clippingEnabled = false),
+	) {
+		val onLeft = over?.onLeft ?: beside.onLeft
+		val corner = LauncherRadius.Panel
+		val shape = when {
+			over == null -> LauncherShapes.Panel
+			onLeft -> RoundedCornerShape(topStart = corner, bottomStart = corner)
+			else -> RoundedCornerShape(topEnd = corner, bottomEnd = corner)
+		}
+		val overlap = LauncherRadius.Card
+		Row(
 			Modifier
-				.graphicsLayer { alpha = out.value; translationX = (1f - out.value) * 14.dp.toPx() * if (beside?.onLeft == true) 1f else -1f }
-				.width(width)
-				.heightIn(min = joined?.times(LauncherMotion.FocusScale) ?: 0.dp),
-			shape = shape,
-		) {
-			Column(Modifier.padding(6.dp)) {
-				if (title != null) {
-					BasicText(
-						title,
-						Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-						style = LauncherType.Label,
-						maxLines = 2,
-						overflow = TextOverflow.Ellipsis,
-						color = { LauncherColors.TextTertiary },
-					)
+				.drawBehind {
+					if (over == null || !over.placed) return@drawBehind
+					// From the picture's outer edge to where the menu has come: the light widens with it.
+					val p = open.value
+					val edge = Around.toPx()
+					val wide = over.picture.width + (size.width - 2 * edge - over.picture.width) * p
+					val left = if (onLeft) size.width - edge - wide else edge
+					val top = edge + over.up * (1f - p)
+					val bottom = edge + (over.up + over.picture.height) + (size.height - 2 * edge - over.up - over.picture.height) * p
+					glow(left, top, left + wide, bottom, LauncherRadius.Card.toPx(), 0.26f)
 				}
-				entries.forEachIndexed { index, entry ->
-					MenuRow(entry, if (index == 0) Modifier.focusRequester(first) else Modifier)
+				.padding(Around),
+		) {
+			if (picture != null && !onLeft) Spacer(Modifier.width(picture.width - overlap))
+			Box(
+				Modifier
+					.drawWithContent {
+						val p = open.value
+						if (p <= 0f) return@drawWithContent
+						val shown = size.width * p
+						clipRect(left = if (onLeft) size.width - shown else 0f, right = if (onLeft) size.width else shown) { this@drawWithContent.drawContent() }
+					}
+					.width(width)
+					.heightIn(min = picture?.height ?: 0.dp)
+					.background(LauncherColors.Tile, shape),
+			) {
+				Column(Modifier.padding(6.dp)) {
+					if (title != null) {
+						BasicText(
+							title,
+							Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+							style = LauncherType.Label,
+							maxLines = 2,
+							overflow = TextOverflow.Ellipsis,
+							color = { LauncherColors.TextTertiary },
+						)
+					}
+					entries.forEachIndexed { index, entry ->
+						MenuRow(entry, if (index == 0) Modifier.focusRequester(first) else Modifier) { leave(entry.onSelect) }
+					}
 				}
 			}
+			if (picture != null && onLeft) Spacer(Modifier.width(picture.width - overlap))
 		}
 	}
 	// By name: the actions are new objects each time the screen behind changes, and focus must stay put.
@@ -128,7 +191,7 @@ fun AppMenu(title: String?, entries: List<MenuEntry>, onDismiss: () -> Unit, wid
 }
 
 @Composable
-private fun MenuRow(entry: MenuEntry, modifier: Modifier) {
+private fun MenuRow(entry: MenuEntry, modifier: Modifier, onClick: () -> Unit) {
 	val interaction = remember { MutableInteractionSource() }
 	val progress by animateFocus(interaction, label = "menu")
 	BasicText(
@@ -143,7 +206,7 @@ private fun MenuRow(entry: MenuEntry, modifier: Modifier) {
 				if (progress > 0f) drawRoundRect(LauncherColors.White.copy(alpha = progress), cornerRadius = CornerRadius(LauncherRadius.Button.toPx()))
 			}
 			// tvClickable ignores the held OK that opened this menu (it started on the tile).
-			.tvClickable(interactionSource = interaction, onClick = entry.onSelect)
+			.tvClickable(interactionSource = interaction, onClick = onClick)
 			.padding(horizontal = 12.dp, vertical = 7.dp),
 	)
 }

@@ -93,7 +93,7 @@ class SearchActivity : ComponentActivity() {
 		else -> SetupServer.Response(404, "text/plain", "")
 	}
 
-	private fun page() = """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The Launcher</title>
+	private fun page() = """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>setl</title>
 <style>body{margin:0;background:#000;color:#fff;font:17px system-ui;padding:28px 20px}label{display:block;margin-bottom:12px;font-weight:600}input{width:100%;box-sizing:border-box;padding:14px;font-size:18px;color:#fff;background:#1e1f21;border:0;border-radius:6px}</style></head>
 <body><label for="q">${L10n.tr(R.string.search_phone_label)}</label><input id="q" type="search" autocomplete="off" autofocus>
 <script>const q=document.getElementById('q');let t;q.oninput=()=>{clearTimeout(t);t=setTimeout(()=>fetch('/type'+location.search,{method:'POST',body:q.value}),150)}</script></body></html>"""

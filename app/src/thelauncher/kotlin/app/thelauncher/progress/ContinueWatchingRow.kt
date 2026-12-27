@@ -1,5 +1,8 @@
 package app.thelauncher.progress
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,7 +40,6 @@ import androidx.compose.ui.layout.layout
 import app.thelauncher.designsystem.LauncherShapes
 import app.thelauncher.designsystem.LauncherSpacing
 import app.thelauncher.designsystem.LauncherType
-import app.thelauncher.designsystem.component.ProgressBar
 import app.thelauncher.designsystem.component.Tile
 import app.thelauncher.designsystem.component.aboveOthers
 import app.thelauncher.designsystem.component.bottomScrim
@@ -50,7 +52,7 @@ import coil.request.ImageRequest
 private val CardWidth = 161.dp
 private val CardHeight = 90.dp
 
-/** "Continue watching": started items show a progress bar, "next up" items don't. Down opens All apps. */
+/** "Continue watching": started items show how much is left, "next up" items don't. Down opens All apps. */
 @Composable
 fun ContinueWatchingRow(
 	items: List<ProgressItem>,
@@ -119,7 +121,7 @@ private fun Card(
 				if (n.keyCode == android.view.KeyEvent.KEYCODE_MENU && n.action == android.view.KeyEvent.ACTION_DOWN && n.repeatCount == 0) { menu = true; true } else false
 			}
 			.tvClickable(interaction, onLongClick = { menu = true }) { onOpen(item) }
-			.launcherFocus(interaction, cornerRadius = LauncherRadius.Card, held = menu)
+			.launcherFocus(interaction, cornerRadius = LauncherRadius.Card, held = menu, lit = !menu)
 			.size(CardWidth, CardHeight),
 	) {
 		// Hold OK: about the title, or take it off the row. Other apps' cards say too little for the first three.
@@ -145,6 +147,7 @@ private fun Card(
 				},
 				onDismiss = close,
 				width = 250.dp,
+				joined = androidx.compose.ui.unit.DpSize(CardWidth, CardHeight),
 			)
 		}
 		Tile(Modifier.fillMaxSize()) {}
@@ -174,11 +177,15 @@ private fun Card(
 			BasicText(item.title, style = LauncherType.CardTitle, color = { LauncherColors.TextPrimary }, maxLines = 1, overflow = TextOverflow.Ellipsis)
 			val sub = item.subtitle?.let { if (item.newEpisode) app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.progress_new_episode) + " · " + it else it }
 			sub?.let { BasicText(it, style = LauncherType.CardSubtitle, color = { if (item.newEpisode) LauncherColors.TextPrimary else LauncherColors.TextSecondary }, maxLines = 1) }
-			if (item.progress != null) {
-				Spacer(Modifier.height(5.dp))
-				ProgressBar(item.progress)
-			}
 		}
+		// Along the lower edge, over the full width; the words stand at the same height on every card.
+		if (item.progress != null) Box(
+			Modifier.fillMaxSize().clip(LauncherShapes.Card).drawBehind {
+				val high = 2.dp.toPx()
+				drawRect(LauncherColors.White, Offset(0f, size.height - high), Size(size.width, high), alpha = 0.25f)
+				drawRect(LauncherColors.White, Offset(0f, size.height - high), Size(size.width * item.progress.coerceIn(0f, 1f), high))
+			},
+		)
 	}
 }
 
@@ -198,10 +205,11 @@ private fun ConnectSimklCard(state: SimklState, onConnect: () -> Unit) {
 			.launcherFocus(interaction, cornerRadius = LauncherRadius.Card)
 			.size(CardWidth * 1.4f, CardHeight),
 	) {
-		app.thelauncher.designsystem.component.GlassPanel(Modifier.fillMaxSize(), shape = app.thelauncher.designsystem.LauncherShapes.Card, strong = true, corner = app.thelauncher.designsystem.LauncherRadius.Card) {}
+		app.thelauncher.designsystem.component.Panel(Modifier.fillMaxSize(), shape = LauncherShapes.Card) {}
 		Column(Modifier.align(Alignment.CenterStart).padding(horizontal = 12.dp)) {
 			if (state is SimklState.Pin) {
-				BasicText("Enter at " + state.url.removePrefix("https://"), style = LauncherType.CardSubtitle, color = { LauncherColors.TextSecondary })
+				val lines = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.simkl_enter_code, state.url.removePrefix("https://"), "\n").trim()
+				BasicText(lines, style = LauncherType.CardSubtitle, maxLines = 1, color = { LauncherColors.TextSecondary })
 				BasicText(state.code, style = LauncherType.Clock, color = { LauncherColors.TextPrimary })
 			} else {
 				BasicText(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.progress_connect_simkl), style = LauncherType.CardTitle, color = { LauncherColors.TextPrimary })

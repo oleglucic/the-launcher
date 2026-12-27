@@ -7,6 +7,8 @@ Before doing anything, read:
 2. `ARCHITECTURE.md`: modules, data flow, background jobs, CI/CD, self-updates, lightweight rules, milestones.
 3. `design/`: reference screenshots of the agreed design (home idle, dock focused, music playing, video paused, all apps). Sample titles, artwork and icons are placeholders.
 
+Before changing anything visible, read `branding/BRAND.md` (kept on the laptop, not in the repo).
+
 Ground rules:
 - Stop at every ✋ checkpoint in the brief and wait for Oleg's OK.
 - Nothing heavy on the laptop (8 GB RAM): no Android Studio, no emulator, no local Gradle builds. Builds run in GitHub Actions; the laptop only runs git, GitHub CLI and adb.

@@ -195,7 +195,7 @@ class TitleRepository(context: Context) {
 	}
 
 	private fun person(p: JsonObject) = called(p)?.let { name ->
-		Person(name, (p.str("character") ?: p.objects("roles").firstNotNullOfOrNull { it.str("character") })?.let(L10n::toLatin), p.str("profile_path")?.let { "${Tmdb.IMG}/w185$it" })
+		Person(name, (p.str("character") ?: p.objects("roles").firstNotNullOfOrNull { it.str("character") })?.let { role(it, L10n.serbian) }, p.str("profile_path")?.let { "${Tmdb.IMG}/w185$it" })
 	}
 
 	/** Lists come without logos: this asks for one title's. Empty: it has none. */
@@ -412,7 +412,7 @@ class TitleRepository(context: Context) {
 			similar = (d["recommendations"] as? JsonObject).objects("results").mapNotNull { tmdbItem(it, kind) },
 			certificate = certificate(d),
 			countries = d.objects("production_countries").mapNotNull { it.str("iso_3166_1") }.take(2),
-			collection = (d["belongs_to_collection"] as? JsonObject)?.let { c -> c.str("id")?.let { it to (c.str("name")?.let(L10n::toLatin) ?: return@let null) } },
+			collection = (d["belongs_to_collection"] as? JsonObject)?.let { c -> c.str("id")?.let { it to (c.str("name")?.let { name -> collection(name, L10n.serbian) } ?: return@let null) } },
 			texts = told.filter { it.str("iso_639_1") == if (L10n.serbian) "sr" else "en" }
 				.mapNotNull { (it["data"] as? JsonObject)?.str("overview")?.let(L10n::toLatin) },
 			tagline = d.str("tagline") ?: english("tagline")?.let { translator.toSerbian(it) ?: it },
@@ -540,7 +540,35 @@ class TitleRepository(context: Context) {
 				rest.remove(same)
 				same.copy(posterUrl = t.posterUrl ?: same.posterUrl, description = t.description)
 			}
-			return (first + rest).distinctBy { it.type + it.id }
+			return tidy((first + rest).distinctBy { it.type + it.id })
 		}
+
+		/** The same picture twice is the same title to whoever looks; what has no picture comes last. */
+		internal fun tidy(found: List<HeroItem>): List<HeroItem> {
+			val (seen, plain) = found.partition { it.posterUrl != null }
+			val shown = seen.distinctBy { it.posterUrl }
+			return shown + plain.filter { p -> shown.none { sameTitle(it, p) } }
+		}
+
+		/** Roles come in English when nobody wrote them in Serbian: the few words that aren't names. */
+		internal fun role(text: String, serbian: Boolean): String? {
+			val role = text.replace(UNCREDITED, "").trim()
+			if (!serbian) return role.ifEmpty { null }
+			return ROLES.entries.fold(L10n.toLatin(role)) { t, (en, sr) -> t.replace(en, sr) }.ifEmpty { null }
+		}
+
+		private val UNCREDITED = Regex("\\s*\\(uncredited\\)", RegexOption.IGNORE_CASE)
+		private val ROLES = mapOf(
+			Regex("\\((?:voice|glas)\\)", RegexOption.IGNORE_CASE) to "(glas)",
+			Regex("^(?:Self|Himself|Herself|Themselves)\\b") to "Lično",
+			Regex("^Narrator\\b") to "Narator",
+			Regex("(?<=^Lično - )(?:Host|Presenter)\\b") to "voditelj",
+			Regex("(?<=^Lično - )Guest\\b") to "gost",
+			Regex("\\(archive footage\\)", RegexOption.IGNORE_CASE) to "(arhivski snimak)",
+		)
+
+		/** "Dune Collection": TMDB has few of these in Serbian. */
+		internal fun collection(name: String, serbian: Boolean): String =
+			if (serbian) L10n.toLatin(name).replace(Regex("\\s+Collection$"), " – kolekcija") else name
 	}
 }

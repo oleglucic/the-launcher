@@ -21,11 +21,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
 import app.thelauncher.designsystem.LauncherColors
 import app.thelauncher.designsystem.LauncherType
-import app.thelauncher.designsystem.component.GlassPanel
+import app.thelauncher.designsystem.component.BEHIND
+import app.thelauncher.designsystem.component.Panel
+import androidx.compose.foundation.background
 import app.thelauncher.designsystem.component.PillButton
 
 /**
- * Small frosted card at the top of Home for a one-off, event-driven offer (e.g. "PlayStation is
+ * Small card at the top of Home for a one-off, event-driven offer (e.g. "PlayStation is
  * on"). Takes focus while shown; Back or [secondary] dismisses.
  */
 @Composable
@@ -33,8 +35,8 @@ fun NudgeCard(title: String, body: String?, primary: String, onPrimary: () -> Un
 	val focus = remember { FocusRequester() }
 	BackHandler(onBack = onDismiss)
 	LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-	Box(Modifier.fillMaxSize().padding(top = 40.dp), contentAlignment = Alignment.TopCenter) {
-		GlassPanel(Modifier.widthIn(max = 460.dp), strong = true) {
+	Box(Modifier.fillMaxSize().background(LauncherColors.Black.copy(alpha = BEHIND)).padding(top = 40.dp), contentAlignment = Alignment.TopCenter) {
+		Panel(Modifier.widthIn(max = 460.dp)) {
 			Column(Modifier.padding(horizontal = 24.dp, vertical = 20.dp)) {
 				BasicText(title, style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
 				if (body != null) {
@@ -43,8 +45,8 @@ fun NudgeCard(title: String, body: String?, primary: String, onPrimary: () -> Un
 				}
 				Spacer(Modifier.height(16.dp))
 				Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-					PillButton(text = primary, onClick = onPrimary, modifier = Modifier.focusRequester(focus))
-					PillButton(text = secondary, onClick = onDismiss)
+					PillButton(text = primary, onClick = onPrimary, onImagery = false, modifier = Modifier.focusRequester(focus))
+					PillButton(text = secondary, onClick = onDismiss, onImagery = false)
 				}
 			}
 		}

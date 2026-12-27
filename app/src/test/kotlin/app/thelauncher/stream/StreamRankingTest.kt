@@ -195,7 +195,11 @@ class StreamRankingTest {
 		fun worth(now: String, better: String) = Ranking.worthSwitching(Release.parse(now), Release.parse(better), atmos)
 		assertTrue(worth("Film.2021.720p.DDP5.1.mkv", "Film.2021.1080p.DDP5.1.mkv"))
 		assertTrue(worth("Film.2021.1080p.AAC2.0.mkv", "Film.2021.1080p.DDP5.1.mkv"))
-		assertFalse(worth("Film.2021.1080p.DDP5.1.mkv", "Film.2021.1080p.HDR.DDP5.1.mkv"))
+		assertTrue(worth("Film.2021.1080p.DDP5.1.mkv", "Film.2021.1080p.HDR.DDP5.1.mkv"))
+		assertFalse(worth("Film.2021.1080p.HDR.DDP5.1.mkv", "Film.2021.1080p.DV.HDR.DDP5.1.mkv"))
+		assertFalse(worth("Film.2021.1080p.DDP5.1.mkv", "Film.2021.1080p.HDR.AAC2.0.mkv"))
+		val dull = TvAbilities(mapOf("hevc" to 1080, "avc" to 1080), hevcTenBit = true, hdr = false, dolbyVision = false, audio = sound)
+		assertFalse(Ranking.worthSwitching(Release.parse("Film.2021.1080p.DDP5.1.mkv"), Release.parse("Film.2021.1080p.HDR.DDP5.1.mkv"), dull))
 		assertFalse(worth("Film.2021.1080p.AAC2.0.mkv", "Film.2021.720p.DDP5.1.mkv"))
 		assertFalse(worth("Film.mkv", "Film.2021.1080p.mkv")) // nobody knows what plays now
 	}

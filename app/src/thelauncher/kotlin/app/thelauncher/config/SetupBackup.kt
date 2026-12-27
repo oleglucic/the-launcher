@@ -9,7 +9,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /**
@@ -48,7 +47,7 @@ object SetupBackup {
 	/** Applies a setup file; returns how many settings it carried, or throws if it isn't one. */
 	fun import(context: Context, text: String): Int {
 		val root = Http.json.parseToJsonElement(text) as? JsonObject ?: error("Not a setup file")
-		check((root["format"] as? JsonPrimitive)?.contentOrNull == FORMAT) { "Not a setup file from The Launcher" }
+		check((root["format"] as? JsonPrimitive)?.contentOrNull == FORMAT) { "Not a setup file from setl" }
 		var count = 0
 		val allowed = LauncherConfig.exportableKeys().toSet() - SKIPPED
 		(root["config"] as? JsonObject)?.let { values ->

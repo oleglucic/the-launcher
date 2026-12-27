@@ -129,6 +129,15 @@ class LauncherConfig(context: Context) {
 	/** Remote's Settings button: "panel" (our quick settings, default) or "settings" (TV Settings). */
 	val settingsButtonPanel: Boolean get() = prefs.getString("settings_button", null) != "settings"
 
+	/** After sunset the picture on Home slowly dims and warms. */
+	val eveningLight: Boolean get() = on("evening_light")
+
+	/** A film stopped halfway in the last days waits on Home. */
+	val leftOff: Boolean get() = on("left_off")
+
+	/** From this hour until 05:00 no episode starts by itself. null: off. */
+	val quietFrom: Int? get() = (raw("quiet_evenings")?.takeIf { it in QUIET } ?: QUIET.first()).toIntOrNull()
+
 	private fun on(key: String) = prefs.getString(key, null) != "off"
 
 	/**
@@ -195,6 +204,8 @@ class LauncherConfig(context: Context) {
 		const val KEY_YT_CAMOUFLAGE = "youtube_camouflage"
 		const val KEY_SPOILER_FREE = "spoiler_free"
 		val PLAY_BUTTON = listOf("service", "nuvio", "nuvio_only")
+		val QUIET = listOf("22", "23", "24", "off")
+		const val KEY_FIRST_EVENING = "first_evening"
 		val SUBTITLE_MODES = listOf("auto", "always", "off")
 		val SUBTITLE_SIZES = listOf("small", "normal", "large", "huge")
 		/** Keys whose change means the hero must be fetched / enriched again. */
@@ -244,6 +255,10 @@ class LauncherConfig(context: Context) {
 			"frame_rate" to "frame_rate",
 			"next_episode" to "next_episode",
 			"skip_segments" to "skip_segments",
+			"evening_light" to "evening_light",
+			"left_off" to "left_off",
+			// Hour from which episodes wait: "22" (default), "23", "24" or "off".
+			"quiet_evenings" to "quiet_evenings",
 			"search" to "search",
 			"library" to "library",
 			"episode_pictures" to "episode_pictures",

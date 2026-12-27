@@ -6,12 +6,12 @@ internal object SetupPage {
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>The Launcher setup</title>
+<title>setl setup</title>
 <style>
   :root { color-scheme: dark; }
   body { margin: 0; font: 16px/1.45 system-ui, sans-serif; background: #000; color: #f2f2f2; }
   main { max-width: 560px; margin: 0 auto; padding: 28px 20px 60px; }
-  h1 { font: 400 30px Georgia, serif; margin: 0 0 4px; }
+  h1 { font: 700 30px system-ui, sans-serif; letter-spacing: -0.03em; margin: 0 0 4px; }
   p.lead { color: #9a9a9a; margin: 0 0 28px; }
   section { background: #101112; border: 1px solid #1f1f1f; border-radius: 8px; padding: 18px; margin-bottom: 16px; }
   h2 { font-size: 15px; font-weight: 600; margin: 0 0 10px; }
@@ -28,7 +28,7 @@ internal object SetupPage {
     padding: 10px 16px; border-radius: 6px; font-weight: 600; display: none; }
 </style></head>
 <body><main>
-  <h1>The Launcher</h1>
+  <h1>setl</h1>
   <p class="lead">Settings are saved on your TV only.</p>
 
   <section>
@@ -78,14 +78,14 @@ internal object SetupPage {
     <input id="badgefile" type="file" accept=".json,.txt,application/json,text/plain" onchange="badgePack(this)">
     <button class="secondary" onclick="browse()">Browse addons</button>
     <div id="browse"></div>
-    <p class="hint">Best set up without any debrid key: they only list releases, TorBox says which are ready and the launcher picks. Needs a TorBox account with a paid plan, connected on the TV in Launcher settings. The launcher comes without any stream addon: you add your own, and use them for what you may watch.</p>
+    <p class="hint">Best set up without any debrid key: they only list releases, TorBox says which are ready and setl picks. Needs a TorBox account with a paid plan, connected on the TV in setl settings. The launcher comes without any stream addon: you add your own, and use them for what you may watch.</p>
   </section>
 
   <section>
     <h2>MDBList (optional)</h2>
     <label for="mdb">Your MDBList API key</label>
     <input id="mdb" type="password" placeholder="Free at mdblist.com → Preferences" autocomplete="off">
-    <p class="hint">What you watch in the launcher's player is also marked on MDBList. Enter - to remove the key. Simkl is connected on the TV.</p>
+    <p class="hint">What you watch in setl's player is also marked on MDBList. Enter - to remove the key. Simkl is connected on the TV.</p>
   </section>
 
   <section>
@@ -167,7 +167,7 @@ async function downloadSetup() {
   const text = await fetch("/api/setup?k=" + K).then(r => r.text());
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-  a.download = "the-launcher-setup.json";
+  a.download = "setl-setup.json";
   a.click();
 }
 async function loadSetup(input) {
@@ -231,7 +231,7 @@ async function browse() {
   box.innerHTML = "";
   if (r.error) return toast(r.error);
   const note = document.createElement("p"); note.className = "hint";
-  note.textContent = "Community addons from Stremio's public catalogue. Each one is made and run by its own author, credited below, not by the launcher.";
+  note.textContent = "Community addons from Stremio's public catalogue. Each one is made and run by its own author, credited below, not by setl.";
   box.appendChild(note);
   r.addons.forEach(a => {
     const row = document.createElement("div"); row.style = "padding:10px 0;border-bottom:1px solid #1a1a1a";
@@ -262,7 +262,7 @@ async function credits() {
   box.innerHTML = "";
   if (!r.sources || !r.sources.length) return;
   const note = document.createElement("p"); note.className = "hint";
-  note.textContent = "With thanks to the sources you added. Each is made and run by its own author, not by the launcher:";
+  note.textContent = "With thanks to the sources you added. Each is made and run by its own author, not by setl:";
   box.appendChild(note);
   r.sources.forEach(s => {
     const row = document.createElement("p"); row.className = "hint"; row.style.margin = "4px 0";

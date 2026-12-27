@@ -29,7 +29,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import timber.log.Timber
 import java.io.File
-import java.net.URLEncoder
 import java.time.Instant
 
 /** Simkl sign-in state for the Continue watching row. */
@@ -342,6 +341,9 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 		)
 	}
 
+	/** "1 h 20 min left" when Simkl says how long it is; never guessed. */
+	private fun timeLeft(minutes: Int?, progress: Float): String? = minutes?.takeIf { it > 0 && progress >= 0.01f }?.let { app.thelauncher.player.Playback.timeLeft((it * 60_000L * (1f - progress)).toLong()) }
+
 	private fun paused(o: JsonObject): Pair<String, ProgressItem>? {
 		val isMovie = o.str("type") == "movie"
 		val m = meta((if (isMovie) o["movie"] else o["show"]) as? JsonObject, if (isMovie) "movie" else "series") ?: return null
@@ -353,7 +355,7 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 		return m.key to ProgressItem(
 			key = "simkl:p:${m.key}",
 			title = m.title,
-			subtitle = listOfNotNull(ep, app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.progress_watched, (progress * 100).toInt()).takeIf { progress >= 0.01f }).joinToString(", "),
+			subtitle = listOfNotNull(ep, timeLeft(((if (isMovie) o["movie"] else o["show"]) as? JsonObject)?.str("runtime")?.toIntOrNull(), progress)).joinToString(", "),
 			progress = progress.takeIf { it > 0f },
 			artUri = m.poster,
 			intentUri = playIntent(m, season, number),

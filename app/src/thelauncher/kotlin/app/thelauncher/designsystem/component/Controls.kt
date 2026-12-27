@@ -8,7 +8,6 @@ import androidx.compose.foundation.MarqueeSpacing
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,7 +28,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,18 +64,14 @@ fun ProgressBar(
 	)
 }
 
-/**
- * Carousel position dots; the active one stretches. Width animates in the layout phase. With
- * [progress], the active dot fills left to right as its slide's time runs (read in the draw
- * phase only, so it never recomposes).
- */
+/** Where you are among the titles on Home. Only the place: these never fill and nothing moves by itself. */
 @Composable
-fun CarouselDots(count: Int, selected: Int, modifier: Modifier = Modifier, progress: (() -> Float)? = null) {
+fun CarouselDots(count: Int, selected: Int, modifier: Modifier = Modifier) {
 	Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
 		repeat(count) { index ->
 			val active = index == selected
-			val width = animateDpAsState(if (active) (if (progress != null) 24.dp else 18.dp) else 6.dp, tween(LauncherMotion.HeroTextIn, easing = LauncherMotion.EaseInOut), label = "dot")
-			val alpha = animateFloatAsState(if (active) 1f else 0.35f, tween(LauncherMotion.HeroTextIn), label = "dotAlpha")
+			val width = animateDpAsState(if (active) 18.dp else 6.dp, tween(LauncherMotion.Fill, easing = LauncherMotion.EaseOut), label = "dot")
+			val alpha = animateFloatAsState(if (active) 1f else 0.35f, tween(LauncherMotion.Fill), label = "dotAlpha")
 			Box(
 				Modifier
 					.layout { measurable, _ ->
@@ -86,23 +80,8 @@ fun CarouselDots(count: Int, selected: Int, modifier: Modifier = Modifier, progr
 						val placeable = measurable.measure(Constraints.fixed(w, h))
 						layout(w, h) { placeable.place(0, 0) }
 					}
-					.clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
-					.drawBehind { drawRect(Color.White.copy(alpha = if (active && progress != null) 0.35f else alpha.value)) },
-			) {
-				// The fill is drawn once and only scaled in its graphics layer as progress moves:
-				// a smooth glide that costs no redraw (see HeroSection's slideProgress).
-				if (active && progress != null) {
-					Box(
-						Modifier
-							.fillMaxSize()
-							.graphicsLayer {
-								scaleX = progress().coerceIn(0f, 1f)
-								transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
-							}
-							.drawBehind { drawRect(Color.White) },
-					)
-				}
-			}
+					.drawBehind { drawRoundRect(Color.White.copy(alpha = alpha.value), cornerRadius = CornerRadius(size.height / 2)) },
+			)
 		}
 	}
 }

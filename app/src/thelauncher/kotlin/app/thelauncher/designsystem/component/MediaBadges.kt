@@ -32,7 +32,10 @@ import coil.size.Size
 private val Ink = LauncherColors.White.copy(alpha = 0.9f)
 private val Word = LauncherType.Label.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Ink)
 /** Second half of a name in a light weight, like the companies write it. */
-private val SPLIT = mapOf("Dolby Vision" to ("Dolby" to "Vision"), "Atmos" to ("Dolby" to "Atmos"))
+private val SPLIT = mapOf(
+	"Dolby Vision" to ("Dolby" to "Vision"), "Atmos" to ("Dolby" to "Atmos"),
+	"Dolby Digital+" to ("Dolby" to "Digital+"), "Dolby Digital" to ("Dolby" to "Digital"),
+)
 
 /**
  * Picture, sound and age rating at a glance: plain white lettering without plates or frames, all of

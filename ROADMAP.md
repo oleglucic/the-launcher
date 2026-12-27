@@ -272,6 +272,7 @@ works: cheaply, natively, automatically. Replaces Nuvio with a built-in, unclutt
   until this is ready; personal config (addons, debrid keys) never in the repo/APK.
 
 ## Settings overhaul (requested 2026-12-17, again 2026-12-23: "this is too much"; first big job after New Year)
+**Written 2026-12-27, first in test17: check on both TVs.** Six groups on one screen, per the setl branding.
 Rework Launcher settings as a whole once the features settle: clear grouping and order, every
 feature's toggle in one place (and on the phone page), consistent row types (switch, choice,
 action), descriptions, search maybe, and the same polish everywhere (motion, focus, frosted panel).
@@ -369,6 +370,7 @@ The launcher keeps sideloaded apps current, like it updates itself:
 - Per-app toggle + stable/beta channel in settings; only update while the TV is idle.
 
 ## Branding (requested 2026-12-01)
+**Written 2026-12-27, first in test17: check on both TVs.** The name is setl; colours, type, signs, movement and screens follow the brand guides. README and store pictures come last.
 Bring the whole project's branding together: keep what's good, improve what's weak, invent
 what's missing.
 - **Audit what exists:** name ("The Launcher"), app icon and TV banner, type (Instrument Sans +
@@ -407,11 +409,12 @@ Serbian text goes through our own translator; names of people stay as they write
   screen), so do roles; a missing tagline is replaced by the title (Oleg loves the tagline: fill it); similar titles and the collection's name are only transliterated.
 - Translate only what is shown, off the main thread, and remember it: a season is up to 25 texts.
 - Written 2026-12-24: tagline and episode texts are translated (info page and pause screen), studios, networks and original titles in Latin letters. Open: similar titles' own names, roles only in English.
+- Written 2026-12-26: roles ("Self", "voice", "Narrator") and collections in Serbian. Films without an official Serbian name keep the one they're known by: a machine's guess at a title is worse than English.
 - Names of people: written 2026-12-23 (cast and makers took TMDB's Cyrillic), in the build after test11.
 - Test with one Cyrillic, one Latin and one untranslated title, film and series.
 
 ## Nothing pops in: calm arrival of late data (FIX, asked 2026-12-23)
-Written 2026-12-24 for the info page: words, logo and buttons fade in together over the picture (1.5 s at most). Open: the other screens, loading while a poster has the focus.
+Written 2026-12-24 for the info page: words, logo and buttons fade in together over the picture (1.5 s at most). Written 2026-12-26: resting on a poster for 0.6 s loads its page. Open: Home, seasons, the player's start and pause screens.
 
 Opening a title shows its name as text on black, then the logo, picture, facts, buttons and rows jump in and
 push each other (recorded on the family TV, 2026-12-23). The user should never see the page being built.
@@ -424,6 +427,8 @@ push each other (recorded on the family TV, 2026-12-23). The user should never s
 - Measure it: record the opening on both TVs and count frames in which something moves by itself.
 
 ## Room for the episode's text only when it's needed (asked 2026-12-23)
+Written 2026-12-26, to be checked on the TV.
+
 The space under the episode row holds the text of the highlighted episode, and Oleg likes that. With no
 episode highlighted it's an empty gap: it should close, and open smoothly when an episode gets the focus.
 - Rows below glide with it, in step with the page's own move between sections, never as a second jump.
@@ -532,7 +537,19 @@ Oleg: our own subtitle styling that all subtitles must follow.
 - HDR: white at full brightness hurts in a dark film, so a calmer white there.
 - Someone who set up captions in Android's accessibility settings keeps those: that wins over our look.
 
+## Findings of the UI and UX review (2026-12-26)
+Written: shade behind the top row, names on the info page's small buttons, search leftovers, quiet list names.
+Open, after New Year: settings in groups (its own item), Other versions in plain words with the file name only for
+the highlighted one, 12 as the smallest text, a too dark film logo replaced by its name, the phone code in Search smaller.
+
+### Seen on the family TV with test16 (2026-12-27)
+- Choosing a PIN: the settings show through behind the keypad and make it hard to read. Needs a solid panel where the TV can't blur.
+- The Menu button does nothing on an episode; only holding OK opens its menu. Everywhere else both work.
+- After changing the TV's language, "Next: S2 E7" under Continue watching stays in the old language.
+- Diagnostics of the day: closed once for lack of memory while on screen, and Home froze 6 times (worst 3.4 s), while screens were being photographed. Look at it in the maintenance round.
+
 ## Custom icons (asked 2026-12-21)
+**Written 2026-12-27, first in test17: check on both TVs.** Our own solid signs everywhere; apps keep their own logos.
 Our own icon set instead of borrowed glyphs: Quick settings tiles, hero buttons, dock/All apps
 system tiles (Settings, inputs, HDMI, PlayStation), weather. One consistent style (stroke weight,
 corner radius matching the small-corners rule), drawn as vectors, light and dark. Today: Material

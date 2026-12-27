@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,7 +40,6 @@ import app.thelauncher.apps.LauncherItem
 import app.thelauncher.designsystem.LauncherColors
 import app.thelauncher.designsystem.LauncherMotion
 import app.thelauncher.designsystem.LauncherSpacing
-import app.thelauncher.designsystem.LauncherType
 import app.thelauncher.designsystem.component.LauncherIcons
 import app.thelauncher.designsystem.component.PillButton
 import app.thelauncher.dock.Dock
@@ -51,7 +49,7 @@ import app.thelauncher.hero.HeroBackdrop
 import app.thelauncher.hero.HeroContent
 import app.thelauncher.hero.HeroItem
 import app.thelauncher.hero.Idle
-import app.thelauncher.hero.rememberHeroIndex
+import app.thelauncher.hero.HomeTitle
 import app.thelauncher.media.AmbientGlow
 import app.thelauncher.media.MusicHero
 import app.thelauncher.media.NowPlaying
@@ -83,6 +81,8 @@ interface HomeActions {
 	fun infoHero(item: HeroItem)
 	fun openProgress(item: ProgressItem)
 	fun openSearch()
+	/** The name has arrived and Home is there. */
+	fun arrived()
 	fun connectSimkl()
 	fun openSpotify()
 	fun resumeVideo(video: NowPlaying.VideoPaused)
@@ -127,6 +127,8 @@ fun HomeRoot(
 	actions: HomeActions,
 	fullScreenHero: Boolean = true,
 	dockBelowHero: Boolean = false,
+	/** Counts up each time the name should arrive before Home does. */
+	arrive: Int = 0,
 ) {
 	var allAppsOpen by remember { mutableStateOf(false) }
 	val idle = remember { Idle() }
@@ -166,7 +168,7 @@ fun HomeRoot(
 		requestWithRetry(heroFocus)
 	}
 	// The hero's main button replaces the stand-in when the catalog first arrives: focus it.
-	LaunchedEffect(media.hero.isNotEmpty()) {
+	LaunchedEffect(media.hero.isNotEmpty() || HomeTitle.leftOff != null) {
 		if (!allAppsOpen && movingKey == null) requestWithRetry(heroFocus)
 	}
 	LaunchedEffect(allAppsOpen) {
@@ -179,7 +181,6 @@ fun HomeRoot(
 	var weatherOpen by remember { mutableStateOf(false) }
 	// Which screen the frames belong to (per-screen smoothness in the daily summary).
 	LaunchedEffect(allAppsOpen, weatherOpen) {
-		idle.hidden = allAppsOpen || weatherOpen // hero holds still under them (saves frames)
 		app.thelauncher.diag.Diagnostics.homeScreen = when { allAppsOpen -> "allapps"; weatherOpen -> "weather"; else -> "home" }
 	}
 	val weatherFocus = remember { FocusRequester() }
@@ -188,23 +189,16 @@ fun HomeRoot(
 		runCatching { weatherFocus.requestFocus() }
 	}
 	BackHandler(enabled = weatherOpen) { closeWeather() }
-	// Frosted glass for the weather panel: a blurred copy of the hero image on screen.
-	var heroUrlOnScreen by remember { mutableStateOf<String?>(null) }
-	val frostContext = androidx.compose.ui.platform.LocalContext.current
-	var weatherFrost by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
-	LaunchedEffect(weatherOpen, heroUrlOnScreen) {
-		val url = heroUrlOnScreen
-		weatherFrost = if (weatherOpen && url != null) runCatching { app.thelauncher.designsystem.Frost.blurred(frostContext, url) }.getOrNull() else null
-	}
-
 	// Seamless screensaver entry (Apple TV feel): in the last seconds before the TV's screensaver is
 	// due, Home slowly dims toward black, so the screensaver fades in from where Home left off.
 	// Any key, or coming back from the screensaver (window refocused), brightens it again.
 	val context = androidx.compose.ui.platform.LocalContext.current
 	val windowFocused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
 	var preDream by remember { mutableStateOf(false) }
+	var goodNight by remember { mutableStateOf(false) }
 	LaunchedEffect(windowFocused) {
 		preDream = false
+		goodNight = false
 		if (!windowFocused) return@LaunchedEffect
 		idle.lastInputAt = System.currentTimeMillis()
 		val timeout = runCatching {
@@ -212,11 +206,12 @@ fun HomeRoot(
 		}.getOrDefault(0).toLong()
 		if (timeout < 30_000L) return@LaunchedEffect
 		while (true) {
-			delay(1_000)
+			delay(if (preDream) 250 else 1_000)
 			val idleFor = System.currentTimeMillis() - idle.lastInputAt
 			// Something kept the screensaver from starting (e.g. an app holds the screen on): undim.
 			if (idleFor > timeout + 10_000L) idle.lastInputAt = System.currentTimeMillis()
 			preDream = idleFor in (timeout - PreDreamMs)..(timeout + 10_000L)
+			goodNight = idleFor in (timeout - GoodNightMs)..(timeout + 10_000L)
 		}
 	}
 	val preDreamDim by animateFloatAsState(
@@ -225,21 +220,43 @@ fun HomeRoot(
 		label = "preDream",
 	)
 
+	// Good night: the arrival backwards. The seat empties, the word sets, then the screensaver comes.
+	val night = remember { androidx.compose.animation.core.Animatable(0f) }
+	LaunchedEffect(goodNight) {
+		if (!goodNight || animationsOff(context)) return@LaunchedEffect night.snapTo(0f)
+		app.thelauncher.diag.Diagnostics.count("good_night")
+		night.snapTo(REST)
+		night.animateTo(0f, tween(1_900, easing = androidx.compose.animation.core.LinearEasing))
+	}
+	var arriving by remember(arrive) { mutableStateOf(arrive > 0 && !animationsOff(context)) }
+	LaunchedEffect(arriving) { if (!arriving) actions.arrived() }
+	// Asked for on the first evening.
+	val appsAsked = app.thelauncher.settings.appsAsked.intValue
+	val askedBefore = remember { appsAsked }
+	LaunchedEffect(appsAsked) { if (appsAsked != askedBefore) { allAppsReady = true; allAppsOpen = true } }
+	val longest = remember(arrive) { arriving && longestNight(context) }
+
 	Box(
 		Modifier
 			.fillMaxSize()
 			.drawWithContent {
 				drawContent()
 				if (preDreamDim > 0f) drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = preDreamDim))
+				if (night.value > 0f) arrival(night.value, 150.dp, alpha = ((REST - night.value) / 90f).coerceIn(0f, 1f))
 			}
 			.background(LauncherColors.Black)
 			// Any key = user is active: pauses the hero's auto-advance. No state write, no recomposition.
-			.onPreviewKeyEvent { idle.lastInputAt = System.currentTimeMillis(); false },
+			.onPreviewKeyEvent {
+				idle.lastInputAt = System.currentTimeMillis()
+				if (preDream) { preDream = false; goodNight = false }
+				// Nobody waits for the arrival: the key ends it and does its own job.
+				if (arriving) { arriving = false; app.thelauncher.diag.Diagnostics.count("arrive_cut_short") }
+				false
+			},
 	) {
 		Box(Modifier.fillMaxSize().graphicsLayer { translationY = -slide.value * size.height }) {
 			HomeContent(
 				media = media,
-				idle = idle,
 				onPlayHero = actions::playHero,
 				onInfoHero = actions::infoHero,
 				onOpenProgress = actions::openProgress,
@@ -272,7 +289,6 @@ fun HomeRoot(
 				fullScreenHero = fullScreenHero,
 				weatherFocus = weatherFocus,
 				onOpenWeather = { weatherOpen = true; app.thelauncher.diag.Diagnostics.count("weather_panel") },
-				onHeroUrl = { heroUrlOnScreen = it },
 				dockBelowHero = dockBelowHero,
 			)
 		}
@@ -293,34 +309,22 @@ fun HomeRoot(
 					override fun uninstall(item: LauncherItem) = actions.uninstall(item)
 					override fun hide(item: LauncherItem) = actions.hide(item.key)
 					override fun close() { allAppsOpen = false }
-					override fun moveInDock(key: String) {
-						dockFocus = DockFocusRequest(key, ++focusNonce)
-						startMove(key)
-						allAppsOpen = false
-					}
+					override fun setDockOrder(keys: List<String>) = actions.setDockOrder(keys)
 				},
 			)
 		}
-		// Home dims behind the weather panel (like Launcher settings), so the glass panel stays readable.
-		androidx.compose.animation.AnimatedVisibility(
-			visible = weatherOpen && weather != null,
-			enter = androidx.compose.animation.fadeIn(tween(LauncherMotion.ScreenSlide)),
-			exit = androidx.compose.animation.fadeOut(tween(250)),
-		) { Box(Modifier.fillMaxSize().background(LauncherColors.Black.copy(alpha = 0.5f))) }
-		androidx.compose.animation.AnimatedVisibility(
-			visible = weatherOpen && weather != null,
-			modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd),
-			enter = androidx.compose.animation.slideInHorizontally(tween(LauncherMotion.ScreenSlide, easing = LauncherMotion.EaseInOut)) { it / 3 } +
-				androidx.compose.animation.fadeIn(tween(LauncherMotion.ScreenSlide)),
-			exit = androidx.compose.animation.slideOutHorizontally(tween(250)) { it / 3 } + androidx.compose.animation.fadeOut(tween(250)),
-		) {
-			weather?.let { app.thelauncher.weather.WeatherPanel(it, onClose = ::closeWeather, frost = weatherFrost) }
+		app.thelauncher.designsystem.component.SlidingPanel(visible = weatherOpen && weather != null, width = 372.dp) {
+			weather?.let { app.thelauncher.weather.WeatherPanel(it, onClose = ::closeWeather) }
 		}
+		if (arriving) Arrival(longest) { arriving = false }
 	}
 }
 
 /** How long before the screensaver Home starts dimming. */
 private const val PreDreamMs = 8_000L
+
+/** The name says good night in the last two of them. */
+private const val GoodNightMs = 2_100L
 
 /** Focus targets may not be composed in the very first frame (e.g. lazy grid items). */
 internal suspend fun requestWithRetry(requester: FocusRequester) {
@@ -339,7 +343,6 @@ internal suspend fun requestWithRetry(requester: FocusRequester) {
 @Composable
 private fun HomeContent(
 	media: HomeMedia,
-	idle: Idle,
 	onPlayHero: (HeroItem) -> Unit,
 	onInfoHero: (HeroItem) -> Unit,
 	onOpenProgress: (ProgressItem) -> Unit,
@@ -363,14 +366,18 @@ private fun HomeContent(
 	weatherFocus: FocusRequester,
 	onOpenWeather: () -> Unit,
 	dockBelowHero: Boolean,
-	onHeroUrl: (String?) -> Unit = {},
 ) {
-	val heroIndex = rememberHeroIndex(media.hero)
-	val current = media.hero.getOrNull(heroIndex.intValue)
+	// One title, which stays: see HomeTitle.
+	val left = HomeTitle.leftOff
+	val titles = remember(media.hero, left) { HomeTitle.titles(media.hero) }
+	val heroIndex = titles.indexOfFirst { it.id == HomeTitle.shown }.coerceAtLeast(0)
+	val current = titles.getOrNull(heroIndex)
+	LaunchedEffect(current?.id) { current?.let { HomeTitle.seen(it.id) } }
+	val minute by app.thelauncher.designsystem.rememberMinute()
 	val heroUrl = if (media.nowPlaying == NowPlaying.None) current?.backdropUrl else null
-	LaunchedEffect(heroUrl) { onHeroUrl(heroUrl) }
 	// Adaptive glass: brightness behind the controls for this slide (music/video heroes are dark).
 	val toneContext = androidx.compose.ui.platform.LocalContext.current
+	val dusk = remember(minute) { if (app.thelauncher.config.LauncherConfig(toneContext).eveningLight) app.thelauncher.weather.WeatherRepository.dusk(toneContext, minute) else 0f }
 	var glassTarget by remember { mutableStateOf(0f) }
 	LaunchedEffect(current?.backdropUrl, media.nowPlaying::class) {
 		val url = current?.backdropUrl
@@ -386,7 +393,6 @@ private fun HomeContent(
 	var frostPrevious by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
 	val frostMix = remember { androidx.compose.animation.core.Animatable(1f) }
 	LaunchedEffect(heroUrl) {
-		app.thelauncher.designsystem.HomeBackdrop.url = heroUrl
 		val next = heroUrl?.let { runCatching { app.thelauncher.designsystem.Frost.forScreen(toneContext, it) }.getOrNull() }
 		frostPrevious = frost
 		frost = next
@@ -419,7 +425,6 @@ private fun HomeContent(
 	val peek = fullScreenHero && playing == NowPlaying.None && (media.showsContinueRow || dockBelowHero)
 	var rowFocused by remember { mutableStateOf(false) }
 	var bigDockFocused by remember { mutableStateOf(false) }
-	LaunchedEffect(rowFocused, bigDockFocused) { idle.paused = rowFocused || bigDockFocused }
 	// Heights of what sits under the hero, measured, so each Down reveals exactly the next section.
 	var dockBlockPx by remember { mutableIntStateOf(0) }
 	var rowBlockPx by remember { mutableIntStateOf(0) }
@@ -456,7 +461,7 @@ private fun HomeContent(
 				current,
 				if (fullScreenHero) Modifier.fillMaxSize()
 				else Modifier.fillMaxWidth().height(if (media.showsContinueRow) 430.dp else 540.dp),
-				next = media.hero.getOrNull((heroIndex.intValue + 1) % media.hero.size.coerceAtLeast(1)),
+				dusk = dusk,
 			)
 		}
 		if (peek) {
@@ -503,13 +508,14 @@ private fun HomeContent(
 						onDown = downFromHero,
 						onUp = upToDock,
 					)
-				} else if (media.hero.isNotEmpty()) {
+				} else if (titles.isNotEmpty()) {
 					HeroContent(
-						items = media.hero,
-						index = heroIndex.intValue,
-						onIndexChange = { heroIndex.intValue = it },
+						items = titles,
+						index = heroIndex,
+						onIndexChange = { HomeTitle.step(titles[it].id) },
 						catalogLabel = media.heroLabel,
-						idle = idle,
+						minute = minute,
+						leftOff = left?.takeIf { it.item.id == current?.id },
 						mainButtonFocus = heroFocus,
 						onPlay = onPlayHero,
 						onInfo = onInfoHero,

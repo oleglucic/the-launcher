@@ -2,145 +2,94 @@ package app.thelauncher.designsystem.component
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
-import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
-/** Small built-in glyphs (24×24 grid), so we don't pull in the whole material-icons library. */
+/**
+ * setl's own signs, cut out of the letters of the logo (24×24 grid, filled, no strokes). Never mix in
+ * another set, and on = filled. A tick means watched, a bookmark my list, an eye show or hide.
+ *
+ * Written by a script from the designer's files; each one is only built when it's first shown.
+ */
 object LauncherIcons {
-	private fun icon(name: String, block: androidx.compose.ui.graphics.vector.PathBuilder.() -> Unit) =
-		ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
-			.path(fill = SolidColor(Color.White), pathBuilder = block)
-			.build()
+	private fun sign(name: String, d: String) = layered(name, d to 1f)
 
-	/**
-	 * Our own line style: 1.9 wide, round ends and corners, the same weight as Instrument Sans next
-	 * to it. [filled] parts get the same line around them, so their corners are just as round.
-	 */
-	private fun line(name: String, d: String, filled: String? = null): ImageVector {
-		val white = SolidColor(Color.White)
-		return ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
-			listOfNotNull(d to null, filled?.let { it to white }).forEach { (path, fill) ->
-				addPath(
-					pathData = addPathNodes(path), fill = fill, stroke = white,
-					strokeLineWidth = 1.9f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
-				)
-			}
+	private fun layered(name: String, vararg parts: Pair<String, Float>): ImageVector =
+		ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
+			for ((d, alpha) in parts) addPath(addPathNodes(d), pathFillType = PathFillType.EvenOdd, fill = SolidColor(Color.White), fillAlpha = alpha)
 		}.build()
-	}
 
-	private const val WAVES = "M2.5,9.6 A13.6,13.6 0 0 1 21.5,9.6 M5.8,13.1 A8.9,8.9 0 0 1 18.2,13.1 M9,16.5 A4.3,4.3 0 0 1 15,16.5 M12,19.8 L12.01,19.8"
-	val Wifi: ImageVector = line("wifi", WAVES)
-	val WifiOff: ImageVector = line("wifi_off", "$WAVES M4,3.5 L20,20.5")
-	val Ethernet: ImageVector = line("ethernet", "M7.5,7 L2.8,12 L7.5,17 M16.5,7 L21.2,12 L16.5,17 M8.7,12 L8.71,12 M12,12 L12.01,12 M15.3,12 L15.31,12")
-	val Bluetooth: ImageVector = line("bluetooth", "M6.8,7.5 L17,16.4 L12,21 L12,3 L17,7.6 L6.8,16.5")
-	val Picture: ImageVector = line("picture", "M5.3,4.5 L18.7,4.5 A2.3,2.3 0 0 1 21,6.8 L21,14.2 A2.3,2.3 0 0 1 18.7,16.5 L5.3,16.5 A2.3,2.3 0 0 1 3,14.2 L3,6.8 A2.3,2.3 0 0 1 5.3,4.5 Z M8.5,20 L15.5,20")
-	val Sound: ImageVector = line("sound", "M15.2,9.2 A4,4 0 0 1 15.2,14.8 M17.9,6.4 A7.9,7.9 0 0 1 17.9,17.6", filled = "M3.8,9.8 L6.8,9.8 L11,6.2 L11,17.8 L6.8,14.2 L3.8,14.2 Z")
-	val Input: ImageVector = line("input", "M8,9 L8,4 L16,4 L16,9 M5.5,9 L18.5,9 L18.5,13.4 L15.5,17.2 L15.5,20.5 L8.5,20.5 L8.5,17.2 L5.5,13.4 Z")
-	val Moon: ImageVector = line("moon", "M20.2,14.3 A8.6,8.6 0 1 1 9.7,3.8 A6.8,6.8 0 0 0 20.2,14.3 Z")
-	val Accessibility: ImageVector = line("accessibility", "M4.5,9 L12,10.4 L19.5,9 M12,10.4 L12,14.2 M8.8,20.6 L12,14.2 L15.2,20.6", filled = "M12.7,4.6 A0.7,0.7 0 1 1 11.3,4.6 A0.7,0.7 0 1 1 12.7,4.6 Z")
-	val Home: ImageVector = line("home", "M4,10.8 L12,4 L20,10.8 L20,18.6 A1.9,1.9 0 0 1 18.1,20.5 L14.8,20.5 L14.8,14.6 L9.2,14.6 L9.2,20.5 L5.9,20.5 A1.9,1.9 0 0 1 4,18.6 Z")
-	val Subtitles: ImageVector = line("subtitles", "M5.6,5 L18.4,5 A2.6,2.6 0 0 1 21,7.6 L21,16.4 A2.6,2.6 0 0 1 18.4,19 L5.6,19 A2.6,2.6 0 0 1 3,16.4 L3,7.6 A2.6,2.6 0 0 1 5.6,5 Z M7,11.2 L9,11.2 M12.4,11.2 L17,11.2 M7,15 L13,15 M16.4,15 L17,15")
-	private const val EYE = "M2.8,12 C5.2,7.6 8.4,5.8 12,5.8 C15.6,5.8 18.8,7.6 21.2,12 C18.8,16.4 15.6,18.2 12,18.2 C8.4,18.2 5.2,16.4 2.8,12 Z "
-	private const val STAR = "M12,3.8 L14.41,9.28 L20.37,9.88 L15.9,13.87 L17.17,19.72 L12,16.7 L6.83,19.72 L8.1,13.87 L3.63,9.88 L9.59,9.28 Z"
-	/** Not watched yet / watched. */
-	val Eye: ImageVector = line("eye", EYE + "M12,9 A3,3 0 1 1 12,15 A3,3 0 1 1 12,9 Z")
-	val EyeFilled: ImageVector = line("eye_filled", EYE, filled = EYE + "M12,8.4 A3.6,3.6 0 1 0 12,15.6 A3.6,3.6 0 1 0 12,8.4 Z")
-	val Star: ImageVector = line("star", STAR)
-	val StarFilled: ImageVector = line("star_filled", STAR, filled = STAR)
-	val Mic: ImageVector = line("mic", "M12,3.2 A2.9,2.9 0 0 1 14.9,6.1 L14.9,11 A2.9,2.9 0 0 1 9.1,11 L9.1,6.1 A2.9,2.9 0 0 1 12,3.2 Z M5.8,11 A6.2,6.2 0 0 0 18.2,11 M12,17.2 L12,20.8 M8.8,20.8 L15.2,20.8")
-	val Replay: ImageVector = line("replay", "M4.4,4.6 L4.4,9 L8.8,9 M4.9,9 A7.9,7.9 0 1 1 4.2,13.4")
-	val Add: ImageVector = line("add", "M12,5.2 L12,18.8 M5.2,12 L18.8,12")
-	val Check: ImageVector = line("check", "M5,12.6 L9.8,17.4 L19.2,7")
-	val SkipNext: ImageVector = line("skip_next", "M18,6.5 L18,17.5", filled = "M6.2,6.8 L13.8,12 L6.2,17.2 Z")
-	val Forward: ImageVector = line("forward", "M5.5,6.5 L11,12 L5.5,17.5 M13,6.5 L18.5,12 L13,17.5")
-	val SkipPrevious: ImageVector = line("skip_previous", "M6,6.5 L6,17.5", filled = "M17.8,6.8 L10.2,12 L17.8,17.2 Z")
-
-	/** Play: a full, slightly rounded triangle, nudged right so it looks optically centred. */
-	val Play: ImageVector = icon("play") {
-		moveTo(7.2f, 4.6f)
-		quadTo(6.5f, 4.2f, 6.5f, 5.1f)
-		lineTo(6.5f, 18.9f)
-		quadTo(6.5f, 19.8f, 7.2f, 19.4f)
-		lineTo(19.2f, 12.6f)
-		quadTo(20f, 12f, 19.2f, 11.4f)
-		close()
-	}
-
-	/** Info: a ring with an "i". */
-	val Info: ImageVector = ImageVector.Builder("info", 24.dp, 24.dp, 24f, 24f)
-		.path(fill = SolidColor(Color.White), pathFillType = PathFillType.EvenOdd) {
-			moveTo(22f, 12f); arcTo(10f, 10f, 0f, true, true, 2f, 12f); arcTo(10f, 10f, 0f, true, true, 22f, 12f); close()
-			moveTo(20f, 12f); arcTo(8f, 8f, 0f, true, true, 4f, 12f); arcTo(8f, 8f, 0f, true, true, 20f, 12f); close()
-		}
-		.path(fill = SolidColor(Color.White)) {
-			moveTo(13.4f, 7.6f); arcTo(1.4f, 1.4f, 0f, true, true, 10.6f, 7.6f); arcTo(1.4f, 1.4f, 0f, true, true, 13.4f, 7.6f); close()
-			moveTo(10.9f, 10.4f); lineTo(13.1f, 10.4f); lineTo(13.1f, 17.4f); lineTo(10.9f, 17.4f); close()
-		}
-		.build()
-
-	/** Phone: a rounded handset outline (Send to phone). */
-	val Phone: ImageVector = ImageVector.Builder("phone", 24.dp, 24.dp, 24f, 24f)
-		.path(fill = SolidColor(Color.White), pathFillType = PathFillType.EvenOdd) {
-			moveTo(8.5f, 2f); lineTo(15.5f, 2f); quadTo(17.5f, 2f, 17.5f, 4f); lineTo(17.5f, 20f); quadTo(17.5f, 22f, 15.5f, 22f)
-			lineTo(8.5f, 22f); quadTo(6.5f, 22f, 6.5f, 20f); lineTo(6.5f, 4f); quadTo(6.5f, 2f, 8.5f, 2f); close()
-			moveTo(8.5f, 4.5f); lineTo(15.5f, 4.5f); lineTo(15.5f, 18f); lineTo(8.5f, 18f); close()
-		}
-		.build()
-
-	val Pause: ImageVector = icon("pause") {
-		moveTo(6.5f, 5f); lineTo(10f, 5f); lineTo(10f, 19f); lineTo(6.5f, 19f); close()
-		moveTo(14f, 5f); lineTo(17.5f, 5f); lineTo(17.5f, 19f); lineTo(14f, 19f); close()
-	}
-
-	/** Live TV: a bold-framed screen, antenna and a "live" dot. Weight matched to the brand glyphs. */
-	val LiveTv: ImageVector = ImageVector.Builder("live_tv", 24.dp, 24.dp, 24f, 24f)
-		.path(fill = SolidColor(Color.White), pathFillType = PathFillType.EvenOdd) {
-			roundRect(2f, 7f, 22f, 21f, 3f) // outer frame
-			roundRect(4.6f, 9.6f, 19.4f, 18.4f, 1.2f) // inner (hole)
-			// live dot
-			moveTo(14.2f, 14f); arcTo(2.2f, 2.2f, 0f, true, true, 9.8f, 14f); arcTo(2.2f, 2.2f, 0f, true, true, 14.2f, 14f); close()
-		}
-		.path(
-			stroke = SolidColor(Color.White),
-			strokeLineWidth = 2.2f,
-			strokeLineCap = StrokeCap.Round,
-			strokeLineJoin = StrokeJoin.Round,
-		) {
-			moveTo(8f, 2.5f); lineTo(12f, 6.5f); lineTo(16f, 2.5f)
-		}
-		.build()
-
-	/** Settings: a solid gear with trapezoid teeth and a round hole. */
-	val Settings: ImageVector = ImageVector.Builder("settings", 24.dp, 24.dp, 24f, 24f)
-		.path(fill = SolidColor(Color.White), pathFillType = PathFillType.EvenOdd) {
-			val teeth = 8
-			val outer = 11f
-			val inner = 8.6f
-			val topHalf = 7.0 // degrees: half-width of a tooth's top
-			val baseHalf = 13.0 // degrees: half-width of a tooth's base
-			fun pt(r: Float, deg: Double) = Pair(
-				12f + r * kotlin.math.cos(Math.toRadians(deg)).toFloat(),
-				12f + r * kotlin.math.sin(Math.toRadians(deg)).toFloat(),
-			)
-			for (t in 0 until teeth) {
-				val c = t * 360.0 / teeth - 90.0
-				val points = listOf(pt(inner, c - baseHalf), pt(outer, c - topHalf), pt(outer, c + topHalf), pt(inner, c + baseHalf))
-				points.forEachIndexed { i, (x, y) -> if (t == 0 && i == 0) moveTo(x, y) else lineTo(x, y) }
-			}
-			close()
-			moveTo(15.6f, 12f); arcTo(3.6f, 3.6f, 0f, true, true, 8.4f, 12f); arcTo(3.6f, 3.6f, 0f, true, true, 15.6f, 12f); close()
-		}
-		.build()
-
-	private fun androidx.compose.ui.graphics.vector.PathBuilder.roundRect(l: Float, t: Float, r: Float, b: Float, rad: Float) {
-		moveTo(l + rad, t); lineTo(r - rad, t); arcTo(rad, rad, 0f, false, true, r, t + rad)
-		lineTo(r, b - rad); arcTo(rad, rad, 0f, false, true, r - rad, b)
-		lineTo(l + rad, b); arcTo(rad, rad, 0f, false, true, l, b - rad)
-		lineTo(l, t + rad); arcTo(rad, rad, 0f, false, true, l + rad, t); close()
-	}
+	val Play: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("play", "M5.4,3.64L5.4,20.36L20.6,13.05L20.6,10.95L5.4,3.64Z") }
+	val Pause: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("pause", "M5.4,3.4L9.6,3.4L9.6,20.6L5.4,20.6L5.4,3.4ZM14.4,3.4L18.6,3.4L18.6,20.6L14.4,20.6L14.4,3.4Z") }
+	val Replay: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("start_over", "M4,12.66Q4,12.33 4.02,12L7.02,12Q7,12.31 7,12.64Q7,14.41 7.67,15.74Q8.35,17.09 9.57,17.84Q10.8,18.6 12.4,18.6Q14.02,18.6 15.24,17.84Q16.47,17.09 17.14,15.74Q17.8,14.41 17.8,12.64Q17.8,10.88 17.13,9.52Q16.45,8.14 15.23,7.37Q14,6.6 12.4,6.6Q11.96,6.6 11.54,6.66L11.2,6.71L11.2,12.24L3.9,7.2L11.2,2.16L11.2,4.55L11.63,4.53Q12.01,4.5 12.4,4.5Q14.92,4.5 16.81,5.53Q18.69,6.55 19.74,8.39Q20.8,10.24 20.8,12.66Q20.8,15.09 19.76,16.89Q18.73,18.68 16.85,19.69Q14.95,20.7 12.4,20.7Q9.88,20.7 7.99,19.69Q6.1,18.68 5.05,16.89Q4,15.09 4,12.66Z") }
+	val SkipNext: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("skip_next", "M17.4,4L20.6,4L20.6,20L17.4,20L17.4,4ZM3.4,19.72L3.4,4.28L15.2,10.84L15.2,13.16L3.4,19.72Z") }
+	val SkipPrevious: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("skip_previous", "M6.6,20L6.6,4L3.4,4L3.4,20L6.6,20ZM20.6,4.28L20.6,19.72L8.8,13.16L8.8,10.84L20.6,4.28Z") }
+	val Forward: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("forward", "M16.08,10.6L8.59,3.4L12.53,3.4L21.42,12L12.53,20.6L8.59,20.6L16.08,13.4L2.4,13.4L2.4,10.6L16.08,10.6Z") }
+	val Back: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("back", "M7.92,13.4L15.41,20.6L11.47,20.6L2.58,12L11.47,3.4L15.41,3.4L7.92,10.6L21.6,10.6L21.6,13.4L7.92,13.4Z") }
+	val Up: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("up", "M10.6,7.92L3.4,15.41L3.4,11.47L12,2.58L20.6,11.47L20.6,15.41L13.4,7.92L13.4,21.6L10.6,21.6L10.6,7.92Z") }
+	val Down: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("down", "M13.4,16.08L20.6,8.59L20.6,12.53L12,21.42L3.4,12.53L3.4,8.59L10.6,16.08L10.6,2.4L13.4,2.4L13.4,16.08Z") }
+	val Close: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("close", "M12,14.21L6.77,19.43L4.57,17.23L9.79,12L4.57,6.77L6.77,4.57L12,9.79L17.23,4.57L19.43,6.77L14.21,12L19.43,17.23L17.23,19.43L12,14.21Z") }
+	val Check: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("check", "M7.71,19.6L3.26,11.12L7.35,11.12L9.95,16.38L16.63,4.4L20.72,4.4L12.23,19.6L7.71,19.6Z") }
+	val Add: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("add", "M13.6,11.05L20.6,11.05L20.6,12.95L13.6,12.95L13.6,20.2L10.4,20.2L10.4,12.95L3.4,12.95L3.4,11.05L10.4,11.05L10.4,3.8L13.6,3.8L13.6,11.05Z") }
+	val Info: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("info", "M13.35,2.8L10,2.8L10,6.2L13.35,6.2L13.35,2.8ZM13.22,8.77L10.13,8.77L10.13,21.2L13.22,21.2L13.22,8.77Z") }
+	val Phone: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("phone", "M5.8,2.8L18.2,2.8L18.2,21.2L5.8,21.2L5.8,2.8ZM8.2,4.6L15.8,4.6L15.8,15.6L8.2,15.6L8.2,4.6ZM14,17L14,19.8L10,19.8L10,17L14,17Z") }
+	val Search: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("search", "M16.59,13.59L21.8,20.6L17.78,20.6L13.98,16.19L13.7,16.32Q12.11,17.1 10,17.1Q7.78,17.1 6.11,16.21Q4.45,15.33 3.53,13.76Q2.6,12.18 2.6,10.06Q2.6,7.93 3.53,6.31Q4.45,4.69 6.11,3.8Q7.78,2.9 10,2.9Q12.22,2.9 13.89,3.8Q15.55,4.69 16.47,6.31Q17.4,7.93 17.4,10.06Q17.4,11.93 16.69,13.37L16.59,13.59ZM7.79,5.74Q8.75,5.1 10,5.1Q11.25,5.1 12.21,5.74Q13.16,6.37 13.68,7.5Q14.2,8.6 14.2,10.03Q14.2,11.46 13.69,12.55Q13.17,13.65 12.22,14.27Q11.26,14.9 10,14.9Q8.75,14.9 7.79,14.27Q6.84,13.65 6.32,12.55Q5.8,11.47 5.8,10.03Q5.8,8.6 6.32,7.5Q6.84,6.37 7.79,5.74Z") }
+	val Settings: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("settings", "M8.6,13.4L11.6,13.4L11.6,15.6L8.6,15.6L8.6,20.6L5.4,20.6L5.4,15.6L2.4,15.6L2.4,13.4L5.4,13.4L5.4,4.37L8.6,3.18L8.6,13.4ZM18.6,20.6L15.4,20.6L15.4,10L13,10L13,7.8L15.4,7.8L15.4,4.37L18.6,3.18L18.6,7.8L21.6,7.8L21.6,10L18.6,10L18.6,20.6Z") }
+	val Home: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("home", "M8.06,15.39Q7.58,16.37 7.51,17.6L7.5,17.6L7.5,20.6L3,20.6L3,10.3L21,3.58L21,20.6L16.5,20.6L16.5,17.6L16.49,17.6Q16.42,16.37 15.94,15.39Q15.38,14.21 14.36,13.56Q13.34,12.9 12,12.9Q10.66,12.9 9.64,13.56Q8.62,14.21 8.06,15.39Z") }
+	val Star: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("star", "M14.32,9.41L20.48,7.62L21.78,11.64L15.76,13.82L19.35,19.12L15.93,21.61L12,16.55L8.07,21.61L4.65,19.12L8.24,13.82L2.22,11.64L3.52,7.62L9.68,9.41L9.89,3L14.11,3L14.32,9.41ZM12,9.6Q12.88,9.6 13.56,10Q14.25,10.39 14.63,11.11Q15,11.82 15,12.72Q15,13.63 14.63,14.32Q14.25,15.02 13.57,15.41Q12.89,15.8 12,15.8Q11.12,15.8 10.44,15.41Q9.76,15.02 9.38,14.32Q9,13.63 9,12.72Q9,11.82 9.37,11.11Q9.75,10.39 10.44,10Q11.12,9.6 12,9.6Z") }
+	val StarFilled: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("star_filled", "M14.32,9.41L14.11,3L9.89,3L9.68,9.41L3.52,7.62L2.22,11.64L8.24,13.82L4.65,19.12L8.07,21.61L12,16.55L15.93,21.61L19.35,19.12L15.76,13.82L21.78,11.64L20.48,7.62L14.32,9.41Z") }
+	val Mic: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("microphone", "M10.27,3.24Q9.5,3.9 9.05,5.13Q8.6,6.38 8.6,8.04Q8.6,9.7 9.05,10.93Q9.5,12.12 10.27,12.77Q11.01,13.4 12,13.4Q13,13.4 13.74,12.77Q14.52,12.12 14.95,10.93Q15.4,9.7 15.4,8.04Q15.4,6.38 14.95,5.13Q14.5,3.9 13.73,3.24Q12.98,2.6 12,2.6Q11.02,2.6 10.27,3.24ZM18.03,13.43Q18.81,12.2 18.89,10.6L20.79,10.6Q20.72,12.72 19.72,14.32Q18.64,16.05 16.67,17.02Q15.44,17.63 13.94,17.86L13.6,17.91L13.6,21L10.4,21L10.4,17.91L10.06,17.86Q8.59,17.62 7.36,17.02Q5.39,16.05 4.3,14.32Q3.28,12.72 3.21,10.6L5.11,10.6Q5.19,12.2 5.98,13.43Q6.86,14.79 8.43,15.55Q9.97,16.3 12,16.3Q14.05,16.3 15.6,15.55Q17.16,14.79 18.03,13.43Z") }
+	val Sound: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("sound", "M6.15,9L12.2,3.86L12.2,20.14L6.15,15L2.6,15L2.6,9L6.15,9ZM18.2,12.06Q18.2,9.79 17.54,8.03L19.33,6.24Q19.54,6.6 19.73,6.99Q20.8,9.19 20.8,12.08Q20.8,14.96 19.75,17.11Q19.57,17.47 19.37,17.8L17.56,16Q18.2,14.29 18.2,12.06Z") }
+	val Subtitles: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("subtitles", "M21.4,19.6L21.4,4.4L2.6,4.4L2.6,19.6L21.4,19.6ZM12,13.2L12,16.8L5,16.8L5,13.2L12,13.2ZM13.4,13.2L19,13.2L19,16.8L13.4,16.8L13.4,13.2Z") }
+	val Watched: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("watched", "M6.85,3.79Q4.66,4.98 3.43,7.11Q2.2,9.26 2.2,12.07Q2.2,14.89 3.43,16.97Q4.66,19.06 6.85,20.23Q9.06,21.4 12,21.4Q14.97,21.4 17.18,20.23Q19.38,19.06 20.59,16.98Q21.8,14.89 21.8,12.07Q21.8,9.26 20.57,7.11Q19.34,4.98 17.15,3.79Q14.94,2.6 12,2.6Q9.06,2.6 6.85,3.79ZM7.88,5.01Q9.66,4 12,4Q14.34,4 16.12,5.01Q17.91,6.03 18.91,7.87Q19.9,9.69 19.9,12.06Q19.9,14.43 18.92,16.21Q17.93,18 16.15,19Q14.37,20 12,20Q9.66,20 7.88,19Q6.09,18 5.09,16.21Q4.1,14.43 4.1,12.06Q4.1,9.69 5.09,7.87Q6.09,6.03 7.88,5.01ZM11.11,15L14.45,8.2L16.54,8.2L12.42,16L9.91,16L7.84,11.81L9.92,11.81L11.11,15Z") }
+	val WatchedFilled: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("watched_filled", "M12,2.6Q9.06,2.6 6.85,3.79Q4.66,4.98 3.43,7.11Q2.2,9.26 2.2,12.07Q2.2,14.89 3.43,16.97Q4.66,19.06 6.85,20.23Q9.06,21.4 12,21.4Q14.97,21.4 17.18,20.23Q19.38,19.06 20.59,16.98Q21.8,14.89 21.8,12.07Q21.8,9.26 20.57,7.11Q19.34,4.98 17.15,3.79Q14.94,2.6 12,2.6ZM5.95,11.03L10.27,11.03L11.16,13.33L14.35,7L18.67,7L13.05,17.4L9.17,17.4L5.95,11.03Z") }
+	val MyList: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("my_list", "M12,15.29L5.2,20.58L5.2,3.4L18.8,3.4L18.8,20.58L12,15.29ZM8,5.3L16,5.3L16,15.22L12,12.11L8,15.22L8,5.3Z") }
+	val MyListFilled: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("my_list_filled", "M18.8,3.4L18.8,20.58L12,15.29L5.2,20.58L5.2,3.4L18.8,3.4Z") }
+	val More: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("more", "M6.6,13.8L6.6,10.2L3,10.2L3,13.8L6.6,13.8ZM13.8,13.8L13.8,10.2L10.2,10.2L10.2,13.8L13.8,13.8ZM17.4,10.2L21,10.2L21,13.8L17.4,13.8L17.4,10.2Z") }
+	val Lock: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("lock", "M18.3,11L20.2,11L20.2,20.6L3.8,20.6L3.8,11L5.7,11L5.7,9.03L5.7,9Q5.71,7.2 6.49,5.83Q7.28,4.44 8.69,3.67Q10.11,2.9 12,2.9Q13.89,2.9 15.31,3.67Q16.72,4.44 17.51,5.83Q18.29,7.2 18.3,9L18.3,9.03L18.3,11ZM15.7,8.8L15.7,11L8.3,11L8.3,8.8L8.33,8.8Q8.41,7.87 8.75,7.11Q9.21,6.07 10.05,5.49Q10.89,4.9 12,4.9Q13.11,4.9 13.95,5.49Q14.79,6.07 15.25,7.11Q15.59,7.87 15.67,8.8L15.7,8.8ZM14.2,13.4L14.2,18.2L9.8,18.2L9.8,13.4L14.2,13.4Z") }
+	val Keyboard: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("keyboard", "M2.2,5.4L21.8,5.4L21.8,18.6L2.2,18.6L2.2,5.4ZM4,7.6L7.2,7.6L7.2,10.8L4,10.8L4,7.6ZM11.4,7.6L11.4,10.8L8.2,10.8L8.2,7.6L11.4,7.6ZM12.4,7.6L15.6,7.6L15.6,10.8L12.4,10.8L12.4,7.6ZM20,7.6L20,10.8L16.8,10.8L16.8,7.6L20,7.6ZM6.6,13L17.4,13L17.4,16.4L6.6,16.4L6.6,13Z") }
+	val Move: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("move", "M15.66,5.6L12,1.78L8.34,5.6L11.05,5.6L11.05,11.05L5.6,11.05L5.6,8.34L1.78,12L5.6,15.66L5.6,12.95L11.05,12.95L11.05,18.4L8.34,18.4L12,22.22L15.66,18.4L12.95,18.4L12.95,12.95L18.4,12.95L18.4,15.66L22.22,12L18.4,8.34L18.4,11.05L12.95,11.05L12.95,5.6L15.66,5.6Z") }
+	val Hide: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("hide", "M4.44,2.19L21.1,20.4L19.56,21.81L2.9,3.6L4.44,2.19ZM13.92,8.85Q13.85,8.82 13.78,8.78L12.08,6.9Q15.65,6.91 18.35,8.31Q20.98,9.66 22.48,12.07Q21.33,13.88 19.49,15.08L15.46,10.63Q15.37,10.38 15.23,10.14Q14.76,9.31 13.92,8.85ZM4.34,9.09L8.96,14.18Q9.17,14.46 9.43,14.7L11.6,17.1Q8.22,17.02 5.64,15.71Q3.03,14.38 1.53,12.05Q2.64,10.29 4.34,9.09Z") }
+	val AppInfo: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("app_info", "M20.6,20.6L20.6,3.4L3.4,3.4L3.4,20.6L20.6,20.6ZM14.1,5.8L14.1,9.8L9.9,9.8L9.9,5.8L14.1,5.8ZM10,10.6L14,10.6L14,18.4L10,18.4L10,10.6Z") }
+	val Uninstall: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("uninstall", "M15,5L21,5L21,6.8L3,6.8L3,5L9,5L9,2.6L15,2.6L15,5ZM5.96,21L4.84,9L19.16,9L18.04,21L5.96,21ZM11.4,10.8L11.4,19L8.4,19L8.4,10.8L11.4,10.8ZM12.6,10.8L15.6,10.8L15.6,19L12.6,19L12.6,10.8Z") }
+	val DockAdd: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("dock_add", "M13.4,12L10.6,12L10.6,8.4L7.4,8.4L7.4,6.5L10.6,6.5L10.6,2.8L13.4,2.8L13.4,6.5L16.6,6.5L16.6,8.4L13.4,8.4L13.4,12ZM21.4,20.6L21.4,15.2L2.6,15.2L2.6,20.6L21.4,20.6Z") }
+	val DockRemove: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("dock_remove", "M7.4,6.5L16.6,6.5L16.6,8.6L7.4,8.6L7.4,6.5ZM2.6,15.2L21.4,15.2L21.4,20.6L2.6,20.6L2.6,15.2Z") }
+	val Wifi1: ImageVector by lazy(LazyThreadSafetyMode.NONE) { layered("wifi_1", "M18.28,8.82Q19.82,9.8 20.98,11.22L22.76,9.2Q21.41,7.62 19.64,6.53Q16.35,4.5 12,4.5Q7.65,4.5 4.36,6.53Q2.59,7.62 1.24,9.2L3.02,11.22Q4.18,9.8 5.72,8.82Q8.43,7.1 12,7.1Q15.57,7.1 18.28,8.82ZM15.14,14.76Q16.01,15.31 16.64,16.14L18.29,14.27Q17.48,13.3 16.4,12.64Q14.51,11.5 12,11.5Q9.49,11.5 7.6,12.64Q6.52,13.3 5.71,14.27L7.36,16.14Q7.99,15.31 8.86,14.76Q10.22,13.9 12,13.9Q13.78,13.9 15.14,14.76Z" to 0.35f, "M10.1,20.6L10.1,16.8L13.9,16.8L13.9,20.6L10.1,20.6Z" to 1f) }
+	val Wifi2: ImageVector by lazy(LazyThreadSafetyMode.NONE) { layered("wifi_2", "M5.72,8.82Q4.18,9.8 3.02,11.22L1.24,9.2Q2.59,7.62 4.36,6.53Q7.65,4.5 12,4.5Q16.35,4.5 19.64,6.53Q21.41,7.62 22.76,9.2L20.98,11.22Q19.82,9.8 18.28,8.82Q15.57,7.1 12,7.1Q8.43,7.1 5.72,8.82Z" to 0.35f, "M15.14,14.76Q16.01,15.31 16.64,16.14L18.29,14.27Q17.48,13.3 16.4,12.64Q14.51,11.5 12,11.5Q9.49,11.5 7.6,12.64Q6.52,13.3 5.71,14.27L7.36,16.14Q7.99,15.31 8.86,14.76Q10.22,13.9 12,13.9Q13.78,13.9 15.14,14.76ZM13.9,16.8L13.9,20.6L10.1,20.6L10.1,16.8L13.9,16.8Z" to 1f) }
+	val Wifi: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("wifi", "M5.72,8.82Q4.18,9.8 3.02,11.22L1.24,9.2Q2.59,7.62 4.36,6.53Q7.65,4.5 12,4.5Q16.35,4.5 19.64,6.53Q21.41,7.62 22.76,9.2L20.98,11.22Q19.82,9.8 18.28,8.82Q15.57,7.1 12,7.1Q8.43,7.1 5.72,8.82ZM8.86,14.76Q7.99,15.31 7.36,16.14L5.71,14.27Q6.52,13.3 7.6,12.64Q9.49,11.5 12,11.5Q14.51,11.5 16.4,12.64Q17.48,13.3 18.29,14.27L16.64,16.14Q16.01,15.31 15.14,14.76Q13.78,13.9 12,13.9Q10.22,13.9 8.86,14.76ZM13.9,16.8L13.9,20.6L10.1,20.6L10.1,16.8L13.9,16.8Z") }
+	val WifiOff: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("wifi_off", "M3.3,3.42L21.85,16.55L20.7,18.18L2.15,5.05L3.3,3.42ZM12.96,7.13L9.51,4.68Q10.71,4.5 12,4.5Q16.35,4.5 19.64,6.53Q21.41,7.62 22.76,9.2L20.98,11.22Q19.82,9.8 18.28,8.82Q15.94,7.34 12.96,7.13ZM1.24,9.2Q1.66,8.71 2.12,8.26L4.35,9.84Q3.63,10.47 3.02,11.22L1.24,9.2ZM10.1,16.8L13.9,16.8L13.9,20.6L10.1,20.6L10.1,16.8Z") }
+	val Ethernet: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("ethernet", "M8,8.64L8,5.78L1.8,10.23L1.8,13.77L8,18.22L8,15.36L3.06,12L8,8.64ZM20.94,12L16,8.64L16,5.78L22.2,10.23L22.2,13.77L16,18.22L16,15.36L20.94,12ZM9.5,11L11.1,11L11.1,13L9.5,13L9.5,11ZM12.9,11L14.5,11L14.5,13L12.9,13L12.9,11Z") }
+	val Bluetooth: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("bluetooth", "M10.4,9.75L10.4,2.07L18.46,7.75L13.19,12L18.46,16.25L10.4,21.93L10.4,14.25L6.34,17.53L5.08,15.97L10,12L5.08,8.03L6.34,6.47L10.4,9.75ZM12.4,5.93L15.14,7.85L12.4,10.07L12.4,5.93ZM15.14,16.15L12.4,18.07L12.4,13.93L14.73,15.81L15.14,16.15Z") }
+	val Picture: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("picture", "M21.4,16.2L21.4,3.4L2.6,3.4L2.6,16.2L21.4,16.2ZM18.8,5.3L18.8,14.3L5.2,14.3L5.2,5.3L18.8,5.3ZM6.8,18.8L17.2,18.8L17.2,20.7L6.8,20.7L6.8,18.8Z") }
+	val Screensaver: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("screensaver", "M2.6,4.4L21.4,4.4L21.4,19.6L2.6,19.6L2.6,4.4ZM11.94,7.09Q11.55,7.46 11.28,7.96Q10.8,8.85 10.8,10.03Q10.8,11.21 11.28,12.08Q11.75,12.94 12.6,13.42Q13.45,13.9 14.6,13.9Q15.68,13.9 16.5,13.48L17.31,13.06L17.06,13.94Q16.89,14.56 16.59,15.09Q15.88,16.37 14.58,17.09Q13.3,17.8 11.6,17.8Q9.92,17.8 8.63,17.09Q7.34,16.38 6.62,15.1Q5.9,13.83 5.9,12.14Q5.9,10.46 6.62,9.16Q7.34,7.85 8.63,7.12Q9.92,6.4 11.6,6.4L12.65,6.4L11.94,7.09Z") }
+	val Accessibility: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("accessibility", "M14,6L14,2.2L10,2.2L10,6L14,6ZM14.57,21.6L18.01,21.6L15,14.08L15,10.3L21.2,10.3L21.2,8.3L2.8,8.3L2.8,10.3L9,10.3L9,14.08L5.99,21.6L9.43,21.6L12,15.11L14.57,21.6Z") }
+	val Input: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("input", "M18.4,5.3L9,5.3L9,3.4L21.2,3.4L21.2,20.6L9,20.6L9,18.7L18.4,18.7L18.4,5.3ZM1.8,11.28L1.8,12.72L10.65,12.72L5.93,17.2L7.98,17.2L13.42,12L7.98,6.8L5.93,6.8L10.65,11.28L1.8,11.28Z") }
+	val LiveTv: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("live_tv", "M12,7.26L15.4,2.8L18.18,2.8L13.54,8.8L21.4,8.8L21.4,20.6L2.6,20.6L2.6,8.8L10.46,8.8L5.82,2.8L8.6,2.8L12,7.26Z") }
+	val Film: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("film", "M21.4,20L21.4,4L2.6,4L2.6,20L21.4,20ZM7.2,5.6L7.2,8.8L4,8.8L4,5.6L7.2,5.6ZM16.8,5.6L20,5.6L20,8.8L16.8,8.8L16.8,5.6ZM4,10.4L7.2,10.4L7.2,13.6L4,13.6L4,10.4ZM20,10.4L20,13.6L16.8,13.6L16.8,10.4L20,10.4ZM7.2,15.2L7.2,18.4L4,18.4L4,15.2L7.2,15.2ZM16.8,15.2L20,15.2L20,18.4L16.8,18.4L16.8,15.2Z") }
+	val Series: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("series", "M7.4,2.8L16.6,2.8L16.6,4.2L7.4,4.2L7.4,2.8ZM19,8.1L19,6.4L5,6.4L5,8.1L19,8.1ZM21.4,20.6L21.4,10.4L2.6,10.4L2.6,20.6L21.4,20.6Z") }
+	val Person: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("person", "M12,2.7Q10.77,2.7 9.85,3.24Q8.93,3.78 8.42,4.75Q7.9,5.73 7.9,7.04Q7.9,8.34 8.42,9.29Q8.93,10.24 9.85,10.77Q10.77,11.3 12,11.3Q13.25,11.3 14.17,10.77Q15.08,10.24 15.59,9.29Q16.1,8.34 16.1,7.04Q16.1,5.73 15.58,4.75Q15.07,3.78 14.15,3.24Q13.23,2.7 12,2.7ZM20.22,17.67Q21.07,19.17 21.31,21L2.69,21Q2.93,19.17 3.78,17.67Q4.96,15.6 7.07,14.45Q9.18,13.3 12,13.3Q14.82,13.3 16.93,14.45Q19.04,15.6 20.22,17.67Z") }
+	val Versions: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("versions", "M7.8,5.5L7.8,3.4L21.2,3.4L21.2,16L18,16L18,5.5L7.8,5.5ZM2.8,8.8L15,8.8L15,20.6L2.8,20.6L2.8,8.8Z") }
+	val Trailer: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("trailer", "M2.6,4.4L21.4,4.4L21.4,19.6L2.6,19.6L2.6,4.4ZM9.17,7.24L16.8,10.85L16.8,13.15L8.6,17.03L8.6,6.97L9.17,7.24Z") }
+	val NothingFound: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("nothing_found", "M17.79,21.2L21.78,21.2L16.74,14.78L16.89,14.54Q16.95,14.44 17.01,14.33Q18,12.6 18,10.26Q18,7.92 16.99,6.14Q15.99,4.37 14.2,3.39Q12.4,2.4 10,2.4Q7.6,2.4 5.8,3.39Q4.01,4.37 3.01,6.14Q2,7.92 2,10.26Q2,12.6 3,14.33Q4,16.06 5.8,17.03Q7.6,18 10,18Q12.27,18 13.99,17.15L14.27,17.01L17.79,21.2ZM10,4.1Q11.75,4.1 13.08,4.87Q14.41,5.65 15.16,7.05Q15.9,8.44 15.9,10.24Q15.9,12.04 15.17,13.4Q14.43,14.77 13.1,15.54Q11.76,16.3 10,16.3Q8.26,16.3 6.92,15.54Q5.59,14.77 4.84,13.4Q4.1,12.04 4.1,10.24Q4.1,8.44 4.84,7.05Q5.59,5.65 6.92,4.87Q8.25,4.1 10,4.1ZM13.2,9.4L13.2,11.1L6.8,11.1L6.8,9.4L13.2,9.4Z") }
+	val NoInternet: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("no_internet", "M5.72,8.82Q4.18,9.8 3.02,11.22L1.24,9.2Q2.59,7.62 4.36,6.53Q7.65,4.5 12,4.5Q16.35,4.5 19.64,6.53Q21.41,7.62 22.76,9.2L20.98,11.22Q19.82,9.8 18.28,8.82Q15.57,7.1 12,7.1Q8.43,7.1 5.72,8.82ZM10.57,15.6L10.04,9.6L13.96,9.6L13.43,15.6L10.57,15.6ZM13.8,18L13.8,21L10.2,21L10.2,18L13.8,18Z") }
+	val AllApps: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("all_apps", "M3.2,3.4L10.4,3.4L10.4,10.6L3.2,10.6L3.2,3.4ZM13.6,6.26L20.8,3.58L20.8,10.6L13.6,10.6L13.6,6.26ZM10.4,20.6L10.4,13.8L3.2,13.8L3.2,20.6L10.4,20.6ZM13.6,13.8L20.8,13.8L20.8,20.6L13.6,20.6L13.6,13.8Z") }
+	val SkipIntro: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("skip_intro", "M6.79,4.8L3.17,4.8L8.29,12L3.17,19.2L6.79,19.2L11.91,12L6.79,4.8ZM15.99,4.8L12.37,4.8L17.49,12L12.37,19.2L15.99,19.2L21.11,12L15.99,4.8Z") }
+	val Update: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("update", "M12,2.6Q9.06,2.6 6.85,3.79Q4.66,4.98 3.43,7.11Q2.2,9.26 2.2,12.07Q2.2,14.89 3.43,16.97Q4.66,19.06 6.85,20.23Q9.06,21.4 12,21.4Q14.97,21.4 17.18,20.23Q19.38,19.06 20.59,16.98Q21.8,14.89 21.8,12.07Q21.8,9.26 20.57,7.11Q19.34,4.98 17.15,3.79Q14.94,2.6 12,2.6ZM10.64,17.4L10.64,11.17L6.8,15.06L6.8,11.27L12,6.03L17.2,11.27L17.2,15.06L13.36,11.17L13.36,17.4L10.64,17.4Z") }
+	val ScanCode: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("scan_code", "M3,3L10.6,3L10.6,10.6L3,10.6L3,3ZM13.4,3L21,3L21,10.6L13.4,10.6L13.4,3ZM4.8,4.8L8.8,4.8L8.8,8.8L4.8,8.8L4.8,4.8ZM15.2,4.8L19.2,4.8L19.2,8.8L15.2,8.8L15.2,4.8ZM10.6,21L10.6,13.4L3,13.4L3,21L10.6,21ZM16,16L16,13.4L13.4,13.4L13.4,16L16,16ZM21,15L21,13.4L18.4,13.4L18.4,15L21,15ZM8.8,15.2L8.8,19.2L4.8,19.2L4.8,15.2L8.8,15.2ZM18.4,18.4L21,18.4L21,21L18.4,21L18.4,18.4ZM13.4,19.4L16,19.4L16,21L13.4,21L13.4,19.4Z") }
+	val ClearDay: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("clear_day", "M11.35,5.2L10.86,1.8L13.14,1.8L12.65,5.2L11.35,5.2ZM18.41,3.98L20.02,5.59L17.27,7.65L16.35,6.73L18.41,3.98ZM3.98,5.59L5.59,3.98L7.65,6.73L6.73,7.65L3.98,5.59ZM12,7.8Q10.7,7.8 9.73,8.33Q8.78,8.86 8.24,9.81Q7.7,10.77 7.7,12.03Q7.7,13.3 8.24,14.23Q8.77,15.16 9.73,15.68Q10.7,16.2 12,16.2Q13.32,16.2 14.28,15.68Q15.24,15.16 15.77,14.23Q16.3,13.3 16.3,12.03Q16.3,10.77 15.76,9.81Q15.22,8.86 14.27,8.33Q13.3,7.8 12,7.8ZM5.2,11.35L5.2,12.65L1.8,13.14L1.8,10.86L5.2,11.35ZM22.2,10.86L22.2,13.14L18.8,12.65L18.8,11.35L22.2,10.86ZM5.59,20.02L3.98,18.41L6.73,16.35L7.65,17.27L5.59,20.02ZM20.02,18.41L18.41,20.02L16.35,17.27L17.27,16.35L20.02,18.41ZM12.65,18.8L13.14,22.2L10.86,22.2L11.35,18.8L12.65,18.8Z") }
+	val ClearNight: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("clear_night", "M9.67,4.47Q10.05,3.79 10.55,3.23Q8.29,3.38 6.52,4.34Q4.43,5.47 3.27,7.52Q2.1,9.57 2.1,12.27Q2.1,14.97 3.27,16.96Q4.43,18.96 6.52,20.08Q8.61,21.2 11.4,21.2Q14.22,21.2 16.32,20.08Q18.4,18.96 19.55,16.97Q20.05,16.1 20.33,15.11Q18.63,16 16.4,16Q14.12,16 12.39,15.05Q10.65,14.1 9.67,12.4Q8.7,10.71 8.7,8.45Q8.7,6.2 9.67,4.47Z") }
+	val MostlyClearDay: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("mostly_clear_day", "M10.25,4.64L9.82,1.66L11.78,1.66L11.35,4.64L10.25,4.64ZM16.57,3.64L17.96,5.03L15.55,6.84L14.76,6.05L16.57,3.64ZM3.64,5.03L5.03,3.64L6.84,6.05L6.05,6.84L3.64,5.03ZM12.83,13.7Q12.73,13.89 12.64,14.09Q11.56,14.1 10.71,14.54Q9.61,14.52 8.78,14.07Q7.92,13.61 7.45,12.79Q6.97,11.96 6.97,10.83Q6.97,9.7 7.45,8.85Q7.93,8 8.78,7.53Q9.64,7.06 10.8,7.06Q11.96,7.06 12.82,7.53Q13.67,8 14.15,8.85Q14.63,9.7 14.63,10.83Q14.63,11.53 14.45,12.11Q14.37,12.16 14.29,12.2Q13.35,12.74 12.83,13.7ZM4.64,10.25L4.64,11.35L1.66,11.78L1.66,9.82L4.64,10.25ZM19.94,9.82L19.94,11.78L16.96,11.35L16.96,10.25L19.94,9.82ZM18.56,20.46Q19.15,20.46 19.57,20.22Q19.99,19.99 20.21,19.58Q20.45,19.16 20.45,18.59Q20.45,18.01 20.21,17.57Q19.98,17.15 19.56,16.92Q19.42,16.84 19.26,16.79L19,16.7L18.99,16.43Q18.95,15.7 18.65,15.14Q18.31,14.51 17.71,14.17Q17.1,13.82 16.27,13.82Q15.45,13.82 14.84,14.17Q14.23,14.51 13.9,15.14Q13.78,15.35 13.71,15.58L13.61,15.86L13.31,15.85Q13.23,15.85 13.15,15.85Q12.38,15.85 11.81,16.14Q11.26,16.43 10.95,16.95Q10.64,17.48 10.64,18.17Q10.64,18.87 10.95,19.37Q11.26,19.88 11.81,20.16Q12.38,20.46 13.15,20.46L18.56,20.46ZM5.03,17.96L3.64,16.57L6.05,14.76L6.84,15.55L5.03,17.96Z") }
+	val MostlyClearNight: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("mostly_clear_night", "M9.07,4.19Q9.41,3.57 9.86,3.06Q7.77,3.21 6.14,4.1Q4.18,5.16 3.09,7.08Q2,9.01 2,11.53Q2,14.06 3.09,15.93Q4.18,17.8 6.14,18.85Q7.62,19.65 9.48,19.84Q9.4,19.74 9.34,19.62Q8.84,18.81 8.84,17.74Q8.84,16.67 9.33,15.83Q9.83,15 10.71,14.54Q11.16,14.31 11.68,14.19Q11.66,14.18 11.64,14.17Q9.99,13.28 9.07,11.67Q8.15,10.07 8.15,7.95Q8.15,5.83 9.07,4.19ZM18.56,20.46Q19.15,20.46 19.57,20.22Q19.99,19.99 20.21,19.58Q20.45,19.16 20.45,18.59Q20.45,18.01 20.21,17.57Q19.98,17.15 19.56,16.92Q19.42,16.84 19.26,16.79L19,16.7L18.99,16.43Q18.95,15.7 18.65,15.14Q18.31,14.51 17.71,14.17Q17.1,13.82 16.27,13.82Q15.45,13.82 14.84,14.17Q14.23,14.51 13.9,15.14Q13.78,15.35 13.71,15.58L13.61,15.86L13.31,15.85Q13.23,15.85 13.15,15.85Q12.38,15.85 11.81,16.14Q11.26,16.43 10.95,16.95Q10.64,17.48 10.64,18.17Q10.64,18.87 10.95,19.37Q11.26,19.88 11.81,20.16Q12.38,20.46 13.15,20.46L18.56,20.46Z") }
+	val PartlyCloudyDay: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("partly_cloudy_day", "M16.24,0.2L14.56,0.2L14.85,2.2L15.95,2.2L16.24,0.2ZM9.29,3.08L10.48,1.89L11.69,3.51L10.91,4.29L9.29,3.08ZM19.11,3.51L20.32,1.89L21.51,3.08L19.89,4.29L19.11,3.51ZM18.55,9.92Q18.28,10.42 17.86,10.78Q17.7,9.54 17.17,8.52Q16.41,7.06 15.04,6.24Q14,5.62 12.71,5.48Q13.05,5.11 13.5,4.85Q14.31,4.4 15.4,4.4Q16.49,4.4 17.3,4.85Q18.1,5.3 18.55,6.12Q19,6.94 19,8.03Q19,9.12 18.55,9.92ZM23.2,7.16L23.2,8.84L21.2,8.55L21.2,7.45L23.2,7.16ZM15.32,20.15Q16.33,20.15 17.07,19.74Q17.8,19.34 18.21,18.61Q18.62,17.88 18.62,16.88Q18.62,15.89 18.2,15.13Q17.79,14.39 17.06,13.98Q16.81,13.84 16.53,13.74L16.27,13.66L16.26,13.38Q16.2,12.15 15.68,11.2Q15.1,10.13 14.06,9.54Q13.02,8.94 11.62,8.94Q10.23,8.94 9.19,9.54Q8.15,10.13 7.57,11.2Q7.38,11.55 7.25,11.95L7.15,12.23L6.85,12.22Q6.72,12.22 6.58,12.22Q5.28,12.22 4.31,12.72Q3.35,13.22 2.82,14.12Q2.28,15.02 2.28,16.22Q2.28,17.41 2.81,18.28Q3.35,19.16 4.31,19.65Q5.28,20.15 6.58,20.15L15.32,20.15Z") }
+	val PartlyCloudyNight: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("partly_cloudy_night", "M17.18,2.71Q17.09,2.54 16.99,2.39Q18.07,2.56 18.95,3.05Q20.3,3.79 21.05,5.13Q21.8,6.47 21.8,8.25Q21.8,10.02 21.06,11.33Q20.57,12.2 19.82,12.81Q19.27,11.94 18.39,11.42Q18.15,11.28 17.9,11.18Q17.79,9.73 17.19,8.55Q17.19,8.55 17.19,8.54Q17.9,7.3 17.9,5.64Q17.9,3.98 17.18,2.71ZM15.32,20.15Q16.33,20.15 17.07,19.74Q17.8,19.34 18.21,18.61Q18.62,17.88 18.62,16.88Q18.62,15.89 18.2,15.13Q17.79,14.39 17.06,13.98Q16.81,13.84 16.53,13.74L16.27,13.66L16.26,13.38Q16.2,12.15 15.68,11.2Q15.1,10.13 14.06,9.54Q13.02,8.94 11.62,8.94Q10.23,8.94 9.19,9.54Q8.15,10.13 7.57,11.2Q7.38,11.55 7.25,11.95L7.15,12.23L6.85,12.22Q6.72,12.22 6.58,12.22Q5.28,12.22 4.31,12.72Q3.35,13.22 2.82,14.12Q2.28,15.02 2.28,16.22Q2.28,17.41 2.81,18.28Q3.35,19.16 4.31,19.65Q5.28,20.15 6.58,20.15L15.32,20.15Z") }
+	val Cloudy: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("cloudy", "M20.12,18.3Q21.01,17.81 21.5,16.93Q22,16.04 22,14.83Q22,13.62 21.5,12.71Q21,11.81 20.11,11.31Q19.8,11.13 19.46,11.02L19.2,10.93L19.19,10.66Q19.12,9.18 18.49,8.03Q17.79,6.73 16.54,6.02Q15.28,5.3 13.6,5.3Q11.92,5.3 10.66,6.02Q9.41,6.73 8.71,8.03Q8.47,8.46 8.32,8.93L8.22,9.22L7.92,9.21Q7.76,9.2 7.6,9.2Q6.03,9.2 4.86,9.81Q3.7,10.42 3.05,11.51Q2.4,12.6 2.4,14.04Q2.4,15.48 3.05,16.54Q3.69,17.6 4.85,18.2Q6.03,18.8 7.6,18.8L18,18.8Q19.22,18.8 20.12,18.3Z") }
+	val Fog: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("fog", "M21.2,7.5L21.2,5.4L5,5.4L5,7.5L21.2,7.5ZM17,13.05L17,10.95L2.8,10.95L2.8,13.05L17,13.05ZM6.4,16.5L21.2,16.5L21.2,18.6L6.4,18.6L6.4,16.5Z") }
+	val Drizzle: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("drizzle", "M20.12,14.9Q21.01,14.41 21.5,13.53Q22,12.64 22,11.43Q22,10.22 21.5,9.31Q21,8.41 20.11,7.91Q19.8,7.73 19.46,7.62L19.2,7.53L19.19,7.26Q19.12,5.78 18.49,4.63Q17.79,3.33 16.54,2.62Q15.28,1.9 13.6,1.9Q11.92,1.9 10.66,2.62Q9.41,3.33 8.71,4.63Q8.47,5.06 8.32,5.53L8.22,5.82L7.92,5.81Q7.76,5.8 7.6,5.8Q6.03,5.8 4.86,6.41Q3.7,7.02 3.05,8.11Q2.4,9.2 2.4,10.64Q2.4,12.08 3.05,13.14Q3.69,14.2 4.85,14.8Q6.03,15.4 7.6,15.4L18,15.4Q19.22,15.4 20.12,14.9ZM7.85,17.8L6.89,19.8L9,19.8L9.96,17.8L7.85,17.8ZM13.69,21.4L14.65,19.4L16.76,19.4L15.8,21.4L13.69,21.4Z") }
+	val Sleet: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("sleet", "M18,15.4Q19.22,15.4 20.12,14.9Q21.01,14.41 21.5,13.53Q22,12.64 22,11.43Q22,10.22 21.5,9.31Q21,8.41 20.11,7.91Q19.8,7.73 19.46,7.62L19.2,7.53L19.19,7.26Q19.12,5.78 18.49,4.63Q17.79,3.33 16.54,2.62Q15.28,1.9 13.6,1.9Q11.92,1.9 10.66,2.62Q9.41,3.33 8.71,4.63Q8.47,5.06 8.32,5.53L8.22,5.82L7.92,5.81Q7.76,5.8 7.6,5.8Q6.03,5.8 4.86,6.41Q3.7,7.02 3.05,8.11Q2.4,9.2 2.4,10.64Q2.4,12.08 3.05,13.14Q3.69,14.2 4.85,14.8Q6.03,15.4 7.6,15.4L18,15.4ZM4.07,21.4L5.66,17.8L7.79,17.8L6.2,21.4L4.07,21.4ZM15.47,21.4L17.06,17.8L19.19,17.8L17.6,21.4L15.47,21.4ZM13.2,20.8L13.2,18.6L11,18.6L11,20.8L13.2,20.8Z") }
+	val Rain: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("rain", "M18,15.4Q19.22,15.4 20.12,14.9Q21.01,14.41 21.5,13.53Q22,12.64 22,11.43Q22,10.22 21.5,9.31Q21,8.41 20.11,7.91Q19.8,7.73 19.46,7.62L19.2,7.53L19.19,7.26Q19.12,5.78 18.49,4.63Q17.79,3.33 16.54,2.62Q15.28,1.9 13.6,1.9Q11.92,1.9 10.66,2.62Q9.41,3.33 8.71,4.63Q8.47,5.06 8.32,5.53L8.22,5.82L7.92,5.81Q7.76,5.8 7.6,5.8Q6.03,5.8 4.86,6.41Q3.7,7.02 3.05,8.11Q2.4,9.2 2.4,10.64Q2.4,12.08 3.05,13.14Q3.69,14.2 4.85,14.8Q6.03,15.4 7.6,15.4L18,15.4ZM4.27,21.4L5.86,17.8L7.99,17.8L6.4,21.4L4.27,21.4ZM11.46,17.8L9.87,21.4L12,21.4L13.59,17.8L11.46,17.8ZM15.47,21.4L17.06,17.8L19.19,17.8L17.6,21.4L15.47,21.4Z") }
+	val HeavyRain: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("heavy_rain", "M21.98,11L6.52,11L4.96,14.85Q4.91,14.82 4.85,14.8Q3.69,14.2 3.05,13.14Q2.4,12.08 2.4,10.64Q2.4,9.2 3.05,8.11Q3.7,7.02 4.86,6.41Q6.03,5.8 7.6,5.8Q7.76,5.8 7.92,5.81L8.22,5.82L8.32,5.53Q8.47,5.06 8.71,4.63Q9.41,3.33 10.66,2.62Q11.92,1.9 13.6,1.9Q15.28,1.9 16.54,2.62Q17.79,3.33 18.49,4.63Q19.12,5.78 19.19,7.26L19.2,7.53L19.46,7.62Q19.8,7.73 20.11,7.91Q21,8.41 21.5,9.31Q21.91,10.06 21.98,11ZM4.38,21.6L7.87,13L10.01,13L6.52,21.6L4.38,21.6ZM13.47,13L9.98,21.6L12.12,21.6L15.61,13L13.47,13ZM15.58,21.6L19.07,13L21.21,13L17.72,21.6L15.58,21.6Z") }
+	val Snow: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("snow", "M18,15.4Q19.22,15.4 20.12,14.9Q21.01,14.41 21.5,13.53Q22,12.64 22,11.43Q22,10.22 21.5,9.31Q21,8.41 20.11,7.91Q19.8,7.73 19.46,7.62L19.2,7.53L19.19,7.26Q19.12,5.78 18.49,4.63Q17.79,3.33 16.54,2.62Q15.28,1.9 13.6,1.9Q11.92,1.9 10.66,2.62Q9.41,3.33 8.71,4.63Q8.47,5.06 8.32,5.53L8.22,5.82L7.92,5.81Q7.76,5.8 7.6,5.8Q6.03,5.8 4.86,6.41Q3.7,7.02 3.05,8.11Q2.4,9.2 2.4,10.64Q2.4,12.08 3.05,13.14Q3.69,14.2 4.85,14.8Q6.03,15.4 7.6,15.4L18,15.4ZM4.8,18L7,18L7,20.2L4.8,20.2L4.8,18ZM17.2,18L19.4,18L19.4,20.2L17.2,20.2L17.2,18ZM13.2,21.6L13.2,19.4L11,19.4L11,21.6L13.2,21.6Z") }
+	val Thunderstorm: ImageVector by lazy(LazyThreadSafetyMode.NONE) { sign("thunderstorm", "M19.8,11.4L19.8,15.06Q19.97,14.99 20.12,14.9Q21.01,14.41 21.5,13.53Q22,12.64 22,11.43Q22,10.22 21.5,9.31Q21,8.41 20.11,7.91Q19.8,7.73 19.46,7.62L19.2,7.53L19.19,7.26Q19.12,5.78 18.49,4.63Q17.79,3.33 16.54,2.62Q15.28,1.9 13.6,1.9Q11.92,1.9 10.66,2.62Q9.41,3.33 8.71,4.63Q8.47,5.06 8.32,5.53L8.22,5.82L7.92,5.81Q7.76,5.8 7.6,5.8Q6.03,5.8 4.86,6.41Q3.7,7.02 3.05,8.11Q2.4,9.2 2.4,10.64Q2.4,12.08 3.05,13.14Q3.69,14.2 4.85,14.8Q5.86,15.32 7.17,15.39L8.94,11.4L19.8,11.4ZM13.03,17L15.95,17L10.72,21.65L11.97,18.2L8.82,18.2L10.86,13.6L15.93,13.6L13.03,17Z") }
 }

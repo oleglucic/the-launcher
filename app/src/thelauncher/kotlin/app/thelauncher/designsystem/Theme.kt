@@ -9,7 +9,7 @@ import androidx.tv.material3.Typography
 import androidx.tv.material3.darkColorScheme
 
 /**
- * The Launcher's theme. Maps our tokens onto tv-material so upstream components that still use
+ * setl's theme. Maps our tokens onto tv-material so upstream components that still use
  * MaterialTheme pick up black, our fonts and shapes too.
  */
 @Composable

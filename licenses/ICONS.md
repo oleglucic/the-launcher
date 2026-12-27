@@ -10,10 +10,10 @@ Generated into `app/src/thelauncher/res/drawable*/dock_*` by `scripts/icons/buil
 | Nuvio | NuvioMedia/NuvioTV `assets/brand/app_logo_mark.png` (GPL-3.0), turned into a white alpha mask | NuvioMedia/NuvioTV `assets/brand/app_logo_wordmark.png` (GPL-3.0), alpha mask |
 | Move | move.tv `cropped-move-favicon-192x192.png` (official site, Telekom Srbija), white alpha mask | move.tv `move-logo.png` (official site header), alpha mask |
 | Netflix, Prime Video, HBO Max, Apple TV, Plex, Jellyfin, Emby, Kodi, VLC, Stremio, Twitch, Crunchyroll, Paramount+, DAZN, MUBI, Hulu, TIDAL, Deezer, SoundCloud | Simple Icons `<slug>.svg` (CC0 1.0) | none: name in the launcher font |
-| Settings | Drawn for The Launcher (`LauncherIcons.Settings`) | none: name in the launcher font |
+| Settings | Drawn for setl (`LauncherIcons.Settings`) | none: name in the launcher font |
 
 Brand names and logos are trademarks of their owners; they're used only to label the apps they open.
 
 ## Interface icons
 
-All other icons (quick settings, player, details page) are drawn for The Launcher in `LauncherIcons`: one line weight, round corners.
+All other icons (quick settings, player, details page) are drawn for setl in `LauncherIcons`: solid, sharp corners, built from parts of the letters in the name.

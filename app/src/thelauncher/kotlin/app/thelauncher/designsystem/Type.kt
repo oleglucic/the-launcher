@@ -4,7 +4,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
@@ -12,7 +11,7 @@ import androidx.compose.ui.unit.sp
 import nl.ndat.tvlauncher.R
 
 /*
- * Instrument Sans (variable, weight 400–700) and Instrument Serif, SIL OFL 1.1, bundled and
+ * Instrument Sans (variable, weight 400–700), the letters of the logo, SIL OFL 1.1, bundled and
  * subset to Latin + Latin Extended (Serbian č ć ž š đ). See licenses/.
  */
 
@@ -24,12 +23,10 @@ private fun sans(weight: Int) = Font(
 
 val InstrumentSans = FontFamily(sans(400), sans(500), sans(600), sans(700))
 
-val InstrumentSerif = FontFamily(
-	Font(R.font.instrument_serif, FontWeight.Normal, FontStyle.Normal),
-	Font(R.font.instrument_serif_italic, FontWeight.Normal, FontStyle.Italic),
-)
-
 private val Tabular = "tnum" // clock and times don't jiggle as digits change
+
+private fun title(size: Int, line: Int) =
+	TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.Bold, fontSize = size.sp, lineHeight = line.sp, letterSpacing = (-0.035).em)
 
 @Immutable
 object LauncherType {
@@ -39,10 +36,11 @@ object LauncherType {
 	val WeatherTemp = Clock
 	val WeatherCondition = Date
 
-	// Titles (serif)
-	val ScreenTitle = TextStyle(fontFamily = InstrumentSerif, fontSize = 32.sp, lineHeight = 36.sp) // "All apps"
-	val HeroTitle = TextStyle(fontFamily = InstrumentSerif, fontSize = 48.sp, lineHeight = 52.sp) // fallback when no title logo
-	val TrackTitle = TextStyle(fontFamily = InstrumentSerif, fontSize = 50.sp, lineHeight = 56.sp) // now playing
+	// Titles: the logo's letters, bold and tight
+	val ScreenTitle = title(26, 31) // "all apps"
+	val HeroTitle = title(41, 45) // fallback when no title logo
+	val TrackTitle = title(48, 53) // now playing
+	val PanelTitle = title(24, 29) // empty screens, "getting it ready"
 
 	// Body
 	val HeroMeta = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.Medium, fontSize = 14.sp, fontFeatureSettings = Tabular)
@@ -51,7 +49,7 @@ object LauncherType {
 	val SectionTitle = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.SemiBold, fontSize = 15.5.sp)
 	val Button = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.Medium, fontSize = 13.sp)
 	val CardTitle = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
-	val CardSubtitle = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.Normal, fontSize = 11.sp, fontFeatureSettings = Tabular)
+	val CardSubtitle = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.Normal, fontSize = 12.sp, fontFeatureSettings = Tabular)
 	val Label = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.Normal, fontSize = 12.sp)
-	val Time = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.Normal, fontSize = 11.sp, fontFeatureSettings = Tabular)
+	val Time = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.Normal, fontSize = 12.sp, fontFeatureSettings = Tabular)
 }

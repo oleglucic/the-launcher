@@ -13,6 +13,12 @@ object Durations {
 		}
 	}
 
+	/** Minutes in a text of ours ("2 h 14 min"); null for anything else. */
+	fun parse(text: String?): Int? {
+		val m = Regex("""^(?:(\d+) h)?\s?(?:(\d+) min)?$""").find(text?.trim().orEmpty()) ?: return null
+		return ((m.groupValues[1].toIntOrNull() ?: 0) * 60 + (m.groupValues[2].toIntOrNull() ?: 0)).takeIf { it > 0 }
+	}
+
 	/** "30 s", "1 min", "2 min", "1 min 30 s". */
 	fun seconds(total: Int): String = when {
 		total < 60 -> "$total s"

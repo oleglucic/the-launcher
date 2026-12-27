@@ -37,7 +37,7 @@ object Lang {
 	fun name(code: String?): String? {
 		val display = if (L10n.serbian) Locale.forLanguageTag("sr-Latn") else Locale.ENGLISH
 		val l = of(code) ?: return null
-		return Locale.forLanguageTag(l).getDisplayLanguage(display).takeIf { it.isNotBlank() && it != l }?.replaceFirstChar { it.titlecase(display) }
+		return Locale.forLanguageTag(l).getDisplayLanguage(display).takeIf { it.isNotBlank() && it != l }?.lowercase(display)
 	}
 
 	fun audio(config: LauncherConfig, original: String?): List<String> = when (val c = config.raw("audio_language")) {

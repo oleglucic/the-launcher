@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Launcher overrides of upstream strings. -->
+<!-- setl's overrides of upstream strings. -->
 <resources>
-	<string name="app_name">The Launcher</string>
+	<string name="app_name">setl</string>
 	<string name="key_remap_description">Makes the YouTube button on the remote open TizenTube. Reads only that button; nothing on screen.</string>
 </resources>

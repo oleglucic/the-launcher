@@ -74,7 +74,14 @@ class PlayerUi {
 	/** Card with what comes next. [countdown]: seconds left for an episode; a film waits for OK. */
 	var next by mutableStateOf<UpNext?>(null)
 	var countdown by mutableIntStateOf(0)
+	/** How far TorBox is with getting it ready, 0 to 1. */
+	var getting by mutableStateOf<Float?>(null)
+	/** A quiet evening's episode is over. */
+	var evening by mutableStateOf<Evening?>(null)
 }
+
+/** [name]: what was watched. [more]: another episode is out. */
+class Evening(val name: String, val more: Boolean)
 
 /** The next episode, or the next film of the same series. */
 class UpNext(val name: String, val episode: Episode? = null, val film: HeroItem? = null)
@@ -149,6 +156,7 @@ class PlayerActivity : ComponentActivity() {
 		readIntent(savedInstanceState)
 		onBackPressedDispatcher.addCallback(this) {
 			when {
+				ui.evening != null -> finish()
 				ui.versions != null -> ui.versions = null
 				ui.menu != null -> { ui.menu = null; keepVisible() }
 				ui.seekTarget != null -> endSeek(seekFrom)
@@ -180,7 +188,13 @@ class PlayerActivity : ComponentActivity() {
 				if (now?.ended != true) return@LaunchedEffect
 				FilmLog.note("ended")
 				reporter?.ended()
-				if (following?.episode != null && !nextRefused && LauncherConfig(this@PlayerActivity).nextEpisode) playNext() else finish()
+				if (season != null && quietNow()) {
+					ui.menu = null
+					ui.visible = false
+					ui.evening = Evening(ui.episode?.name?.takeIf { it.isNotBlank() } ?: "S$season E$episode", following?.episode != null)
+					Diagnostics.count("evening_shown")
+					waitForGoodNight()
+				} else if (following?.episode != null && !nextRefused && LauncherConfig(this@PlayerActivity).nextEpisode) playNext() else finish()
 			}
 			LaunchedEffect(ui.menu) { if (ui.menu == TrackMenu.Subtitles) now?.let { subtitles?.look(it) } }
 			PlayerScreen(now, subtitles, ui, message, buttons)
@@ -190,8 +204,37 @@ class PlayerActivity : ComponentActivity() {
 
 	private val buttons = object : PlayerActions {
 		override fun startOver() { session?.seekTo(0); show() }
-		override fun next() = playNext()
+		override fun next() {
+			if (ui.evening != null) Diagnostics.count("evening_one_more")
+			playNext()
+		}
+		override fun goodNight() = this@PlayerActivity.goodNight()
 		override fun skip() = this@PlayerActivity.skip()
+	}
+
+	/** Late in the evening nothing starts by itself. */
+	private fun quietNow(): Boolean {
+		val from = LauncherConfig(this).quietFrom ?: return false
+		val hour = java.time.LocalTime.now().hour
+		return hour < 5 || from % 24 != 0 && hour >= from
+	}
+
+	private val sleep = Runnable { goodNight() }
+
+	/** Nobody there for a minute: the same as "good night". */
+	private fun waitForGoodNight() {
+		main.removeCallbacks(sleep)
+		main.postDelayed(sleep, GOOD_NIGHT_MS)
+	}
+
+	/** Home, and the screensaver over it. The progress is already kept. */
+	private fun goodNight() {
+		if (isFinishing) return
+		Diagnostics.count("evening_good_night")
+		startActivity(Intent(this, app.thelauncher.home.HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+		runCatching { startActivity(Intent().setClassName("com.android.systemui", "com.android.systemui.Somnambulator").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+			.onFailure { Diagnostics.count("evening_no_screensaver") }
+		finish()
 	}
 
 	private fun readIntent(saved: Bundle?) {
@@ -210,11 +253,12 @@ class PlayerActivity : ComponentActivity() {
 		startShare = fraction
 		askedAt = android.os.SystemClock.elapsedRealtime()
 		message = null
+		ui.getting = null
 		nowReady = false
 		loading?.cancel()
 		listening?.cancel()
 		FilmLog.begin(if (intent.hasExtra(EXTRA_URLS) || intent.hasExtra(EXTRA_HASH)) "test" else if (season != null || item?.type == "series") "episode" else "film")
-		if (intent.hasExtra(EXTRA_PICK)) FilmLog.fact("picked_by_hand", true)
+		if (intent.getStringExtra(EXTRA_PICK) != null) FilmLog.fact("picked_by_hand", true)
 		if (positionMs > 0 || fraction > 0f) FilmLog.fact("resumed", true)
 		loading = lifecycleScope.launch {
 			try {
@@ -336,11 +380,14 @@ class PlayerActivity : ComponentActivity() {
 		preparer.prepare(item, title, unprepared)
 		preparer.items.collect { list ->
 			val mine = list.firstOrNull { it.id == title.id }
+			// The seat is full for a moment before it says so.
+			if (mine?.ready == true && ui.getting != null) { ui.getting = 1f; delay(500) }
+			ui.getting = mine?.takeIf { !it.ready && !it.failed }?.progress
 			nowReady = mine?.ready == true
 			message = when {
 				mine == null || mine.failed -> L10n.tr(R.string.player_nothing_ready)
 				mine.ready -> { preparer.told(title.id); L10n.tr(R.string.player_ready_press_ok) }
-				else -> L10n.tr(R.string.player_getting_ready, (mine.progress * 100).toInt())
+				else -> L10n.tr(R.string.player_getting_ready)
 			}
 		}
 	}
@@ -373,6 +420,7 @@ class PlayerActivity : ComponentActivity() {
 		}
 		if (position < cardAt) { ui.next = null; return }
 		if (nextRefused || !LauncherConfig(this).nextEpisode) return
+		if (next.episode != null && quietNow()) { ui.next = null; return }
 		if (ui.next == null) {
 			ui.next = next
 			ui.countdown = COUNTDOWN
@@ -429,6 +477,8 @@ class PlayerActivity : ComponentActivity() {
 		nextRefused = false
 		lookedAhead = false
 		intent.removeExtra(EXTRA_PICK) // chosen for the other episode
+		main.removeCallbacks(sleep)
+		ui.evening = null
 		ui.next = null
 		ui.versions = null
 		ui.menu = null
@@ -546,6 +596,7 @@ class PlayerActivity : ComponentActivity() {
 	override fun dispatchKeyEvent(event: KeyEvent): Boolean {
 		if (event.action == KeyEvent.ACTION_UP) return if (taken.remove(event.keyCode)) true else super.dispatchKeyEvent(event)
 		if (event.action != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)
+		if (ui.evening != null) { waitForGoodNight(); return super.dispatchKeyEvent(event) }
 		if (nowReady && message != null && event.keyCode in SelectKeys) {
 			taken += event.keyCode
 			if (event.repeatCount == 0) load(startAt, startShare)
@@ -617,6 +668,7 @@ class PlayerActivity : ComponentActivity() {
 		private val IMDB = Regex("tt\\d{5,10}")
 		private const val HIDE_MS = 4_000L
 		private const val SEEK_REST_MS = 700L
+		private const val GOOD_NIGHT_MS = 60_000L
 		/** The card comes this long before the end and counts down [COUNTDOWN] seconds. */
 		private const val CARD_MS = 15_000L
 		private const val COUNTDOWN = 10

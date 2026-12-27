@@ -35,6 +35,8 @@ object BadgePack {
 		"4K" to listOf("2160p", "4K", "UHD"), "1080p" to listOf("1080p"), "720p" to listOf("720p"),
 		"Dolby Vision" to listOf("DV", "Dolby Vision", "DoVi"), "HDR" to listOf("HDR10", "HDR"),
 		"Atmos" to listOf("Dolby Atmos", "Atmos"), "TrueHD" to listOf("TrueHD"), "DTS" to listOf("DTS", "DTS-HD"),
+		// Never with a number behind them ("DDP5.1"): that would find the picture for 5.1.
+		"Dolby Digital+" to listOf("DDP", "EAC3", "E-AC-3", "DD+", "Dolby Digital Plus"), "Dolby Digital" to listOf("AC3", "DD", "Dolby Digital"),
 		"5.1" to listOf("5.1"), "6.1" to listOf("6.1"), "7.1" to listOf("7.1"),
 	)
 	private const val KEEP_MS = 7 * 86_400_000L
@@ -83,8 +85,8 @@ object BadgePack {
 
 	private suspend fun fetch(source: String): Map<String, String> = read(if (source.startsWith("https://")) Http.get(raw(source)) else source)
 
-	/** A pack given as text is long: enough of it to notice another one. */
-	private fun id(source: String) = if (source.startsWith("https://")) source else "pack ${source.length} ${source.hashCode()}"
+	/** A pack given as text is long: enough of it to notice another one. Grows with [SPELLINGS], so a pack read before is read again. */
+	private fun id(source: String) = "${SPELLINGS.size} " + if (source.startsWith("https://")) source else "pack ${source.length} ${source.hashCode()}"
 
 	/** The picture itself, for packs that carry their pictures. null: it's an address. */
 	fun inside(picture: String): ByteArray? =

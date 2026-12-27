@@ -28,14 +28,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -53,7 +51,6 @@ import app.thelauncher.designsystem.LauncherType
 import app.thelauncher.designsystem.component.LauncherIcons
 import app.thelauncher.designsystem.component.tvClickable
 import app.thelauncher.diag.Diagnostics
-import kotlinx.coroutines.launch
 import nl.ndat.tvlauncher.R
 import timber.log.Timber
 
@@ -68,8 +65,6 @@ import timber.log.Timber
  * screen (the next fallback opens instead), quick_inputs, quick_names (names allowed), frames as "quick".
  */
 class QuickPanelActivity : ComponentActivity() {
-	private val windowBlur = mutableStateOf(false)
-	private val frost = mutableStateOf<ImageBitmap?>(null)
 	private val audioDevice = mutableStateOf<String?>(null)
 	private var jankStats: androidx.metrics.performance.JankStats? = null
 
@@ -80,7 +75,6 @@ class QuickPanelActivity : ComponentActivity() {
 		Diagnostics.init(applicationContext)
 		Diagnostics.count("quick_open:" + (intent.getStringExtra(EXTRA_FROM) ?: "tile"))
 		jankStats = runCatching { androidx.metrics.performance.JankStats.createAndTrack(window) { Diagnostics.frame(it) } }.getOrNull()
-		panelWindow(windowBlur, frost)
 		val inputs = hdmiInputs()
 		Diagnostics.gauge("quick_inputs", inputs.size.toLong())
 		if (QuickStatus.namesAllowed(this)) Diagnostics.count("quick_names")
@@ -103,7 +97,7 @@ class QuickPanelActivity : ComponentActivity() {
 					})
 					add(Tile("picture", LauncherIcons.Picture, L10n.tr(R.string.quick_picture), null) { open("picture", DISPLAY_SOUND) })
 					add(Tile("sound", LauncherIcons.Sound, L10n.tr(R.string.quick_sound), null) { open("sound", listOf(Intent(Settings.ACTION_SOUND_SETTINGS)) + DISPLAY_SOUND) })
-					add(Tile("screensaver", LauncherIcons.Moon, L10n.tr(R.string.quick_screensaver), null) {
+					add(Tile("screensaver", LauncherIcons.Screensaver, L10n.tr(R.string.quick_screensaver), null) {
 						open("screensaver", listOf(Intent().setClassName("com.android.systemui", "com.android.systemui.Somnambulator")))
 					})
 					add(Tile("accessibility", LauncherIcons.Accessibility, L10n.tr(R.string.quick_accessibility), null) {
@@ -123,8 +117,6 @@ class QuickPanelActivity : ComponentActivity() {
 							open("launcher_settings", listOf(Intent(this@QuickPanelActivity, SettingsActivity::class.java)))
 						},
 					),
-					windowBlur = windowBlur.value,
-					frost = frost.value,
 					onClose = { finish(); noWindowAnimation(open = false) },
 				)
 			}
@@ -199,29 +191,15 @@ private fun QuickPanel(
 	tiles: List<QuickPanelActivity.Tile>,
 	inputs: List<QuickPanelActivity.Tile>,
 	rows: List<QuickPanelActivity.Tile>,
-	windowBlur: Boolean,
-	frost: ImageBitmap?,
 	onClose: () -> Unit,
 ) {
 	val first = remember { FocusRequester() }
 	val scroll = rememberScrollState()
 	val glide = rememberGlide(scroll)
-	val scope = rememberCoroutineScope()
-	// Slides in from the right edge like Launcher settings; Back slides it out first.
-	val shown = remember { androidx.compose.animation.core.Animatable(0f) }
-	var closing by remember { mutableStateOf(false) }
-	LaunchedEffect(Unit) {
-		runCatching { first.requestFocus() }
-		shown.animateTo(1f, androidx.compose.animation.core.tween(SIDE_PANEL_IN_MS, easing = LauncherMotion.EaseOut))
-	}
-	androidx.activity.compose.BackHandler(enabled = !closing) {
-		closing = true
-		scope.launch {
-			shown.animateTo(0f, androidx.compose.animation.core.tween(SIDE_PANEL_OUT_MS, easing = LauncherMotion.EaseInOut))
-			onClose()
-		}
-	}
-	SidePanel(shown, scroll, glide, windowBlur, frost, width = 480.dp) {
+	var open by remember { mutableStateOf(true) }
+	LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+	androidx.activity.compose.BackHandler(enabled = open) { open = false }
+	SidePanel(open, scroll, glide, width = 432.dp, onGone = onClose) {
 		BasicText(L10n.tr(R.string.quick_title), style = LauncherType.ScreenTitle, color = { LauncherColors.TextPrimary })
 		Spacer(Modifier.height(LauncherSpacing.Large))
 		TileGrid(tiles, first)
@@ -265,11 +243,11 @@ private fun QuickTile(tile: QuickPanelActivity.Tile, modifier: Modifier, compact
 	val glide = LocalGlide.current
 	var coords by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
 	LaunchedEffect(focused) { if (focused) glide?.reveal(coords) }
-	val spec = androidx.compose.animation.core.tween<androidx.compose.ui.graphics.Color>(200, easing = LauncherMotion.EaseOut)
-	val bg by androidx.compose.animation.animateColorAsState(if (focused) LauncherColors.White else LauncherColors.Tile, spec, label = "tileBg")
+	val spec = androidx.compose.animation.core.tween<androidx.compose.ui.graphics.Color>(LauncherMotion.FocusIn, easing = LauncherMotion.EaseOut)
+	val bg by androidx.compose.animation.animateColorAsState(if (focused) LauncherColors.White else LauncherColors.OnPanel, spec, label = "tileBg")
 	val fg by androidx.compose.animation.animateColorAsState(if (focused) LauncherColors.OnFocus else LauncherColors.TextPrimary, spec, label = "tileFg")
 	val sub by androidx.compose.animation.animateColorAsState(if (focused) LauncherColors.OnFocus.copy(alpha = 0.7f) else LauncherColors.TextSecondary, spec, label = "tileSub")
-	val scale by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.03f else 1f, androidx.compose.animation.core.tween(200, easing = LauncherMotion.EaseOut), label = "tileScale")
+	val scale by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.03f else 1f, androidx.compose.animation.core.tween(LauncherMotion.FocusIn, easing = LauncherMotion.EaseOut), label = "tileScale")
 	val base = modifier
 		.onGloballyPositioned { coords = it }
 		.graphicsLayer { scaleX = scale; scaleY = scale }

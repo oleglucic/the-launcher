@@ -1,5 +1,13 @@
 package app.thelauncher.title
 
+import kotlinx.coroutines.delay
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.text.font.FontWeight
+import app.thelauncher.designsystem.endsAt
+import app.thelauncher.designsystem.rememberMinute
+import app.thelauncher.designsystem.component.SlidingPanel
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloatAsState
@@ -16,7 +24,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,7 +32,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -53,6 +59,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalConfiguration
 import app.thelauncher.designsystem.LauncherShapes
@@ -60,8 +67,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import app.thelauncher.allapps.AppMenu
 import app.thelauncher.allapps.MenuEntry
 import app.thelauncher.config.LauncherConfig
@@ -94,8 +99,6 @@ import app.thelauncher.progress.Marks
 import app.thelauncher.progress.Ratings
 import app.thelauncher.progress.Watchlist
 import app.thelauncher.sources.StreamingServices
-import app.thelauncher.stream.Candidate
-import app.thelauncher.stream.Found
 import app.thelauncher.stream.Title
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -103,6 +106,9 @@ import nl.ndat.tvlauncher.R
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+
+/** The episodes' place among the sections; everything with a higher number stands below them. */
+private const val EPISODES = 1
 
 interface TitleActions {
 	fun play(item: HeroItem, season: Int?, episode: Int?, fromStart: Boolean = false, pick: String? = null)
@@ -122,12 +128,21 @@ interface TitleActions {
 fun TitleScreen(details: TitleDetails, loaded: Boolean, visit: Int, openVersions: Boolean, actions: TitleActions) {
 	val context = LocalContext.current
 	val item = details.item
+	val scope = rememberCoroutineScope()
 	val playFocus = remember { FocusRequester() }
 	var section by remember { mutableIntStateOf(0) }
+	var versions by remember { mutableStateOf(openVersions) }
+	/** What Play would start, for the panel with the other versions. */
+	var asked by remember { mutableStateOf<Title?>(null) }
 	val tops = remember { mutableStateMapOf<Int, Float>() }
 	val density = LocalDensity.current
+	// Room for the highlighted episode's text. It always has its place in the page; without an
+	// episode the rows below are drawn over it, so opening it only moves layers.
+	var telling by remember { mutableStateOf(false) }
+	var room by remember { mutableIntStateOf(0) }
+	val closed = animateFloatAsState(if (telling) 0f else 1f, tween(LauncherMotion.ScreenSlide, easing = LauncherMotion.EaseInOut), label = "episodeText")
 	val offset = animateFloatAsState(
-		if (section == 0) 0f else (tops[section] ?: 0f) - with(density) { 56.dp.toPx() },
+		if (section == 0) 0f else (tops[section] ?: 0f) - with(density) { 56.dp.toPx() } - if (section > EPISODES) room else 0,
 		tween(LauncherMotion.ScreenSlide, easing = LauncherMotion.EaseInOut), label = "sections",
 	)
 	val dim = animateFloatAsState(if (section == 0) 0f else 0.72f, tween(LauncherMotion.ScreenSlide), label = "dim")
@@ -150,7 +165,7 @@ fun TitleScreen(details: TitleDetails, loaded: Boolean, visit: Int, openVersions
 	var settled by remember { mutableStateOf(false) }
 	val complete = waited || loaded && buttonsKnown && (frost != null || item.backdropUrl == null)
 	LaunchedEffect(complete) { if (complete) settled = true }
-	val arrival = animateFloatAsState(if (settled) 1f else 0f, tween(ARRIVE_MS, easing = LauncherMotion.EaseOut), label = "arrival")
+	val arrival = animateFloatAsState(if (settled) 1f else 0f, tween(ARRIVE_MS, delayMillis = 80, easing = LauncherMotion.EaseOut), label = "arrival")
 
 	CompositionLocalProvider(LocalFrost provides frost, LocalGlassTone provides tone) {
 		Box(Modifier.fillMaxSize().background(LauncherColors.Black)) {
@@ -160,21 +175,24 @@ fun TitleScreen(details: TitleDetails, loaded: Boolean, visit: Int, openVersions
 				Modifier
 					.fillMaxWidth()
 					.wrapContentHeight(Alignment.Top, unbounded = true)
-					.graphicsLayer { translationY = -offset.value; alpha = arrival.value },
+					.graphicsLayer { translationY = -offset.value + (1f - arrival.value) * 8.dp.toPx(); alpha = arrival.value },
 			) {
 				@Composable fun part(index: Int, content: @Composable () -> Unit) = Box(
 					Modifier
 						.fillMaxWidth()
 						.onPlaced { tops[index] = it.positionInParent().y }
 						.onFocusChanged { if (it.hasFocus) section = index },
-				) { content() }
+				) {
+					// Inside, so where the section stands is measured without it.
+					if (index > EPISODES) Box(Modifier.fillMaxWidth().graphicsLayer { translationY = -room * closed.value }) { content() } else content()
+				}
 
 				var films by remember(details) { mutableStateOf<List<HeroItem>>(emptyList()) }
 				LaunchedEffect(details) { if (details.collection != null) films = Repos.titles(context).collection(details) }
 				// Until it's known: as if there were more, which there nearly always is.
 				val more = !loaded || details.episodes.isNotEmpty() || details.cast.isNotEmpty() || details.similar.isNotEmpty() || !item.description.isNullOrBlank()
-				part(0) { Hero(details, loaded, visit, openVersions, playFocus, actions, { buttonsKnown = true }, Modifier.height(if (more) 474.dp else 540.dp)) }
-				if (item.type != "movie" && details.episodes.isNotEmpty()) part(1) { Episodes(details, visit, actions) }
+				part(0) { Hero(details, loaded, visit, { asked = it }, { versions = true }, playFocus, actions, { buttonsKnown = true }, Modifier.height(if (more) 474.dp else 540.dp)) }
+				if (item.type != "movie" && details.episodes.isNotEmpty()) part(EPISODES) { Episodes(details, visit, actions, { closed.value }, { telling = it }, { room = it }) }
 				var cast by remember(details) { mutableStateOf(details.cast) }
 				// A long series has a long list: read only for those who look further down.
 				val below = section > 0
@@ -191,12 +209,18 @@ fun TitleScreen(details: TitleDetails, loaded: Boolean, visit: Int, openVersions
 				if (!item.description.isNullOrBlank()) part(5) { About(details) }
 				Spacer(Modifier.height(LauncherSpacing.XLarge))
 			}
+			SlidingPanel(visible = versions && asked != null, width = 400.dp) {
+				asked?.let { title ->
+					fun close() { versions = false; scope.launch { requestWithRetry(playFocus) } }
+					Versions(title, onPick = { versions = false; actions.play(item, title.season, title.episode, pick = it.key) }, onClose = ::close)
+				}
+			}
 		}
 	}
 }
 
 @Composable
-private fun Hero(details: TitleDetails, loaded: Boolean, visit: Int, openVersions: Boolean, playFocus: FocusRequester, actions: TitleActions, onButtonsKnown: () -> Unit, modifier: Modifier) {
+private fun Hero(details: TitleDetails, loaded: Boolean, visit: Int, onTitle: (Title) -> Unit, onVersions: () -> Unit, playFocus: FocusRequester, actions: TitleActions, onButtonsKnown: () -> Unit, modifier: Modifier) {
 	val context = LocalContext.current
 	val scope = rememberCoroutineScope()
 	val item = details.item
@@ -213,7 +237,7 @@ private fun Hero(details: TitleDetails, loaded: Boolean, visit: Int, openVersion
 	val preparing by remember { Repos.preparer(context).items }.collectAsState()
 	val getting = preparing.firstOrNull { it.id == title.id && !it.ready && !it.failed }
 	var menu by remember { mutableStateOf(false) }
-	var versions by remember { mutableStateOf(openVersions) }
+	LaunchedEffect(title) { onTitle(title) }
 
 	var late by remember { mutableStateOf(false) }
 	LaunchedEffect(Unit) { kotlinx.coroutines.delay(SETTLE_MS); late = true }
@@ -248,12 +272,17 @@ private fun Hero(details: TitleDetails, loaded: Boolean, visit: Int, openVersion
 				item.runtime,
 				item.rating?.let { "IMDb $it" },
 			).forEach { BasicText(it, style = LauncherType.HeroMeta, maxLines = 1, color = { LauncherColors.TextPrimary.copy(alpha = 0.85f) }) }
+			// Only when the length is really known: an average of a series would be a guess.
+			val minute by rememberMinute()
+			val length = if (item.type == "movie") details.minutes ?: Durations.parse(item.runtime) else details.episode(next?.first, next?.second)?.minutes
+			val left = remember(item.id, length, watched, fromSimkl) { if (ours) Playback.leftMs(context, item.id, length) else null }
 			// At the end of the line, so nothing moves when they arrive.
 			AnimatedVisibility(scores.isNotEmpty(), enter = fadeIn(tween(ARRIVE_MS)), exit = ExitTransition.None) {
 				Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
 					scores.forEach { BasicText(it, style = LauncherType.HeroMeta, maxLines = 1, color = { LauncherColors.TextPrimary.copy(alpha = 0.85f) }) }
 				}
 			}
+			if (left != null && loaded) BasicText(endsAt(context, minute, left), style = LauncherType.HeroMeta.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, color = { LauncherColors.TextPrimary })
 		}
 		Spacer(Modifier.height(10.dp))
 		// Two lines to decide by; the longest text is under About.
@@ -290,7 +319,7 @@ private fun Hero(details: TitleDetails, loaded: Boolean, visit: Int, openVersion
 						title = null,
 						entries = buildList {
 							add(MenuEntry(L10n.tr(R.string.title_start_over)) { close(); actions.play(item, next?.first, next?.second, fromStart = true) })
-							add(MenuEntry(L10n.tr(R.string.title_versions)) { close(); versions = true })
+							add(MenuEntry(L10n.tr(R.string.title_versions)) { close(); onVersions() })
 							if (nuvio) add(MenuEntry(L10n.tr(R.string.title_open_in_nuvio)) { close(); actions.nuvio(item, next?.first, next?.second) })
 						},
 						onDismiss = close,
@@ -300,8 +329,11 @@ private fun Hero(details: TitleDetails, loaded: Boolean, visit: Int, openVersion
 			if (ours || nuvio || service != null) PillButton(L10n.tr(R.string.hero_trailer), { actions.trailer(item, details.trailer) })
 			list?.takeIf { it.available }?.let { state ->
 				IconSquareButton(
-					icon = if (state.listed) LauncherIcons.Check else LauncherIcons.Add,
+					icon = LauncherIcons.MyList,
+					filled = LauncherIcons.MyListFilled,
+					on = state.listed,
 					contentDescription = L10n.tr(if (state.listed) R.string.my_list_on else R.string.my_list_add),
+					named = true,
 					onClick = { scope.launch { Watchlist.toggle(context, item, state) } },
 				)
 			}
@@ -310,8 +342,11 @@ private fun Hero(details: TitleDetails, loaded: Boolean, visit: Int, openVersion
 				val all = if (item.type == "movie") seen.film else order.all(seen::episode)
 				var choose by remember { mutableStateOf(false) }
 				IconSquareButton(
-					icon = if (all) LauncherIcons.EyeFilled else LauncherIcons.Eye,
+					icon = LauncherIcons.Watched,
+					filled = LauncherIcons.WatchedFilled,
+					on = all,
 					contentDescription = L10n.tr(if (all) R.string.title_mark_unwatched else R.string.title_mark_watched),
+					named = true,
 					// A whole series is asked about first: one press must not change every episode.
 					onClick = { if (item.type == "movie") actions.mark(details, null, !all) else choose = true },
 				)
@@ -319,26 +354,29 @@ private fun Hero(details: TitleDetails, loaded: Boolean, visit: Int, openVersion
 			}
 			var rating by remember { mutableStateOf(false) }
 			mine?.let { stars ->
-				Box {
-					IconSquareButton(
-						icon = if (stars > 0) LauncherIcons.StarFilled else LauncherIcons.Star,
-						contentDescription = L10n.tr(R.string.title_rate),
-						onClick = { rating = true },
-					)
-					if (rating) RatingStars(stars, save = { new -> Ratings.rate(context, item, new).also { if (it) mine = new } }, onClose = { rating = false })
-				}
+				val star = remember { FocusRequester() }
+				IconSquareButton(
+					icon = LauncherIcons.Star,
+					filled = LauncherIcons.StarFilled,
+					on = stars > 0,
+					contentDescription = L10n.tr(R.string.title_rate),
+					named = !rating,
+					onClick = { rating = true },
+					modifier = Modifier.focusRequester(star),
+				)
+				if (rating) RatingRow(stars, save = { new -> Ratings.rate(context, item, new).also { if (it) mine = new } }, onClose = { back ->
+					if (back) runCatching { star.requestFocus() }
+					rating = false
+				})
 			}
-			if (resume?.started == true && getting == null && ours) Column(Modifier.width(120.dp)) {
+			if (resume?.started == true && getting == null && ours && !rating) Column(Modifier.width(120.dp)) {
 				val minutes = details.episode(next?.first, next?.second)?.minutes ?: details.minutes
-				val text = if (minutes != null) L10n.tr(R.string.media_left, Durations.minutes((minutes * (1f - resume.fraction)).toInt()))
-				else L10n.tr(R.string.progress_watched, (resume.fraction * 100).toInt().toString())
-				BasicText(text, Modifier.padding(bottom = 6.dp), style = LauncherType.Time, maxLines = 1, color = { LauncherColors.TextTertiary })
+				if (minutes != null) BasicText(Playback.timeLeft((minutes * 60_000L * (1f - resume.fraction)).toLong()), Modifier.padding(bottom = 6.dp), style = LauncherType.Time, maxLines = 1, color = { LauncherColors.TextTertiary })
 				app.thelauncher.designsystem.component.ProgressBar(resume.fraction)
 			}
 		}
 		Spacer(Modifier.height(20.dp))
 	}
-	if (versions) Versions(title, onPick = { versions = false; actions.play(item, next?.first, next?.second, pick = it.key) }, onClose = { versions = false })
 }
 
 /** What Play would start: picture and sound. Takes no room until it's known, then glides in. */
@@ -363,7 +401,8 @@ private fun WhatPlays(title: Title, loaded: Boolean) {
 }
 
 private const val BADGES_IN = 360
-private const val ARRIVE_MS = 320
+private const val ARRIVE_MS = 280
+private const val SEEN_MS = 250L
 private const val SETTLE_MS = 1_500L
 
 private fun playLabel(episode: Pair<Int, Int>?, started: Boolean): String {
@@ -392,7 +431,7 @@ private fun About(details: TitleDetails) {
 		BasicText(L10n.tr(R.string.title_about), style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
 		Spacer(Modifier.height(14.dp))
 		Row(horizontalArrangement = Arrangement.spacedBy(36.dp)) {
-			Box(Modifier.weight(1f).tvClickable(source) {}.launcherFocus(source, cornerRadius = LauncherRadius.Panel, scale = 1.02f, bright = false).background(LauncherColors.Tile, LauncherShapes.Panel)) {
+			Box(Modifier.weight(1f).tvClickable(source) {}.launcherFocus(source, cornerRadius = LauncherRadius.Panel, scale = 1.02f, lit = false).background(LauncherColors.OnPanel, LauncherShapes.Panel)) {
 				Column(Modifier.fillMaxWidth().padding(20.dp)) {
 					BasicText(details.tagline ?: item.title, style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
 					Spacer(Modifier.height(10.dp))
@@ -431,7 +470,7 @@ private fun Section(heading: String, content: androidx.compose.foundation.lazy.L
 }
 
 @Composable
-private fun Episodes(details: TitleDetails, visit: Int, actions: TitleActions) {
+private fun Episodes(details: TitleDetails, visit: Int, actions: TitleActions, closed: () -> Float, onTelling: (Boolean) -> Unit, onRoom: (Int) -> Unit) {
 	val context = LocalContext.current
 	val item = details.item
 	val watched by remember { Repos.history(context).items }.collectAsState()
@@ -446,6 +485,10 @@ private fun Episodes(details: TitleDetails, visit: Int, actions: TitleActions) {
 	var season by remember(seasons) { mutableIntStateOf(next?.first?.takeIf { it in seasons } ?: seasons.first()) }
 	/** Someone is choosing here: nothing may move by itself. Not a state, nothing is drawn from it. */
 	val inside = remember { booleanArrayOf(false) }
+	/** The episode with the seat; nothing is drawn from it either. */
+	val on = remember { arrayOfNulls<String>(1) }
+	val scope = rememberCoroutineScope()
+	val keys = LocalFocusManager.current
 	// The history and Simkl's lists may arrive after the page.
 	LaunchedEffect(next) { if (!inside[0]) next?.first?.takeIf { it in seasons }?.let { season = it } }
 	// Where scrolling puts what has the focus on a TV, so the row doesn't move when it's entered.
@@ -487,7 +530,7 @@ private fun Episodes(details: TitleDetails, visit: Int, actions: TitleActions) {
 		LaunchedEffect(season) { state.scrollToItem(current.coerceAtLeast(0), pivot) }
 		LaunchedEffect(current) { if (!inside[0]) state.scrollToItem(current.coerceAtLeast(0), pivot) }
 		LazyRow(
-			Modifier.focusRestorer(if (current >= 0) currentFocus else FocusRequester.Default).focusGroup(),
+			Modifier.onFocusChanged { onTelling(it.hasFocus) }.focusRestorer(if (current >= 0) currentFocus else FocusRequester.Default).focusGroup(),
 			state = state,
 			contentPadding = PaddingValues(horizontal = LauncherSpacing.SafeHorizontal, vertical = 12.dp),
 			horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -509,6 +552,7 @@ private fun Episodes(details: TitleDetails, visit: Int, actions: TitleActions) {
 					hidden = spoilerFree && !done,
 					watched = done,
 					onLongClick = { if (canMark && known) menu = true },
+					menuOpen = menu,
 					menu = {
 						if (menu) {
 							val close = { menu = false }
@@ -517,11 +561,17 @@ private fun Episodes(details: TitleDetails, visit: Int, actions: TitleActions) {
 							AppMenu(
 								title = "S${e.season} E${e.number}",
 								entries = buildList {
-									add(MenuEntry(L10n.tr(if (done) R.string.title_mark_unwatched else R.string.title_mark_watched)) { close(); actions.mark(details, setOf(key), !done) })
+									add(MenuEntry(L10n.tr(if (done) R.string.title_mark_unwatched else R.string.title_mark_watched)) {
+										close()
+										actions.mark(details, setOf(key), !done)
+										// Seen: on to the next one, unless the seat has already moved.
+										if (!done) scope.launch { delay(SEEN_MS); if (on[0] == key) keys.moveFocus(FocusDirection.Right) }
+									})
 									if (before.count { !seen.episode(it) } > 1) add(MenuEntry(L10n.tr(R.string.title_mark_up_to)) { close(); actions.mark(details, before, true) })
 								},
 								onDismiss = close,
 								width = 230.dp,
+								joined = DpSize(178.dp, 100.dp),
 							)
 						}
 					},
@@ -532,14 +582,14 @@ private fun Episodes(details: TitleDetails, visit: Int, actions: TitleActions) {
 					},
 					modifier = Modifier
 						.then(if (index == current) Modifier.focusRequester(currentFocus) else Modifier)
-						.onFocusChanged { if (it.hasFocus) described = e.takeIf { !spoilerFree || done } },
+						.onFocusChanged { if (it.hasFocus) on[0] = key; if (it.hasFocus) described = e.takeIf { !spoilerFree || done } },
 				)
 			}
 		}
 		// Both the text and its translation: empty for a moment rather than in the wrong language first.
 		var told by remember { mutableStateOf("") }
 		LaunchedEffect(described) { told = ""; told = described?.let { Repos.titles(context).told(it) }.orEmpty() }
-		Overview { told }
+		Box(Modifier.onSizeChanged { onRoom(it.height) }.graphicsLayer { alpha = 1f - closed() }) { Overview { told } }
 	}
 }
 
@@ -574,74 +624,3 @@ internal fun Chip(text: String, selected: Boolean, onLongClick: (() -> Unit)? = 
 	)
 }
 
-/** Every version that can play now, best first. Quality first, the file's own name small below. */
-@Composable
-private fun Versions(title: Title, onPick: (Candidate) -> Unit, onClose: () -> Unit) {
-	val context = LocalContext.current
-	var found by remember { mutableStateOf<Found?>(null) }
-	var failed by remember { mutableStateOf(false) }
-	var choosing by remember { mutableStateOf(false) }
-	LaunchedEffect(title) {
-		try {
-			// The list fills up as sources answer, but never under the hands of someone already choosing.
-			Repos.streamFinder(context).updates(title).collect { if (!choosing && (it.ready.isNotEmpty() || it.complete)) found = it }
-			if (found == null) failed = true
-		} catch (e: CancellationException) {
-			throw e
-		} catch (e: Exception) {
-			failed = true
-		}
-	}
-	Popup(Alignment.CenterEnd, onDismissRequest = onClose, properties = PopupProperties(focusable = true, dismissOnBackPress = true)) {
-		val first = remember { FocusRequester() }
-		LaunchedEffect(found) { requestWithRetry(first) }
-		Column(Modifier.fillMaxHeight().width(400.dp).background(LauncherColors.Tile).padding(horizontal = LauncherSpacing.XLarge, vertical = LauncherSpacing.SafeVertical)) {
-			BasicText(L10n.tr(R.string.title_versions), Modifier.padding(bottom = 10.dp), style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
-			val list = found?.ready.orEmpty()
-			if (list.isEmpty()) {
-				// Focusable, so Back reaches this panel while it's still looking.
-				val source = remember { MutableInteractionSource() }
-				BasicText(
-					L10n.tr(when { failed -> R.string.player_failed; found == null -> R.string.title_looking; else -> R.string.player_nothing_ready }),
-					Modifier.focusRequester(first).tvClickable(source, onClick = onClose),
-					style = LauncherType.Body, color = { LauncherColors.TextSecondary },
-				)
-			} else LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-				itemsIndexed(list.take(40)) { index, c ->
-					VersionRow(c, title.usualMinutes, if (index == 0) Modifier.focusRequester(first) else Modifier.onFocusChanged { if (it.isFocused) choosing = true }) { onPick(c) }
-				}
-			}
-		}
-	}
-}
-
-@Composable
-private fun VersionRow(c: Candidate, usualMinutes: Int?, modifier: Modifier, onClick: () -> Unit) {
-	val source = remember { MutableInteractionSource() }
-	val progress by animateFocus(source)
-	Column(
-		modifier
-			.fillMaxWidth()
-			.drawBehind { drawRoundRect(LauncherColors.White.copy(alpha = progress), cornerRadius = CornerRadius(LauncherRadius.Button.toPx())) }
-			.tvClickable(source, onClick = onClick)
-			.padding(horizontal = 12.dp, vertical = 8.dp),
-	) {
-		val r = c.release
-		val summary = listOfNotNull(
-			r.cutName(usualMinutes)?.let { cut ->
-				// How much longer says more than the name.
-				val name = L10n.tr(when (cut) { "director" -> R.string.cut_director; "final" -> R.string.cut_final; "uncut" -> R.string.cut_uncut; else -> R.string.cut_extended })
-				val more = r.minutes?.let { m -> usualMinutes?.let { m - it } }?.takeIf { it > 4 }
-				if (more != null) "$name (+$more min)" else name
-			},
-			r.height?.let { if (it >= 2160) "4K" else "${it}p" },
-			if (r.hdr) (if (r.dolbyVisionOnly) "Dolby Vision" else "HDR") else null,
-			r.codec?.let { when (it) { "hevc" -> "H.265"; "avc" -> "H.264"; else -> "AV1" } },
-			if (r.atmos) "Atmos" else r.audio.firstOrNull()?.uppercase(),
-			r.channels,
-			r.size?.let { String.format(java.util.Locale.ROOT, "%.1f GB", it / 1_073_741_824.0) },
-		).joinToString(" · ")
-		BasicText(summary.ifEmpty { c.name }, style = LauncherType.Button, maxLines = 1, color = { lerp(LauncherColors.TextPrimary, LauncherColors.OnFocus, progress) })
-		BasicText(c.videoName, style = LauncherType.CardSubtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, color = { lerp(LauncherColors.TextTertiary, LauncherColors.OnFocus, progress) })
-	}
-}

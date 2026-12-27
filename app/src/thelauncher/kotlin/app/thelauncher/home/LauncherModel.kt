@@ -8,12 +8,9 @@ import app.thelauncher.dock.DockApp
 import app.thelauncher.dock.DockDefaults
 import app.thelauncher.dock.DockStore
 import app.thelauncher.dock.toDockApp
-import app.thelauncher.hero.HeroRepository
 import app.thelauncher.progress.ContinueWatching
 import app.thelauncher.progress.ProgressItem
-import app.thelauncher.progress.SimklRepository
 import app.thelauncher.tvinput.PlayStationInput
-import app.thelauncher.weather.WeatherRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow

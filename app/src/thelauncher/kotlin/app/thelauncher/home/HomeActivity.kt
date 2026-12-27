@@ -55,6 +55,21 @@ class HomeActivity : ComponentActivity() {
 	private val dockBelowHero = mutableStateOf(false)
 	private val playerOn = mutableStateOf(false)
 	private val searchOn = mutableStateOf(false)
+	/** Counts the times the name arrives: when Home starts cold, and after a night's standby. */
+	private val arrive = mutableIntStateOf(0)
+	private var offAt = 0L
+	private var firstAsked = false
+	private var sleptLong = false
+	private val screen = object : android.content.BroadcastReceiver() {
+		override fun onReceive(context: android.content.Context, intent: Intent) {
+			if (intent.action == Intent.ACTION_SCREEN_OFF) offAt = android.os.SystemClock.elapsedRealtime() else wake()
+		}
+	}
+
+	private fun wake() {
+		if (offAt > 0 && android.os.SystemClock.elapsedRealtime() - offAt >= 4 * 3_600_000L) sleptLong = true
+		offAt = 0
+	}
 
 	/** New/removed/updated apps show up without polling. */
 	private val packageCallback = object : LauncherApps.Callback() {
@@ -103,6 +118,16 @@ class HomeActivity : ComponentActivity() {
 		}
 		override fun markProgress(item: ProgressItem, watched: Boolean) = model.markProgress(item, watched)
 		override fun progressRest(item: ProgressItem) { if (playerOn.value) model.lookAhead(item) }
+		override fun arrived() {
+			if (firstAsked) return
+			firstAsked = true
+			val config = app.thelauncher.config.LauncherConfig(applicationContext)
+			if (config.raw(app.thelauncher.config.LauncherConfig.KEY_FIRST_EVENING) != null) return
+			// Only for someone new: whoever updates has long settled in.
+			val new = runCatching { packageManager.getPackageInfo(packageName, 0).let { it.firstInstallTime == it.lastUpdateTime } }.getOrDefault(false)
+			if (new) start(Intent(this@HomeActivity, app.thelauncher.settings.SettingsActivity::class.java).putExtra(app.thelauncher.settings.SettingsActivity.EXTRA_FIRST, true))
+			else config.set(app.thelauncher.config.LauncherConfig.KEY_FIRST_EVENING, "done")
+		}
 		override fun setDockOrder(keys: List<String>) = model.setDockOrder(keys)
 		override fun playHero(item: HeroItem) {
 			app.thelauncher.diag.Diagnostics.count("hero_play")
@@ -185,6 +210,12 @@ class HomeActivity : ComponentActivity() {
 		}
 		getSystemService<LauncherApps>()?.registerCallback(packageCallback, Handler(Looper.getMainLooper()))
 
+		app.thelauncher.hero.HomeTitle.watch(application)
+		androidx.core.content.ContextCompat.registerReceiver(
+			this, screen, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON) }, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+		)
+		if (cold) { arrive.intValue++; app.thelauncher.diag.Diagnostics.count("arrive_cold") }
+
 		// Home can stay on screen for days: once an hour, refresh whatever is stale (weather > 1 h,
 		// catalogs > 6 h, so new picks at least daily). Only while Home is in front.
 		lifecycleScope.launch {
@@ -250,6 +281,7 @@ class HomeActivity : ComponentActivity() {
 					actions = actions,
 					fullScreenHero = fullScreenHero.value,
 					dockBelowHero = dockBelowHero.value,
+					arrive = arrive.intValue,
 				)
 				if (psCard && updateOffer.value == null) {
 					NudgeCard(
@@ -291,6 +323,13 @@ class HomeActivity : ComponentActivity() {
 				}
 			}
 		}
+	}
+
+	override fun onStart() {
+		super.onStart()
+		if (safeMode) return
+		wake()
+		if (sleptLong) { sleptLong = false; arrive.intValue++; app.thelauncher.diag.Diagnostics.count("arrive_wake") }
 	}
 
 	override fun onResume() {
@@ -370,6 +409,7 @@ class HomeActivity : ComponentActivity() {
 
 	override fun onDestroy() {
 		if (!safeMode) getSystemService<LauncherApps>()?.unregisterCallback(packageCallback)
+		if (!safeMode) runCatching { unregisterReceiver(screen) }
 		super.onDestroy()
 	}
 

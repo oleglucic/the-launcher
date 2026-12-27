@@ -16,11 +16,11 @@ import kotlin.math.roundToInt
 
 @Immutable
 @Serializable
-data class HourForecast(val time: Long, val temperature: String, val condition: String)
+data class HourForecast(val time: Long, val temperature: String, val condition: String, val code: Int = -1)
 
 @Immutable
 @Serializable
-data class DayForecast(val date: Long, val condition: String, val high: String, val low: String)
+data class DayForecast(val date: Long, val condition: String, val high: String, val low: String, val code: Int = -1)
 
 @Immutable
 @Serializable
@@ -39,6 +39,8 @@ data class Weather(
 	val sunset: Long? = null,
 	val hours: List<HourForecast> = emptyList(),
 	val days: List<DayForecast> = emptyList(),
+	/** WMO weather code; -1 in a forecast saved before we kept it. */
+	val code: Int = -1,
 )
 
 /**
@@ -64,7 +66,7 @@ class WeatherRepository(context: Context) {
 		val place = location.refreshIfStale() ?: return@withLock
 		val cached = _weather.value
 		val samePlace = cached != null && cached.lat == place.lat && cached.lon == place.lon
-		if (!force && samePlace && cached != null && now - cached.fetchedAt < REFRESH_AFTER_MS) return@withLock
+		if (!force && samePlace && cached != null && cached.code >= 0 && now - cached.fetchedAt < REFRESH_AFTER_MS) return@withLock
 		val fresh = runCatching { fetch(place, now) }
 			.onFailure { Timber.w(it, "Weather refresh failed") }
 			.getOrNull()
@@ -93,13 +95,13 @@ class WeatherRepository(context: Context) {
 			"&timeformat=unixtime&timezone=auto"
 		val r = Http.json.decodeFromString(Response.serializer(), Http.get(url, timeoutMs = 8_000))
 		val hours = r.hourly?.let { h ->
-			h.time.indices.map { i -> HourForecast(h.time[i] * 1000, deg(h.temperature.getOrNull(i)), conditionFor(h.code.getOrNull(i) ?: 3)) }
+			h.time.indices.map { i -> HourForecast(h.time[i] * 1000, deg(h.temperature.getOrNull(i)), conditionFor(h.code.getOrNull(i) ?: 3), h.code.getOrNull(i) ?: 3) }
 				.filter { it.time > now - 30 * 60_000L }
-				.take(8)
+				.take(12)
 		}.orEmpty()
 		val days = r.daily?.let { d ->
 			d.time.indices.map { i ->
-				DayForecast(d.time[i] * 1000, conditionFor(d.code.getOrNull(i) ?: 3), deg(d.max.getOrNull(i)), deg(d.min.getOrNull(i)))
+				DayForecast(d.time[i] * 1000, conditionFor(d.code.getOrNull(i) ?: 3), deg(d.max.getOrNull(i)), deg(d.min.getOrNull(i)), d.code.getOrNull(i) ?: 3)
 			}
 		}.orEmpty()
 		return Weather(
@@ -115,6 +117,7 @@ class WeatherRepository(context: Context) {
 			sunset = r.daily?.sunset?.firstOrNull()?.times(1000),
 			hours = hours,
 			days = days,
+			code = r.current.weatherCode,
 		)
 	}
 
@@ -168,16 +171,73 @@ class WeatherRepository(context: Context) {
 			return t.isBefore(timeOfDay(rise)) || t.isAfter(timeOfDay(set))
 		}
 
-		private val words = listOf(
-			"Clear" to "Vedro", "Mostly clear" to "Pretežno vedro", "Partly cloudy" to "Delimično oblačno",
-			"Cloudy" to "Oblačno", "Fog" to "Magla", "Drizzle" to "Rosulja", "Rain" to "Kiša", "Snow" to "Sneg",
-			"Showers" to "Pljuskovi", "Snow showers" to "Snežni pljuskovi", "Thunderstorm" to "Grmljavina",
-		)
+		/** The word for a [code] in the language on now; what was saved for a forecast without one. */
+		fun word(code: Int, saved: String): String = if (code >= 0) conditionFor(code) else saved
 
-		/** A stored condition word in the current UI language (cache may hold the other one). */
-		fun display(condition: String): String {
-			val pair = words.firstOrNull { it.first == condition || it.second == condition } ?: return condition
-			return app.thelauncher.designsystem.L10n.tr(pair.first, pair.second)
+		fun sign(code: Int, night: Boolean): androidx.compose.ui.graphics.vector.ImageVector = with(app.thelauncher.designsystem.component.LauncherIcons) {
+			when (code) {
+				0 -> if (night) ClearNight else ClearDay
+				1 -> if (night) MostlyClearNight else MostlyClearDay
+				2 -> if (night) PartlyCloudyNight else PartlyCloudyDay
+				45, 48 -> Fog
+				51, 53, 55 -> Drizzle
+				56, 57, 66, 67 -> Sleet
+				61, 63, 80, 81 -> Rain
+				65, 82 -> HeavyRain
+				71, 73, 75, 77, 85, 86 -> Snow
+				95, 96, 99 -> Thunderstorm
+				else -> Cloudy
+			}
+		}
+
+		/** What the top bar says: one useful sentence about rain or snow when there is one, else the condition. */
+		fun line(w: Weather, now: Long, clock: (Long) -> String): String {
+			val hour = java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault()).hour
+			val o = outlook(w.code, w.hours, now, hour) ?: return word(w.code, w.condition)
+			val at = o.at?.let(clock)
+			return when {
+				o.wet && at != null -> app.thelauncher.designsystem.L10n.tr(if (o.snow) nl.ndat.tvlauncher.R.string.weather_snow_until else nl.ndat.tvlauncher.R.string.weather_rain_until, at)
+				o.wet -> app.thelauncher.designsystem.L10n.tr(if (o.snow) nl.ndat.tvlauncher.R.string.weather_snow_evening else nl.ndat.tvlauncher.R.string.weather_rain_evening)
+				else -> app.thelauncher.designsystem.L10n.tr(if (o.snow) nl.ndat.tvlauncher.R.string.weather_snow_from else nl.ndat.tvlauncher.R.string.weather_rain_from, at)
+			}
+		}
+
+		/** [wet]: it's coming down now, until [at] (null: all evening). Otherwise it starts at [at]. */
+		internal data class Outlook(val wet: Boolean, val snow: Boolean, val at: Long?)
+
+		private fun snows(code: Int) = code in 71..77 || code == 85 || code == 86
+		private fun falls(code: Int) = code in 51..67 || snows(code) || code in 80..82 || code >= 95
+
+		/** null: nothing to say beyond the condition. A thunderstorm keeps its own word. */
+		internal fun outlook(code: Int, hours: List<HourForecast>, now: Long, hourOfDay: Int): Outlook? {
+			if (code < 0 || code >= 95) return null
+			val ahead = hours.filter { it.time > now && it.code >= 0 }
+			if (falls(code)) {
+				if (ahead.isEmpty()) return null
+				val stops = ahead.firstOrNull { !falls(it.code) }?.time
+				return if (stops == null && hourOfDay < 17) null else Outlook(true, snows(code), stops)
+			}
+			val starts = ahead.firstOrNull { falls(it.code) }?.takeIf { it.time - now <= 6 * 3_600_000L } ?: return null
+			return Outlook(false, snows(starts.code), starts.time)
+		}
+
+		/** How far the evening has come: 0 by day, 1 at night, half an hour from one to the other. 0 when the sun's times aren't known. */
+		fun dusk(context: Context, at: Long): Float {
+			val prefs = context.getSharedPreferences("weather", Context.MODE_PRIVATE)
+			val rise = prefs.getLong(KEY_SUNRISE, 0L)
+			val set = prefs.getLong(KEY_SUNSET, 0L)
+			if (rise == 0L || set == 0L) return 0f
+			fun minutes(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).toLocalTime().let { it.hour * 60 + it.minute }
+			return dusk(minutes(rise), minutes(set), minutes(at))
+		}
+
+		/** Minutes of the day: up from 10 before sunset to 20 after, down from 20 before sunrise to 10 after. */
+		internal fun dusk(rise: Int, set: Int, now: Int): Float = when {
+			now < rise - 20 -> 1f
+			now < rise + 10 -> 1f - (now - (rise - 20)) / 30f
+			now < set - 10 -> 0f
+			now < set + 20 -> (now - (set - 10)) / 30f
+			else -> 1f
 		}
 
 		/** WMO weather interpretation codes → one calm word. */
@@ -187,10 +247,12 @@ class WeatherRepository(context: Context) {
 			2 -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_partly_cloudy)
 			3 -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_cloudy)
 			45, 48 -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_fog)
-			51, 53, 55, 56, 57 -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_drizzle)
-			61, 63, 65, 66, 67 -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_rain)
+			56, 57, 66, 67 -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_sleet)
+			65, 82 -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_heavy_rain)
+			51, 53, 55 -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_drizzle)
+			61, 63 -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_rain)
 			71, 73, 75, 77 -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_snow)
-			80, 81, 82 -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_showers)
+			80, 81 -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_showers)
 			85, 86 -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_snow_showers)
 			95, 96, 99 -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_thunderstorm)
 			else -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.weather_cloudy)

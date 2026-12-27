@@ -4,7 +4,7 @@ import java.util.Locale
 
 /**
  * UI language. English, or Serbian when the TV is set to Serbian (either script). Serbian is shown
- * in Latin script because the launcher's typeface (Instrument Sans/Serif) has no Cyrillic: Cyrillic
+ * in Latin script because the launcher's typeface (Instrument Sans) has no Cyrillic: Cyrillic
  * would fall back to another font and break the look. Dates follow (sr-Latn).
  *
  * UI text lives in res/values/l10n.xml (English) and values-b+sr+Latn/l10n.xml (Serbian).

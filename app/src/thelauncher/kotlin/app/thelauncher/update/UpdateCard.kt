@@ -22,7 +22,9 @@ import androidx.compose.ui.unit.dp
 import app.thelauncher.designsystem.L10n
 import app.thelauncher.designsystem.LauncherColors
 import app.thelauncher.designsystem.LauncherType
-import app.thelauncher.designsystem.component.GlassPanel
+import app.thelauncher.designsystem.component.BEHIND
+import app.thelauncher.designsystem.component.Panel
+import androidx.compose.foundation.background
 import app.thelauncher.designsystem.component.PillButton
 import nl.ndat.tvlauncher.R
 
@@ -36,16 +38,16 @@ fun UpdateCard(version: String, onInstall: () -> Unit, onLater: () -> Unit) {
 	val focus = remember { FocusRequester() }
 	BackHandler(onBack = onLater)
 	LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-	Box(Modifier.fillMaxSize().padding(top = 40.dp), contentAlignment = Alignment.TopCenter) {
-		GlassPanel(Modifier.widthIn(max = 460.dp), strong = true) {
+	Box(Modifier.fillMaxSize().background(LauncherColors.Black.copy(alpha = BEHIND)).padding(top = 40.dp), contentAlignment = Alignment.TopCenter) {
+		Panel(Modifier.widthIn(max = 460.dp)) {
 			Column(Modifier.padding(horizontal = 24.dp, vertical = 20.dp)) {
-				BasicText(L10n.tr(R.string.update_card_title), style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
+				BasicText(L10n.tr(R.string.update_card_title, version), style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
 				Spacer(Modifier.height(6.dp))
-				BasicText(L10n.tr(R.string.update_card_body, version), style = LauncherType.Body, color = { LauncherColors.TextSecondary })
+				BasicText(L10n.tr(R.string.update_card_body), style = LauncherType.Body, color = { LauncherColors.TextSecondary })
 				Spacer(Modifier.height(16.dp))
 				Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-					PillButton(text = L10n.tr(R.string.update_card_install), onClick = onInstall, modifier = Modifier.focusRequester(focus))
-					PillButton(text = L10n.tr(R.string.update_card_later), onClick = onLater)
+					PillButton(text = L10n.tr(R.string.update_card_install), onClick = onInstall, onImagery = false, modifier = Modifier.focusRequester(focus))
+					PillButton(text = L10n.tr(R.string.update_card_later), onClick = onLater, onImagery = false)
 				}
 			}
 		}
