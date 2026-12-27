@@ -49,7 +49,7 @@ class HeroLookTest {
 
 	@Test fun badgesStandOnTheLineWithoutTheTailOfAY() {
 		// Ten rows of letters from row 3, then a thin tail of two rows.
-		val ink = app.thelauncher.designsystem.component.Ink.of(20, 20) { x, y -> y in 3..12 && x in 2..17 || y in 13..14 && x == 9 }!!
+		val ink = app.thelauncher.designsystem.component.InkArea.of(20, 20) { x, y -> y in 3..12 && x in 2..17 || y in 13..14 && x == 9 }!!
 		assertEquals(listOf(2, 3, 18, 15, 3, 13), listOf(ink.left, ink.top, ink.right, ink.bottom, ink.capital, ink.base))
 	}
 }
