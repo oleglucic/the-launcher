@@ -143,8 +143,8 @@ fun SearchScreen(text: String, onSpeak: (() -> Unit)?, onClose: () -> Unit, onTe
 			Column(Modifier.focusRestorer(firstKey).focusGroup()) {
 				// Everything stands on the letters' own grid: six of 40, or three of 80.
 				if (onSpeak != null || phoneUrl != null) Row(Modifier.padding(bottom = 8.dp)) {
-					if (onSpeak != null) SignKey(LauncherIcons.Mic, L10n.tr(R.string.search_speak), onSpeak)
-					if (phoneUrl != null) SignKey(LauncherIcons.Phone, L10n.tr(R.string.search_phone_button)) {
+					if (onSpeak != null) NamedKey(LauncherIcons.Mic, L10n.tr(R.string.search_speak), onSpeak)
+					if (phoneUrl != null) NamedKey(LauncherIcons.Phone, L10n.tr(R.string.search_phone_button)) {
 						if (!phone) Diagnostics.count("search_phone")
 						phone = !phone
 					}
@@ -263,5 +263,22 @@ private fun SignKey(sign: ImageVector, name: String, onClick: () -> Unit) {
 	) {
 		Image(sign, name, Modifier.size(18.dp).graphicsLayer { alpha = 1f - progress }, colorFilter = ColorFilter.tint(LauncherColors.TextPrimary))
 		BasicText(name, Modifier.graphicsLayer { alpha = progress }.clearAndSetSemantics { }, style = LauncherType.Button, maxLines = 1, color = { LauncherColors.OnFocus })
+	}
+}
+
+/** A sign over the first letter with its name beside it: half of the letters' width. */
+@Composable
+private fun NamedKey(sign: ImageVector, name: String, onClick: () -> Unit) {
+	val source = remember { MutableInteractionSource() }
+	val progress by animateFocus(source)
+	Row(
+		Modifier.size(120.dp, 34.dp)
+			.drawBehind { drawRoundRect(LauncherColors.White.copy(alpha = progress), cornerRadius = CornerRadius(LauncherRadius.Button.toPx())) }
+			.tvClickable(source, onClick = onClick)
+			.padding(start = 11.dp),
+		horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically,
+	) {
+		Image(sign, null, Modifier.size(18.dp), colorFilter = ColorFilter.tint(lerp(LauncherColors.TextPrimary, LauncherColors.OnFocus, progress)))
+		BasicText(name, style = LauncherType.Button, maxLines = 1, color = { lerp(LauncherColors.TextPrimary, LauncherColors.OnFocus, progress) })
 	}
 }

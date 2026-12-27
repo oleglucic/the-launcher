@@ -1,5 +1,9 @@
 package app.thelauncher.allapps
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ClipOp
@@ -89,10 +93,15 @@ private class OverAnchor(val picture: IntSize, private val pad: Int) : PopupPosi
 		private set
 	var placed by mutableStateOf(false)
 		private set
+	/** What the menu hangs on. */
+	var parent: LayoutCoordinates? = null
 
 	override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
-		val left = anchorBounds.center.x - picture.width / 2
-		val top = anchorBounds.center.y - picture.height / 2
+		// The bounds mix the grown picture's corner with its size at rest; its middle never moves.
+		val middle = parent?.takeIf { it.isAttached }?.let { it.localToWindow(Offset(it.size.width / 2f, it.size.height / 2f)) }
+			?: Offset(anchorBounds.center.x.toFloat(), anchorBounds.center.y.toFloat())
+		val left = (middle.x - picture.width / 2f).roundToInt()
+		val top = (middle.y - picture.height / 2f).roundToInt()
 		val high = popupContentSize.height - 2 * pad
 		onLeft = left + popupContentSize.width - pad > windowSize.width
 		up = (top + high - (windowSize.height - pad)).coerceIn(0, (high - picture.height).coerceAtLeast(0))
@@ -131,6 +140,7 @@ fun AppMenu(title: String?, entries: List<MenuEntry>, onDismiss: () -> Unit, wid
 	}
 	fun leave(after: () -> Unit) { if (then == null) then = after }
 	val latest by rememberUpdatedState(onDismiss)
+	if (over != null) Layout({}, Modifier.onGloballyPositioned { over.parent = it.parentLayoutCoordinates }) { _, _ -> layout(0, 0) {} }
 	Popup(
 		popupPositionProvider = over ?: beside,
 		onDismissRequest = { leave { latest() } },
