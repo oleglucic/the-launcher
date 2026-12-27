@@ -1,7 +1,11 @@
 package app.thelauncher.search
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.foundation.Image
 import app.thelauncher.designsystem.component.SlidingPanel
-import app.thelauncher.designsystem.component.IconSquareButton
 import app.thelauncher.designsystem.component.Empty
 import app.thelauncher.designsystem.LauncherShapes
 import androidx.compose.ui.text.font.FontWeight
@@ -137,12 +141,13 @@ fun SearchScreen(text: String, onSpeak: (() -> Unit)?, onClose: () -> Unit, onTe
 			)
 			Spacer(Modifier.height(16.dp))
 			Column(Modifier.focusRestorer(firstKey).focusGroup()) {
-				if (onSpeak != null || phoneUrl != null) Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-					if (onSpeak != null) IconSquareButton(icon = LauncherIcons.Mic, contentDescription = L10n.tr(R.string.search_speak), named = true, onClick = onSpeak)
-					if (phoneUrl != null) IconSquareButton(icon = LauncherIcons.Phone, contentDescription = L10n.tr(R.string.search_phone_button), named = true, onClick = {
+				// Everything stands on the letters' own grid: six of 40, or three of 80.
+				if (onSpeak != null || phoneUrl != null) Row(Modifier.padding(bottom = 8.dp)) {
+					if (onSpeak != null) SignKey(LauncherIcons.Mic, L10n.tr(R.string.search_speak), onSpeak)
+					if (phoneUrl != null) SignKey(LauncherIcons.Phone, L10n.tr(R.string.search_phone_button)) {
 						if (!phone) Diagnostics.count("search_phone")
 						phone = !phone
-					})
+					}
 				}
 				KEYS.chunked(6).forEach { row ->
 					Row {
@@ -154,11 +159,10 @@ fun SearchScreen(text: String, onSpeak: (() -> Unit)?, onClose: () -> Unit, onTe
 					Modifier.padding(top = 8.dp).onPreviewKeyEvent { e ->
 						if (text.isEmpty() && e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown && e.nativeKeyEvent.repeatCount == 0) { onClose(); true } else false
 					},
-					horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
 				) {
 					LetterKey(L10n.tr(R.string.search_space), Modifier.size(80.dp, 34.dp)) { onText("$text ") }
-					IconSquareButton(icon = LauncherIcons.Back, contentDescription = L10n.tr(R.string.search_delete), named = true, onClick = { onText(text.dropLast(1)) })
-					IconSquareButton(icon = LauncherIcons.Close, contentDescription = L10n.tr(R.string.search_clear), named = true, onClick = { onText("") })
+					SignKey(LauncherIcons.Back, L10n.tr(R.string.search_delete)) { onText(text.dropLast(1)) }
+					SignKey(LauncherIcons.Close, L10n.tr(R.string.search_clear)) { onText("") }
 				}
 			}
 		}
@@ -243,5 +247,21 @@ private fun LetterKey(label: String, modifier: Modifier, quiet: Boolean = false,
 		contentAlignment = Alignment.Center,
 	) {
 		BasicText(label, style = if (label.length == 1) LauncherType.Button.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium) else LauncherType.Button, maxLines = 1, color = { lerp(if (quiet) LauncherColors.TextSecondary else LauncherColors.TextPrimary, LauncherColors.OnFocus, progress) })
+	}
+}
+
+/** A sign that turns into its name while it has the seat. Its size never changes, so nothing beside it moves. */
+@Composable
+private fun SignKey(sign: ImageVector, name: String, onClick: () -> Unit) {
+	val source = remember { MutableInteractionSource() }
+	val progress by animateFocus(source)
+	Box(
+		Modifier.size(80.dp, 34.dp)
+			.drawBehind { drawRoundRect(LauncherColors.White.copy(alpha = progress), cornerRadius = CornerRadius(LauncherRadius.Button.toPx())) }
+			.tvClickable(source, onClick = onClick),
+		contentAlignment = Alignment.Center,
+	) {
+		Image(sign, name, Modifier.size(18.dp).graphicsLayer { alpha = 1f - progress }, colorFilter = ColorFilter.tint(LauncherColors.TextPrimary))
+		BasicText(name, Modifier.graphicsLayer { alpha = progress }.clearAndSetSemantics { }, style = LauncherType.Button, maxLines = 1, color = { LauncherColors.OnFocus })
 	}
 }

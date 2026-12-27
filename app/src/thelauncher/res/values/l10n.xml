@@ -125,7 +125,7 @@
 	<string name="settings_show_again">show again</string>
 	<string name="settings_hidden_shows">hidden shows</string>
 	<string name="progress_remove_from_row">remove from continue watching</string>
-	<string name="progress_hide_this_show">hide this show</string>
+	<string name="progress_hide_this_show">hide this title</string>
 	<string name="pin_enter">enter PIN</string>
 	<string name="pin_choose">choose a 4-digit PIN</string>
 	<string name="pin_confirm">enter it once more</string>

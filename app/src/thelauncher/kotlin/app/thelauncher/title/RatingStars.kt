@@ -1,5 +1,6 @@
 package app.thelauncher.title
 
+import kotlinx.coroutines.delay
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -52,8 +53,15 @@ fun RatingRow(current: Int, save: suspend (Int) -> Boolean, onClose: (back: Bool
 	val start = remember { FocusRequester() }
 	var saving by remember { mutableStateOf(false) }
 	var failed by remember { mutableStateOf(false) }
-	var entered by remember { mutableStateOf(false) }
+	// null: nobody was here yet.
+	var inside by remember { mutableStateOf<Boolean?>(null) }
 	LaunchedEffect(Unit) { requestWithRetry(start) }
+	// From one number to the next nobody has the focus for a moment: only staying away counts as leaving.
+	LaunchedEffect(inside, saving) {
+		if (inside != false || saving) return@LaunchedEffect
+		delay(LEFT_MS)
+		onClose(false)
+	}
 	BackHandler { onClose(true) }
 	fun choose(value: Int) {
 		if (saving) return
@@ -67,7 +75,7 @@ fun RatingRow(current: Int, save: suspend (Int) -> Boolean, onClose: (back: Bool
 		}
 	}
 	Row(
-		Modifier.onFocusChanged { if (it.hasFocus) entered = true else if (entered && !saving) onClose(false) },
+		Modifier.onFocusChanged { if (it.hasFocus) inside = true else if (inside != null) inside = false },
 		horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically,
 	) {
 		val from = if (current > 0) current else USUAL
@@ -79,6 +87,8 @@ fun RatingRow(current: Int, save: suspend (Int) -> Boolean, onClose: (back: Bool
 
 /** Where someone who hasn't rated it yet starts: near most answers. */
 private const val USUAL = 7
+
+private const val LEFT_MS = 120L
 
 /** [number] null: the cross. */
 @Composable

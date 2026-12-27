@@ -1,5 +1,11 @@
 package app.thelauncher.allapps
 
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Offset
 import app.thelauncher.designsystem.component.glow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -151,6 +157,14 @@ fun AppMenu(title: String?, entries: List<MenuEntry>, onDismiss: () -> Unit, wid
 					val top = edge + over.up * (1f - p)
 					val bottom = edge + (over.up + over.picture.height) + (size.height - 2 * edge - over.up - over.picture.height) * p
 					glow(left, top, left + wide, bottom, LauncherRadius.Card.toPx(), 0.26f)
+					// A menu taller than its picture: the panel goes on around the picture, so both stay one block.
+					val pictureTop = edge + over.up
+					val pictureLeft = if (onLeft) size.width - edge - over.picture.width else edge
+					val round = CornerRadius(LauncherRadius.Card.toPx())
+					val hole = Path().apply {
+						addRoundRect(RoundRect(pictureLeft, pictureTop, pictureLeft + over.picture.width, pictureTop + over.picture.height, round))
+					}
+					clipPath(hole, ClipOp.Difference) { drawRoundRect(LauncherColors.Tile, Offset(left, top), Size(wide, bottom - top), round) }
 				}
 				.padding(Around),
 		) {

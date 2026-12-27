@@ -305,7 +305,7 @@ internal class Rows(private val config: LauncherConfig, private val first: Focus
 		Location(context)
 
 		Header(word(R.string.group_titles))
-		Switch("left_off", R.string.home_where_you_left_off, R.string.home_where_you_left_off_hint)
+		Switch("left_off", R.string.home_where_you_left_off, R.string.home_where_you_left_off_hint, default = false)
 		Switch("service_slides", R.string.settings_service_slides, R.string.settings_service_slides_hint)
 		Switch("watchlist_hero", R.string.settings_watchlist_hero)
 		Switch("hide_seen", R.string.settings_hide_seen)

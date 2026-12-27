@@ -1,5 +1,6 @@
 package app.thelauncher.allapps
 
+import androidx.compose.foundation.layout.wrapContentHeight
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -331,7 +332,8 @@ private fun AppTile(
 	val up = animateFloatAsState(if (lifted) 1f else 0f, tween(if (lifted) 150 else 180, easing = LauncherMotion.EaseOut), label = "lift")
 	val at = remember { arrayOfNulls<LayoutCoordinates>(1) }
 	val name = remember(item) { item.toDockApp().label }
-	Column(modifier.aboveOthers(interaction, held = menuOpen).width(size.width)) {
+	// The name may stand lower than the shelf it's in.
+	Column(modifier.aboveOthers(interaction, held = menuOpen).width(size.width).wrapContentHeight(Alignment.Top, unbounded = true)) {
 		Box(
 			Modifier
 				.graphicsLayer { translationY = -8.dp.toPx() * up.value }
@@ -392,7 +394,7 @@ private fun TileFace(item: LauncherItem, name: String, small: Boolean, width: Dp
 	) {
 		when (val a = art) {
 			Art.Loading -> Unit
-			Art.Logo -> AppLogo(remember(item) { item.toDockApp() }, progress, 1.9f * (width / 160.dp) * if (small) 1.05f else 1f, rest)
+			Art.Logo -> AppLogo(remember(item) { item.toDockApp() }, progress, 1.7f * (width / 160.dp) * if (small) 1.05f else 1f, rest)
 			is Art.Banner -> {
 				Image(a.bitmap, name, Modifier.fillMaxSize().clip(LauncherShapes.Card), contentScale = ContentScale.Crop, colorFilter = Quiet)
 				Image(a.bitmap, null, Modifier.fillMaxSize().clip(LauncherShapes.Card).graphicsLayer { alpha = progress }, contentScale = ContentScale.Crop)

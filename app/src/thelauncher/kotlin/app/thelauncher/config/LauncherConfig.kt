@@ -132,8 +132,8 @@ class LauncherConfig(context: Context) {
 	/** After sunset the picture on Home slowly dims and warms. */
 	val eveningLight: Boolean get() = on("evening_light")
 
-	/** A film stopped halfway in the last days waits on Home. */
-	val leftOff: Boolean get() = on("left_off")
+	/** A film stopped halfway in the last days waits on Home. Off: Continue watching already shows it (Oleg, 27 Dec 2026). */
+	val leftOff: Boolean get() = prefs.getString("left_off", null) == "on"
 
 	/** From this hour until 05:00 no episode starts by itself. null: off. */
 	val quietFrom: Int? get() = (raw("quiet_evenings")?.takeIf { it in QUIET } ?: QUIET.first()).toIntOrNull()
