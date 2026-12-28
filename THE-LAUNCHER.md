@@ -46,7 +46,7 @@ adb shell pm revoke app.thelauncher.tv android.permission.ACCESS_COARSE_LOCATION
 ```
 
 ## Screensaver
-The Launcher's screensaver (Apple TV layout: photos from Bing, Reddit, Wikimedia and optionally Unsplash,
+The Launcher's screensaver (every photo rises and sets: photos from Bing, Reddit, Wikimedia and optionally Unsplash,
 and/or catalog art, chosen on the phone page; album art while
 Spotify plays). Turn on / back to Google's:
 ```
