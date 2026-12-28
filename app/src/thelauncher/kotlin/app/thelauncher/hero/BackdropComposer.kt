@@ -34,9 +34,10 @@ object BackdropComposer {
 	suspend fun compose(context: Context, url: String, w: Int, h: Int): ImageBitmap? {
 		cache.get(key(url, w, h))?.let { return it }
 		val source = withContext(Dispatchers.IO) {
-			// Source at the composite's size: original TMDB image on high-res TVs, else the 780 px one.
-			val request = ImageRequest.Builder(context).data(Images.tmdbSized(context, url))
-				.size(if (Images.highRes(context)) w else 780, if (Images.highRes(context)) h else 439)
+			// Source at the composite's size, which is the screen's.
+			val request = ImageRequest.Builder(context).data(Images.backdrop(context, url))
+				.size(w, h)
+				.scale(coil.size.Scale.FILL)
 				.allowHardware(false) // we draw it into our own canvas
 				.precision(coil.size.Precision.INEXACT) // never enlarged here: our canvas scales it, and we can see its real size
 				.memoryCachePolicy(CachePolicy.DISABLED) // the composite is what we keep
@@ -44,7 +45,7 @@ object BackdropComposer {
 			((Images.loader(context).execute(request) as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap
 		} ?: return null
 		// Soft-slide check for the reports: the picture is much smaller than what it fills.
-		if (Images.highRes(context) && source.width < w * 3 / 4) {
+		if (source.width < w * 3 / 4) {
 			app.thelauncher.diag.Diagnostics.count("hero_soft:" + app.thelauncher.diag.Diagnostics.publicHost(runCatching { java.net.URI(url).host }.getOrNull() ?: "?"))
 		}
 

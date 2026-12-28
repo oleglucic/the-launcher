@@ -36,8 +36,8 @@ class LauncherConfig(context: Context) {
 	val screensaverMix: String get() = prefs.getString(KEY_SS_MIX, null)?.takeIf { it in listOf("photos", "both", "movies") } ?: "photos"
 	/** Seconds per screensaver image (default 60). */
 	val screensaverSeconds: Int get() = prefs.getString(KEY_SS_SECONDS, null)?.toIntOrNull()?.coerceIn(10, 600) ?: 60
-	/** "always" (default) or "brief" (place + credit for a few seconds, then hidden). */
-	val screensaverCaption: String get() = if (prefs.getString(KEY_SS_CAPTION, null) == "brief") "brief" else "always"
+	/** "brief" (default: place and credit for a few seconds, then setl) or "always". */
+	val screensaverCaption: String get() = if (prefs.getString(KEY_SS_CAPTION, null) == "always") "always" else "brief"
 	/** Microsoft Translator (optional, phone page): key and Azure region, e.g. "westeurope". */
 	val translatorKey: String? get() = prefs.getString("translator_key", null)?.takeIf { it.isNotBlank() }
 	val translatorRegion: String? get() = prefs.getString("translator_region", null)?.takeIf { it.isNotBlank() }

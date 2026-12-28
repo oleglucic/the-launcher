@@ -1,7 +1,18 @@
 package app.thelauncher.screensaver
 
-import android.animation.AnimatorSet
-import android.animation.ObjectAnimator
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.async
+import coil.request.CachePolicy
+import app.thelauncher.home.animationsOff
+import app.thelauncher.diag.Diagnostics
+import app.thelauncher.designsystem.L10n
+import android.view.animation.AccelerateDecelerateInterpolator
+import android.view.MotionEvent
+import android.view.KeyEvent
+import android.text.TextUtils
+import android.os.SystemClock
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Typeface
@@ -16,7 +27,6 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
-import android.widget.LinearLayout
 import android.widget.TextClock
 import android.widget.TextView
 import androidx.core.content.res.ResourcesCompat
@@ -40,10 +50,11 @@ import nl.ndat.tvlauncher.R
 import timber.log.Timber
 
 /**
- * The Launcher's screensaver (replaces Google's Backdrop), laid out like Apple TV's: a full-screen
- * image with a slow Ken Burns drift and crossfades, where-it-is + credit bottom left, a small clock
- * bottom right. Images: photos (Bing, Reddit, Wikimedia, Unsplash; see [PhotoRepository]) and/or
- * the hero's catalog art, per the phone page. While Spotify plays: the album and track instead.
+ * The screensaver: every photo is a day. It rises out of the dark, stays, and sets; one black view with
+ * a soft edge slides over the picture and the words, nothing is drawn again. Place, credit and date
+ * leave after some seconds, then setl stands opposite the time. Photos (see [PhotoRepository]) and/or
+ * the hero's catalog art, per the settings; while music plays, its song and the cover's colours.
+ * OK, Back and Home wake the TV, Up and Down bring the words back, Left and Right the next photo.
  * Plain views + animators (no Compose).
  *
  * Set it over adb (see THE-LAUNCHER.md):
@@ -51,34 +62,45 @@ import timber.log.Timber
  */
 class LauncherDream : DreamService() {
 	private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-	private var slideshow: Job? = null
+	/** What is on: the photos, or the change to or from music. */
+	private var stage: Job? = null
+	/** The words coming and leaving. */
+	private var words: Job? = null
+		set(value) { field?.cancel(); field = value }
+	private var slide: Slide? = null
+	/** The dark is away. */
+	private var light = false
+	private val another = Channel<Unit>(Channel.CONFLATED)
 	private val photos by lazy { PhotoRepository(applicationContext) }
 	private val translator by lazy { app.thelauncher.net.Translator(applicationContext) }
 	private val slideMs by lazy { LauncherConfig(applicationContext).screensaverSeconds * 1000L }
-	private lateinit var front: ImageView
-	private lateinit var back: ImageView
-	private lateinit var info: LinearLayout
-	private lateinit var nightDim: View
-	private var dateView: TextView? = null
-
-	private fun dateText(): String = java.time.LocalDate.now().format(
-		java.time.format.DateTimeFormatter.ofPattern(if (app.thelauncher.designsystem.L10n.serbian) "EEE, d. MMMM" else "EEE, d MMMM", app.thelauncher.designsystem.L10n.dateLocale),
-	)
 	private lateinit var content: View
-	private val briefCaption by lazy { LauncherConfig(applicationContext).screensaverCaption == "brief" }
-	private lateinit var caption: TextView
-	private lateinit var credit: TextView
-	private lateinit var clockBox: LinearLayout
+	private lateinit var photo: ImageView
+	private lateinit var nightDim: View
 	private lateinit var music: FrameLayout
 	private lateinit var glows: MusicGlows
-	private lateinit var musicInfo: LinearLayout
-	private lateinit var musicTitle: TextView
-	private lateinit var musicArtist: TextView
+	/** Everything written; moves together against burn-in. */
+	private lateinit var lines: FrameLayout
+	private lateinit var caption: TextView
+	private lateinit var credit: TextView
+	private lateinit var clock: View
+	private lateinit var date: TextView
+	private lateinit var word: View
+	private lateinit var dark: View
+
+	private val wordsStay by lazy { LauncherConfig(applicationContext).screensaverCaption == "always" }
+	private val calm by lazy { animationsOff(applicationContext) }
+	private val screen by lazy { windowManager.maximumWindowMetrics.bounds }
+	private val density by lazy { resources.displayMetrics.density }
+
+	private fun dateText(): String = java.time.LocalDate.now().format(
+		java.time.format.DateTimeFormatter.ofPattern(if (L10n.serbian) "EEEE, d. MMMM" else "EEEE, d MMMM", L10n.dateLocale),
+	).lowercase(L10n.dateLocale)
 
 	override fun onAttachedToWindow() {
-		app.thelauncher.designsystem.L10n.init(this) // before anything reads the UI language
+		L10n.init(this) // before anything reads the UI language
 		super.onAttachedToWindow()
-		isInteractive = false // any key wakes it
+		isInteractive = true // see dispatchKeyEvent
 		isFullscreen = true
 		isScreenBright = true
 		content = buildViews().apply { alpha = 0f }
@@ -90,15 +112,14 @@ class LauncherDream : DreamService() {
 	override fun onDreamingStarted() {
 		super.onDreamingStarted()
 		app.thelauncher.update.QuietInstall.dreaming = true // never restart under the screensaver
-		app.thelauncher.diag.Diagnostics.init(applicationContext)
-		app.thelauncher.diag.Diagnostics.count("screensaver_start")
-		dreamStartedAt = android.os.SystemClock.elapsedRealtime()
-		// Home has already dimmed toward black; continue from there.
-		content.animate().alpha(1f).setDuration(ENTER_MS).start()
-		slideshow = scope.launch { runSlideshow() }
+		Diagnostics.init(applicationContext)
+		Diagnostics.count("screensaver_start")
+		dreamStartedAt = SystemClock.elapsedRealtime()
+		// Home has already dimmed toward black; the two change places in the dark.
+		content.animate().alpha(1f).setDuration(DARK_MS).start()
+		stage = scope.launch { runSlideshow() }
 		scope.launch { followMusic() }
-		scope.launch { nudgeClock() }
-		scope.launch { while (true) { dateView?.text = dateText(); delay(60_000) } }
+		scope.launch { while (true) { date.text = dateText(); delay(60_000) } }
 	}
 
 	/** A key woke the TV: fade out quickly instead of cutting, then let Home show through. */
@@ -108,7 +129,7 @@ class LauncherDream : DreamService() {
 	}
 
 	override fun onDreamingStopped() {
-		if (dreamStartedAt > 0) app.thelauncher.diag.Diagnostics.timing("screensaver_minutes", (android.os.SystemClock.elapsedRealtime() - dreamStartedAt) / 60_000)
+		if (dreamStartedAt > 0) Diagnostics.timing("screensaver_minutes", (SystemClock.elapsedRealtime() - dreamStartedAt) / 60_000)
 		scope.coroutineContext[Job]?.children?.forEach { it.cancel() }
 		app.thelauncher.update.QuietInstall.dreaming = false
 		super.onDreamingStopped()
@@ -118,6 +139,28 @@ class LauncherDream : DreamService() {
 		scope.cancel()
 		super.onDetachedFromWindow()
 	}
+
+	// ---- Keys ------------------------------------------------------------------------------
+
+	override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+		if (event.action != KeyEvent.ACTION_DOWN) return true
+		when (event.keyCode) {
+			KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> if (event.repeatCount == 0 && !musicOn && slide != null && !wordsStay && light) {
+				Diagnostics.count("screensaver_words")
+				words = scope.launch { bringWords(0) }
+			}
+			KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> if (event.repeatCount == 0 && !musicOn && light) {
+				Diagnostics.count("screensaver_next")
+				another.trySend(Unit)
+			}
+			else -> wakeUp()
+		}
+		return true
+	}
+
+	override fun dispatchTouchEvent(event: MotionEvent): Boolean { wakeUp(); return true }
+
+	override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean { wakeUp(); return true }
 
 	// ---- Slideshow -------------------------------------------------------------------------
 
@@ -136,7 +179,7 @@ class LauncherDream : DreamService() {
 		}
 		val movieSlides = if (mix == "photos") emptyList() else HeroRepository(applicationContext).pool()
 			.mapNotNull { item ->
-				item.backdropUrl?.let { Slide(if (app.thelauncher.images.Images.highRes(this)) app.thelauncher.images.Images.tmdbSized(this, it)!! else it.replace("/t/p/w780/", "/t/p/w1280/"), item.title, listOfNotNull(item.year, item.genres.firstOrNull()).joinToString(" · ").ifEmpty { null }) }
+				item.backdropUrl?.let { Slide(Images.backdrop(this, it), item.title, listOfNotNull(item.year, item.genres.firstOrNull()).joinToString(" · ").ifEmpty { null }) }
 			}
 		return when {
 			movieSlides.isEmpty() -> fresh(photoSlides)
@@ -158,41 +201,58 @@ class LauncherDream : DreamService() {
 	/** What this TV hasn't shown yet, then what it showed longest ago. */
 	private fun fresh(list: List<Slide>): List<Slide> = seen.freshFirst(list) { it.url }
 
-	private suspend fun runSlideshow() {
+	private suspend fun runSlideshow(): Unit = coroutineScope {
 		val slides = playlist()
-		if (slides.isEmpty()) {
-			info.alpha = 0f
-			return // just the clock on black (offline, nothing cached yet)
-		}
+		if (slides.isEmpty()) { empty(); return@coroutineScope } // offline, nothing cached yet
 		var i = 0
-		var misses = 0
-		var skipped = 0
-		while (true) {
-			val slide = slides[i % slides.size]
-			i++
-			// Time of day: darker images at night, no near-black ones by day (like Apple's day/night
-			// aerials). Skip at most a full round, so a one-sided list still plays.
-			if (skipped < MAX_SKIPS && !fitsTimeOfDay(slide.url)) { skipped++; continue }
-			skipped = 0
-			val image = load(slide.url)
-			if (image == null) {
-				// Everything failing usually means no network yet: wait a minute and try again.
-				if (++misses >= minOf(slides.size, 10)) { misses = 0; delay(60_000) }
-				continue
+		/** The next one, already on the TV. */
+		suspend fun pick(): Slide {
+			var misses = 0
+			var skipped = 0
+			while (true) {
+				val next = slides[i++ % slides.size]
+				val bright = download(next.url)
+				if (bright == null) {
+					// Everything failing usually means no network yet: wait a minute and try again.
+					if (++misses >= minOf(slides.size, 10)) { misses = 0; delay(60_000) }
+					continue
+				}
+				// Time of day: darker images at night, no near-black ones by day (like Apple's day/night
+				// aerials). Skip at most a few, so a one-sided list still plays.
+				if (skipped < MAX_SKIPS && !fitsTimeOfDay(bright)) { skipped++; continue }
+				return next
 			}
-			misses = 0
-			show(image, slide)
-			if (seen.add(slide.url) && slide.photo != null) app.thelauncher.diag.Diagnostics.count("screensaver_repeat")
-			slide.photo?.let { scope.launch { photos.track(it) } }
-			delay(slideMs)
+		}
+		var coming = async { pick() }
+		while (true) {
+			// Nothing for a while: the time doesn't wait for the photo.
+			val due = SystemClock.elapsedRealtime()
+			val next = (if (light) null else withTimeoutOrNull(FIRST_MS) { coming.await() }) ?: run {
+				if (!light) empty()
+				coming.await()
+			}
+			// It stays until the next one is here.
+			(SystemClock.elapsedRealtime() - due).let { if (it > 1_000) Diagnostics.timing("screensaver_wait_ms", it) }
+			sets()
+			// Opened in the dark, after the old one is let go: never two in memory.
+			val began = SystemClock.elapsedRealtime()
+			val image = load(next.url)
+			val took = SystemClock.elapsedRealtime() - began
+			Diagnostics.timing("screensaver_open_ms", took)
+			coming = async { pick() }
+			if (image == null) continue
+			delay(DARK_MS - took)
+			another.tryReceive()
+			show(image, next)
+			if (seen.add(next.url) && next.photo != null) Diagnostics.count("screensaver_repeat")
+			next.photo?.let { this@LauncherDream.scope.launch { photos.track(it) } }
+			withTimeoutOrNull(slideMs) { another.receive() }
 		}
 	}
 
-	private val luminance = HashMap<String, Float>()
-
-	/** Average brightness 0..1 from a tiny software decode (the full image comes from the disk cache later). */
-	private suspend fun brightness(url: String): Float? = luminance[url] ?: runCatching {
-		val request = ImageRequest.Builder(this).data(url).size(32, 18).allowHardware(false).memoryCacheKey("lum:$url").build()
+	/** Brings a photo onto the TV without opening it whole; its average brightness 0..1, null if it can't be had. */
+	private suspend fun download(url: String): Float? = runCatching {
+		val request = ImageRequest.Builder(this).data(url).size(32, 18).allowHardware(false).memoryCachePolicy(CachePolicy.DISABLED).build()
 		val bitmap = ((Images.loader(this).execute(request) as? SuccessResult)?.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
 			?: return@runCatching null
 		val small = Bitmap.createScaledBitmap(bitmap, 16, 9, true)
@@ -202,67 +262,99 @@ class LauncherDream : DreamService() {
 			sum += (0.2126 * Color.red(c) + 0.7152 * Color.green(c) + 0.0722 * Color.blue(c)) / 255.0
 		}
 		(sum / (small.width * small.height)).toFloat()
-	}.getOrNull()?.also { luminance[url] = it }
+	}.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
 
 	/** After sunset / before sunrise at the TV's location (from the weather data). */
 	private fun isNight(): Boolean = app.thelauncher.weather.WeatherRepository.isDark(applicationContext)
 
-	private suspend fun fitsTimeOfDay(url: String): Boolean {
-		val b = brightness(url) ?: return true
-		return if (isNight()) b < 0.42f else b > 0.12f
-	}
+	private fun fitsTimeOfDay(brightness: Float) = if (isNight()) brightness < 0.42f else brightness > 0.12f
 
 	private suspend fun load(url: String): Drawable? = runCatching {
-		val request = ImageRequest.Builder(this).data(url).size(1920, 1080).build()
+		val request = ImageRequest.Builder(this).data(url).size(screen.width(), screen.height()).scale(coil.size.Scale.FILL)
+			.memoryCachePolicy(CachePolicy.DISABLED).build()
 		(Images.loader(this).execute(request) as? SuccessResult)?.drawable
-	}.onFailure { Timber.w(it, "Screensaver image failed") }.getOrNull()
+	}.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; Timber.w(it, "Screensaver image failed") }.getOrNull()
 
-	private fun show(image: Drawable, slide: Slide) {
-		back.setImageDrawable(image)
-		back.alpha = 0f
-		back.translationZ = Z_INCOMING // fade the new image in on top of the current one
-		// Ken Burns: slow zoom and pan, a different direction each slide.
-		val dir = if ((0..1).random() == 0) 1f else -1f
-		back.scaleX = 1.0f; back.scaleY = 1.0f; back.translationX = 0f
-		AnimatorSet().apply {
-			playTogether(
-				ObjectAnimator.ofFloat(back, View.SCALE_X, 1.0f, 1.08f),
-				ObjectAnimator.ofFloat(back, View.SCALE_Y, 1.0f, 1.08f),
-				ObjectAnimator.ofFloat(back, View.TRANSLATION_X, 0f, dir * 30f * resources.displayMetrics.density),
-			)
-			duration = slideMs + FADE_MS
-			interpolator = LinearInterpolator()
-			start()
+	/** The photo rises. Returns when it's up. */
+	private suspend fun show(image: Drawable, next: Slide) {
+		slide = next
+		photo.setImageDrawable(image)
+		photo.scaleX = 1f; photo.scaleY = 1f
+		if (!calm) photo.animate().scaleX(ZOOM).scaleY(ZOOM).setInterpolator(LinearInterpolator()).setDuration(RISE_MS + slideMs + SET_MS).start()
+		nightDim.alpha = if (isNight()) 0.25f else 0f
+		caption.text = next.caption
+		// Tag first: a cached translation returns at once (Main.immediate), before any later line.
+		caption.tag = next.url
+		// Serbian TV: captions are descriptions ("Brown bear fishing in river, Katmai…"), so they're
+		// translated (cached on the TV after the first time).
+		if (next.photo != null && L10n.serbian) scope.launch {
+			translator.captionToSerbian(next.caption)?.let { if (caption.tag == next.url) caption.text = it }
 		}
-		back.animate().alpha(1f).setDuration(FADE_MS).withEndAction {
-			front.setImageDrawable(null)
-			// Swap roles: the visible image becomes the front for the next crossfade.
-			val old = front
-			front = back
-			back = old
-			front.translationZ = Z_FRONT
-			back.translationZ = Z_BACK
-		}.start()
-		info.animate().setStartDelay(0).alpha(0f).setDuration(FADE_MS / 2).withEndAction {
-			caption.text = slide.caption
-			// Tag first: a cached translation returns at once (Main.immediate), before any later line.
-			caption.tag = slide.url
-			// Serbian TV: captions are descriptions ("Brown bear fishing in river, Katmai…"), so they're
-			// translated (cached on the TV after the first time).
-			if (slide.photo != null && app.thelauncher.designsystem.L10n.serbian) scope.launch {
-				translator.captionToSerbian(slide.caption)?.let { if (caption.tag == slide.url) caption.text = it }
-			}
-			credit.text = if (slide.photo != null) localizedCredit(slide.credit.orEmpty()) else slide.credit.orEmpty()
-			credit.visibility = if (slide.credit.isNullOrEmpty()) View.GONE else View.VISIBLE
-			// Burn-in care without visible motion: the caption only shifts while it's hidden.
-			info.translationX = (-1..1).random() * nudgePx
-			info.translationY = (-1..0).random() * nudgePx
-			info.animate().setStartDelay(0).alpha(1f).setDuration(FADE_MS / 2).withEndAction {
-				// "Brief" captions: where it is for a few seconds, then just the picture.
-				if (briefCaption) info.animate().alpha(0f).setStartDelay(CAPTION_MS).setDuration(FADE_MS).start()
-			}.start()
-			nightDim.animate().alpha(if (isNight()) 0.25f else 0f).setDuration(FADE_MS).start()
-		}.start()
+		credit.text = if (next.photo != null) localizedCredit(next.credit.orEmpty()) else next.credit.orEmpty()
+		words = scope.launch { bringWords(WORDS_IN_MS) }
+		rises()
+	}
+
+	/** No photo to show: the time and setl on black. */
+	private suspend fun empty() {
+		Diagnostics.count("screensaver_empty")
+		clock.translationY = SINK * density
+		word.alpha = WORD
+		rises()
+	}
+
+	/** The light comes from the bottom edge upwards. */
+	private suspend fun rises() {
+		light = true
+		if (calm) fade(0f) else moveDark(-dark.height.toFloat(), RISE_MS)
+	}
+
+	/** The dark comes down from the top, over the picture and everything written. Leaves all ready for the next. */
+	private suspend fun sets() {
+		if (light) { if (calm) fade(1f) else moveDark(0f, SET_MS) }
+		light = false
+		slide = null
+		words = null
+		photo.animate().cancel()
+		photo.setImageDrawable(null)
+		listOf(caption, credit, date, word, clock).forEach { it.animate().cancel() }
+		listOf(caption, credit, date, word).forEach { it.alpha = 0f }
+		clock.translationY = 0f
+		shift()
+	}
+
+	private suspend fun moveDark(to: Float, ms: Long) {
+		dark.animate().translationY(to).setInterpolator(AccelerateDecelerateInterpolator()).setDuration(ms).start()
+		delay(ms)
+	}
+
+	/** With Android's "remove animations" its animators only jump, so this one counts itself. */
+	private suspend fun fade(to: Float) {
+		val from = dark.alpha
+		for (step in 1..25) { dark.alpha = from + (to - from) * step / 25f; delay(16) }
+	}
+
+	/** Against burn-in: everything written moves together, only while nobody sees it. */
+	private fun shift() {
+		lines.translationX = (-10..10).random() * density
+		lines.translationY = (-10..10).random() * density
+		shiftedAt = SystemClock.elapsedRealtime()
+	}
+
+	private var shiftedAt = 0L
+
+	/** Place, credit and date for some seconds, then setl opposite the time. */
+	private suspend fun bringWords(after: Long) {
+		word.animate().alpha(0f).setStartDelay(0).setDuration(LEAVE_MS / 3).start()
+		clock.animate().translationY(0f).setStartDelay(0).setInterpolator(AccelerateDecelerateInterpolator()).setDuration(LEAVE_MS / 3).start()
+		listOf(caption to 1f, credit to SOFT, date to SOFT).forEach { (view, alpha) -> view.animate().alpha(alpha).setStartDelay(after).setDuration(WORDS_MS).start() }
+		if (wordsStay) return
+		delay((if (after > 0) RISE_MS else WORDS_MS) + READ_MS)
+		date.animate().alpha(0f).setStartDelay(0).setDuration(LEAVE_MS * 2 / 3).start()
+		listOf(caption, credit).forEach { it.animate().alpha(0f).setStartDelay(LEAVE_MS / 3).setDuration(LEAVE_MS * 2 / 3).start() }
+		delay(LEAVE_MS)
+		clock.animate().translationY(SINK * density).setStartDelay(0).setInterpolator(AccelerateDecelerateInterpolator()).setDuration(LEAVE_MS).start()
+		word.animate().alpha(WORD).setStartDelay(LEAVE_MS / 2).setDuration(LEAVE_MS).start()
 	}
 
 	/**
@@ -274,16 +366,17 @@ class LauncherDream : DreamService() {
 		if (credit.isEmpty()) return credit
 		val text = credit.removePrefix("Photo by ")
 		val split = Regex("^(.+?)(?: on (?=Unsplash$)|, (?=Wikimedia Commons(?:, .+)?$)| · )(.+)$").find(text)
-			?: return app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.screensaver_photo_by, text)
+			?: return L10n.tr(R.string.screensaver_photo_by, text)
 		val (who, where) = split.destructured
-		return app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.screensaver_photo_by_on, who, where)
+		return L10n.tr(R.string.screensaver_photo_by_on, who, where)
 	}
 
 	// ---- Music -----------------------------------------------------------------------------
 
+	private var musicOn = false
 	private var shownTrack: String? = null
 	private var shownQuality = 0
-	private var coverJob: kotlinx.coroutines.Job? = null
+	private var coverJob: Job? = null
 
 	private suspend fun followMusic() {
 		MediaSessions(applicationContext).state()
@@ -294,12 +387,32 @@ class LauncherDream : DreamService() {
 				if (m == null) {
 					shownTrack = null
 					coverJob?.cancel()
-					music.animate().alpha(0f).setDuration(FADE_MS).withEndAction { glows.clear() }.start()
-					if (slideshow?.isActive != true) slideshow = scope.launch { runSlideshow() }
+					if (!musicOn) return@collect
+					musicOn = false
+					stage?.cancel()
+					stage = scope.launch {
+						sets()
+						music.visibility = View.GONE
+						glows.clear()
+						runSlideshow()
+					}
 				} else {
-					slideshow?.cancel()
 					val track = app.thelauncher.media.CoverArt.key(m.title, m.artist)
 					val newTrack = track != shownTrack
+					shownTrack = track
+					if (!musicOn) {
+						musicOn = true
+						stage?.cancel()
+						// The photo sets, the music rises.
+						stage = scope.launch {
+							sets()
+							delay(DARK_MS)
+							music.visibility = View.VISIBLE
+							song?.let(::write)
+							listOf(caption to 1f, credit to SOFT, date to SOFT).forEach { (view, alpha) -> view.alpha = alpha }
+							rises()
+						}
+					}
 					// Glows from the best cover we can find; redone if a better one turns up for the same song.
 					coverJob?.cancel()
 					if (newTrack) shownQuality = -1
@@ -307,153 +420,136 @@ class LauncherDream : DreamService() {
 						val cover = app.thelauncher.media.CoverArt.resolve(applicationContext, m)
 						val quality = if (cover.bitmap == null) 0 else if (cover.source == "session_small") 1 else 2
 						if (quality > shownQuality) {
-							if (shownQuality >= 0) app.thelauncher.diag.Diagnostics.count("glows_art_late")
+							if (shownQuality >= 0) Diagnostics.count("glows_art_late")
 							glows.show(cover.bitmap, seed = track)
 							shownQuality = quality
 						}
 					}
-					shownTrack = track
-					if (!newTrack) return@collect
-					// The song text fades over to the new one.
-					musicInfo.animate().alpha(0f).setDuration(MUSIC_TEXT_MS).withEndAction {
-						musicTitle.text = m.title
-						musicArtist.text = when {
-							m.album != null && m.artist != null -> app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.media_by, m.album, m.artist)
-							else -> m.album ?: m.artist.orEmpty()
+					song = m
+					// The song text fades over to the new one. Before the light is there, the stage writes it.
+					if (newTrack && music.visibility == View.VISIBLE) {
+						val move = SystemClock.elapsedRealtime() - shiftedAt > 10 * 60_000L
+						val fading = if (move) listOf(lines) else listOf(caption, credit)
+						fading.forEach { it.animate().alpha(0f).setStartDelay(0).setDuration(MUSIC_TEXT_MS).start() }
+						scope.launch {
+							delay(MUSIC_TEXT_MS)
+							// Meanwhile the music may have stopped, and the words be a photo's.
+							if (move) shift()
+							if (musicOn) song?.let(::write)
+							fading.forEach { it.animate().alpha(if (it === credit) SOFT else 1f).setStartDelay(0).setDuration(MUSIC_TEXT_MS).start() }
 						}
-						musicInfo.animate().alpha(1f).setDuration(MUSIC_TEXT_MS).start()
-					}.start()
-					music.animate().alpha(1f).setDuration(FADE_MS).start()
+					}
 				}
 			}
 	}
 
-	/** Moves the clock a few pixels about every 10 minutes, faded out and back in so it never slides on screen. */
-	private suspend fun nudgeClock() {
-		while (true) {
-			delay(10 * 60_000L)
-			clockBox.animate().alpha(0f).setDuration(FADE_MS / 2).withEndAction {
-				clockBox.translationX = (-1..1).random() * nudgePx
-				clockBox.translationY = (-1..0).random() * nudgePx
-				clockBox.animate().alpha(1f).setDuration(FADE_MS / 2).start()
-			}.start()
+	private var song: NowPlaying.Music? = null
+
+	private fun write(m: NowPlaying.Music) {
+		caption.tag = null // a photo's translation may still come
+		caption.text = m.title
+		credit.text = when {
+			m.album != null && m.artist != null -> L10n.tr(R.string.media_by, m.album, m.artist)
+			else -> m.album ?: m.artist.orEmpty()
 		}
 	}
-
-	private val nudgePx by lazy { 10f * resources.displayMetrics.density }
 
 	// ---- Views -----------------------------------------------------------------------------
 
 	private fun buildViews(): View {
 		val ctx = this
-		fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+		fun dp(v: Float) = (v * density).toInt()
 		val sans = ResourcesCompat.getFont(ctx, R.font.instrument_sans)
-		fun image() = ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-		fun text(sp: Float, color: Int, face: Typeface?, style: Int = Typeface.NORMAL) = TextView(ctx).apply {
+		/** Written on the line [stands] from the top, of 540. */
+		fun TextView.written(sp: Float, opacity: Float, bold: Boolean, stands: Float) = apply {
 			setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
-			setTextColor(color)
-			typeface = Typeface.create(face, style)
+			setTextColor(Color.WHITE)
+			alpha = opacity
+			typeface = Typeface.create(sans, if (bold) Typeface.BOLD else Typeface.NORMAL)
 			setShadowLayer(10f, 0f, 1f, 0x99000000.toInt())
-			maxLines = 1
-			ellipsize = android.text.TextUtils.TruncateAt.END
+			setLastBaselineToBottomHeight(dp(540f - stands))
+		}
+		fun shade(vararg colors: Int) = View(ctx).apply { background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, colors) }
+		fun place(side: Int, wide: Boolean = false) = FrameLayout.LayoutParams(if (wide) MATCH_PARENT else WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or side).apply {
+			leftMargin = dp(MARGIN)
+			// Long titles wrap to a second line instead of running under the time.
+			rightMargin = dp(MARGIN + if (wide) CLOCK_CORNER else 0f)
 		}
 
 		val root = FrameLayout(ctx).apply { setBackgroundColor(Color.BLACK) }
-		// Draw order is fixed with translationZ (the two images swap roles each slide).
-		back = image().also { it.translationZ = Z_BACK; root.addView(it, MATCH_PARENT, MATCH_PARENT) }
-		front = image().also { it.translationZ = Z_FRONT; root.addView(it, MATCH_PARENT, MATCH_PARENT) }
-		// A soft scrim along the bottom only, where the caption and clock sit.
-		root.addView(View(ctx).apply {
-			background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0x00000000, 0x33000000, 0x8C000000.toInt()))
-			translationZ = 2f
-			outlineProvider = null
-		}, MATCH_PARENT, MATCH_PARENT)
-
+		photo = ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+		root.addView(photo, MATCH_PARENT, MATCH_PARENT)
 		// Slightly dimmer late at night.
-		nightDim = View(ctx).apply { setBackgroundColor(Color.BLACK); alpha = 0f; translationZ = 1.8f; outlineProvider = null }
+		nightDim = View(ctx).apply { setBackgroundColor(Color.BLACK); alpha = 0f }
 		root.addView(nightDim, MATCH_PARENT, MATCH_PARENT)
 
-		val bottomMargin = dp(36)
-		val sideMargin = dp(52)
-
-		// Bottom left: where it is, and who took it.
-		info = LinearLayout(ctx).apply {
-			orientation = LinearLayout.VERTICAL
-			translationZ = 3f
-			alpha = 0f
-		}
-		caption = text(20f, Color.WHITE, sans, Typeface.BOLD).apply { maxLines = 2 }
-		credit = text(13f, 0xB3FFFFFF.toInt(), sans)
-		info.addView(caption)
-		info.addView(credit)
-		// Full width minus the clock's corner: long titles wrap to a second line instead of running
-		// under the clock.
-		root.addView(info, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply {
-			leftMargin = sideMargin; rightMargin = sideMargin + ClockCorner.let(::dp); this.bottomMargin = bottomMargin
-		})
-
-		// Bottom right: a small clock and the date.
-		clockBox = LinearLayout(ctx).apply {
-			orientation = LinearLayout.VERTICAL
-			gravity = Gravity.END
-			translationZ = 5f
-			addView(TextClock(ctx).apply {
-				format12Hour = "h:mm"; format24Hour = "HH:mm"
-				setTextSize(TypedValue.COMPLEX_UNIT_SP, 34f)
-				setTextColor(Color.WHITE)
-				typeface = Typeface.create(sans, Typeface.BOLD)
-				setShadowLayer(10f, 0f, 1f, 0x99000000.toInt())
-			})
-			// Date drawn by us (TextClock always uses the system's script): Serbian TVs get Latin.
-			addView(TextView(ctx).apply {
-				setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-				setTextColor(0xB3FFFFFF.toInt())
-				typeface = sans
-				setShadowLayer(10f, 0f, 1f, 0x99000000.toInt())
-				dateView = this
-				text = dateText()
-			})
-		}
-		root.addView(clockBox, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply {
-			rightMargin = sideMargin; this.bottomMargin = bottomMargin
-		})
-
-		// Music: the cover's colours as slow glows on black (no cover); the song and "Album, Artist"
-		// bottom left like a photo caption, the clock stays bottom right.
-		music = FrameLayout(ctx).apply {
-			translationZ = 4f
-			alpha = 0f
-			setBackgroundColor(Color.BLACK)
-		}
+		// Music: the cover's colours as slow glows on black (no cover).
+		music = FrameLayout(ctx).apply { setBackgroundColor(Color.BLACK); visibility = View.GONE }
 		glows = MusicGlows(music)
-		// Soft shade along the bottom so the text and clock read on any glow.
-		music.addView(View(ctx).apply {
-			background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0x00000000, 0x40000000, 0x99000000.toInt()))
-		}, MATCH_PARENT, MATCH_PARENT)
-		musicInfo = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-		musicTitle = text(20f, Color.WHITE, sans, Typeface.BOLD).apply { maxLines = 2 }
-		musicArtist = text(13f, 0xB3FFFFFF.toInt(), sans)
-		musicInfo.addView(musicTitle)
-		musicInfo.addView(musicArtist)
-		music.addView(musicInfo, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply {
-			leftMargin = sideMargin; rightMargin = sideMargin + ClockCorner.let(::dp); this.bottomMargin = bottomMargin
-		})
 		root.addView(music, MATCH_PARENT, MATCH_PARENT)
+
+		// A soft shade along the bottom only, behind what's written.
+		root.addView(shade(0x00000000, 0x00000000, 0x33000000, 0x8C000000.toInt()), MATCH_PARENT, MATCH_PARENT)
+
+		lines = FrameLayout(ctx)
+		caption = TextView(ctx).written(20f, 0f, true, UPPER).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
+		credit = TextView(ctx).written(13f, 0f, false, LOWER).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+		clock = TextClock(ctx).apply { format12Hour = "h:mm"; format24Hour = "HH:mm" }.written(30f, 0.9f, true, UPPER)
+		// Date drawn by us (TextClock always uses the system's script): Serbian TVs get Latin.
+		date = TextView(ctx).written(13f, 0f, false, LOWER).apply { text = dateText() }
+		word = ImageView(ctx).apply { setImageResource(R.drawable.setl_wordmark); adjustViewBounds = true; alpha = 0f }
+		lines.addView(caption, place(Gravity.START, wide = true))
+		lines.addView(credit, place(Gravity.START, wide = true))
+		lines.addView(clock, place(Gravity.END))
+		lines.addView(date, place(Gravity.END))
+		lines.addView(word, place(Gravity.START).apply { height = dp(WORD_HIGH); width = dp(WORD_HIGH * 159.2f / 73.1f); bottomMargin = dp(540f - UPPER - SINK) })
+		root.addView(lines, MATCH_PARENT, MATCH_PARENT)
+
+		// The dark: one screen of black, then an edge 1.25 screens long and soft at both ends.
+		val soft = 24
+		dark = View(ctx).apply {
+			background = GradientDrawable().apply {
+				orientation = GradientDrawable.Orientation.TOP_BOTTOM
+				val solid = 1f / DARK_HIGH
+				setColors(
+					IntArray(soft + 2) { i -> if (i == 0) Color.BLACK else { val x = (i - 1f) / soft; Color.argb(((1f - x * x * (3 - 2 * x)) * 255).toInt(), 0, 0, 0) } },
+					FloatArray(soft + 2) { i -> if (i == 0) 0f else solid + (1f - solid) * (i - 1f) / soft },
+				)
+			}
+		}
+		root.addView(dark, FrameLayout.LayoutParams(MATCH_PARENT, (screen.height() * DARK_HIGH).toInt(), Gravity.TOP))
 		return root
 	}
 
 	private companion object {
-		const val FADE_MS = 3_000L
+		const val RISE_MS = 2_800L
+		const val SET_MS = 2_000L
+		/** Between two photos. */
+		const val DARK_MS = 600L
+		const val DARK_HIGH = 2.25f
+		const val ZOOM = 1.04f
+		/** The words come while the photo still rises, and can be read this long once it's up. */
+		const val WORDS_IN_MS = 1_700L
+		const val WORDS_MS = 1_200L
+		const val READ_MS = 8_000L
+		const val LEAVE_MS = 1_500L
+		/** So long the first photo may take before the time stands there alone. */
+		const val FIRST_MS = 6_000L
 		const val MUSIC_TEXT_MS = 600L
-		/** Room kept free for the clock + date at the bottom right (dp). */
-		const val ClockCorner = 200
-		const val CAPTION_MS = 6_000L
+		const val EXIT_MS = 500L
 		/** Night/day filter: images checked per slide before showing one anyway (each check downloads it). */
 		const val MAX_SKIPS = 6
-		const val ENTER_MS = 2_000L
-		const val EXIT_MS = 500L
-		const val Z_BACK = 0f
-		const val Z_FRONT = 1f
-		const val Z_INCOMING = 1.5f
+
+		// In dp, of a screen 540 high.
+		const val MARGIN = 48f
+		const val UPPER = 485f
+		const val LOWER = 506f
+		/** From the upper line down to where the time and setl stand alone. */
+		const val SINK = 24f
+		const val WORD_HIGH = 21f
+		/** Room kept free for the time and date. */
+		const val CLOCK_CORNER = 200f
+		const val SOFT = 0.75f
+		const val WORD = 0.72f
 	}
 }

@@ -17,7 +17,8 @@ class DockStore(context: Context) {
 	fun save(keys: List<String>) = prefs.edit { putString(KEY, keys.joinToString(SEPARATOR)) }
 
 	companion object {
-		const val MAX_APPS = 8
+		/** As many names as fit on one line. A fuller dock from before keeps its apps, a little smaller. */
+		const val MAX_APPS = 5
 		private const val KEY = "keys"
 		private const val SEPARATOR = "\n"
 	}

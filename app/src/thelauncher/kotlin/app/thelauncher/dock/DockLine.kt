@@ -56,9 +56,6 @@ private val SeatPad = 14.dp
 /** A name or sign is never higher than this. */
 private const val TALL = 25f
 
-/** From here on there are too many for names. */
-private const val SIGNS_FROM = 5
-
 /** How well the apps are seen at rest, and while someone is on their line. */
 private const val REST = 0.6f
 private const val ON_LINE = 0.8f
@@ -87,7 +84,8 @@ fun DockLine(
 ) {
 	var here by remember { mutableStateOf(false) }
 	val seen = animateFloatAsState(if (here) ON_LINE else REST, tween(LauncherMotion.FocusIn, easing = LauncherMotion.EaseOut), label = "dockSeen")
-	val signs = apps.size >= SIGNS_FROM
+	// Always names. Only a dock from before the limit is fuller, and then they are smaller.
+	val fit = minOf(1f, DockStore.MAX_APPS / apps.size.coerceAtLeast(1).toFloat())
 	var lastKey by remember { mutableStateOf<String?>(null) }
 	val back = apps.firstOrNull { it.key == lastKey } ?: apps.firstOrNull()
 	Row(
@@ -109,7 +107,7 @@ fun DockLine(
 		apps.asReversed().forEach { app ->
 			key(app.key) {
 				DockName(
-					app, signs, seen,
+					app, fit, seen,
 					on = app.showsStatusDot && playStationOn,
 					moving = movingKey == app.key,
 					// Down from play always comes to the one under it, Up from Continue watching to where one was.
@@ -130,7 +128,7 @@ fun DockLine(
 @Composable
 private fun DockName(
 	app: DockApp,
-	sign: Boolean,
+	fit: Float,
 	seen: State<Float>,
 	on: Boolean,
 	moving: Boolean,
@@ -190,18 +188,22 @@ private fun DockName(
 		contentAlignment = Alignment.Center,
 	) {
 		Box(Modifier.graphicsLayer { alpha = seen.value + (1f - seen.value) * progress }) {
-			if (entry == null) BasicText(
-				app.label,
-				Modifier.widthIn(max = if (sign) 84.dp else 180.dp),
-				style = if (sign) LauncherType.CardTitle else LauncherType.SectionTitle,
-				color = { lerp(LauncherColors.White, LauncherColors.OnFocus, progress) },
-				maxLines = 1,
-				overflow = TextOverflow.Ellipsis,
-			) else {
-				val written = !sign && entry.wordmark != null
-				// Signs are drawn 5 % larger than asked for.
-				val high = if (written) entry.wordmarkHeight.value else entry.glyphSize.height.value * 1.05f
-				AppLogo(app, progress, minOf(if (sign) 1.4f else 1.65f, TALL / high), sign = sign)
+			val written = entry?.wordmark != null
+			Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+				if (entry != null) {
+					// Signs are drawn 5 % larger than asked for.
+					val high = if (written) entry.wordmarkHeight.value else entry.glyphSize.height.value * 1.05f
+					AppLogo(app, progress, minOf(if (written || entry.saysName) 1.65f else 1.3f, TALL / high) * fit)
+				}
+				// No lettering of its own: its name, beside its sign.
+				if (!written && entry?.saysName != true) BasicText(
+					app.label,
+					Modifier.widthIn(max = 130.dp * fit),
+					style = if (fit < 1f) LauncherType.CardTitle else LauncherType.SectionTitle,
+					color = { lerp(LauncherColors.White, LauncherColors.OnFocus, progress) },
+					maxLines = 1,
+					overflow = TextOverflow.Ellipsis,
+				)
 			}
 		}
 	}

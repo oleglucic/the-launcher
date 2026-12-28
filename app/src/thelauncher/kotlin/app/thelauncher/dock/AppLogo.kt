@@ -31,9 +31,9 @@ import app.thelauncher.designsystem.component.Tile
 import app.thelauncher.icons.IconDatabase
 import nl.ndat.tvlauncher.R
 
-/** An app's own logo, [rest]ing in white and in its colours (or black) with the focus. [scale]: 1 is a 30 high pill. [sign]: only its sign, also when it has a name to write. */
+/** An app's own logo, [rest]ing in white and in its colours (or black) with the focus. [scale]: 1 is a 30 high pill. */
 @Composable
-internal fun AppLogo(app: DockApp, progress: Float, scale: Float, rest: Color = Color.White, sign: Boolean = false) {
+internal fun AppLogo(app: DockApp, progress: Float, scale: Float, rest: Color = Color.White) {
 	val entry = app.icon
 	// Focused, the wordmark takes its brand colour (Spotify green, Move red…); YouTube switches
 	// to its own two-colour artwork so the play triangle stays visible.
@@ -42,11 +42,11 @@ internal fun AppLogo(app: DockApp, progress: Float, scale: Float, rest: Color = 
 	val tint = ColorFilter.tint(fg)
 	val wordmarkSize = Modifier.height((entry?.wordmarkHeight ?: 13.dp) * scale)
 	when {
-		!sign && entry?.wordmarkOnDark != null && entry.wordmarkOnLight != null -> Box(contentAlignment = Alignment.Center) {
+		entry?.wordmarkOnDark != null && entry.wordmarkOnLight != null -> Box(contentAlignment = Alignment.Center) {
 			Image(painterResource(entry.wordmarkOnDark), app.label, wordmarkSize.graphicsLayer { alpha = (1f - progress) * rest.alpha }, contentScale = ContentScale.FillHeight)
 			Image(painterResource(entry.wordmarkOnLight), null, wordmarkSize.graphicsLayer { alpha = progress }, contentScale = ContentScale.FillHeight)
 		}
-		!sign && entry?.wordmark != null && entry.focusWordmark != null -> Image(
+		entry?.wordmark != null && entry.focusWordmark != null -> Image(
 			painterResource(entry.wordmark),
 			app.label,
 			// White at rest; focused, the brand's silver gradient (drawn through the logo's shape).
@@ -62,7 +62,7 @@ internal fun AppLogo(app: DockApp, progress: Float, scale: Float, rest: Color = 
 			contentScale = ContentScale.FillHeight,
 			colorFilter = ColorFilter.tint(Color.White),
 		)
-		!sign && entry?.wordmark != null -> Image(
+		entry?.wordmark != null -> Image(
 			painterResource(entry.wordmark),
 			app.label,
 			wordmarkSize,

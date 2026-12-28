@@ -77,15 +77,11 @@ class Idle {
 fun HeroBackdrop(item: HeroItem?, modifier: Modifier = Modifier, dusk: Float = 0f) {
 	val context = LocalContext.current
 	val url = item?.backdropUrl
-	// One pre-composed image per slide (backdrop + all scrims baked in), at 60 % of the box's
-	// pixel size (≈ the 780 px source, so no visible loss); the crossfade only blends two
-	// finished images (cheap on this GPU).
-	// High-res TVs (Images.highRes): full screen size from the original TMDB image, so big 4K
-	// panels aren't soft.
+	// One pre-composed image per slide (backdrop + all scrims baked in) at the screen's own size;
+	// the crossfade only blends two finished images (cheap on this GPU). At 60 % it was visibly soft.
 	var boxSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
-	val scale = if (Images.highRes(context)) 1f else 0.6f
-	val w = (boxSize.width * scale).toInt()
-	val h = (boxSize.height * scale).toInt()
+	val w = boxSize.width
+	val h = boxSize.height
 	var composed by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
 	LaunchedEffect(w, h) { if (w > 0 && h > 0) HomeTitle.sized(w, h) }
 	LaunchedEffect(url, w, h) {

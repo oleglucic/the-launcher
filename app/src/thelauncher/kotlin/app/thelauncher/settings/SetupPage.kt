@@ -133,8 +133,8 @@ internal object SetupPage {
     </select>
     <label for="cap">Place and credit</label>
     <select id="cap" style="width:100%;padding:11px 12px;border-radius:6px;border:1px solid #2a2a2a;background:#0a0a0a;color:#fff;font-size:15px">
-      <option value="always">Always shown</option>
       <option value="brief">A few seconds, then hidden</option>
+      <option value="always">Always shown</option>
     </select>
     <label for="unsplash">Unsplash Access Key (optional)</label>
     <input id="unsplash" type="password" placeholder="Free at unsplash.com/developers" autocomplete="off">
@@ -313,7 +313,7 @@ api("/api/state").then(s => {
   document.querySelectorAll(".src").forEach(b => b.checked = srcs.includes(b.value));
   document.getElementById("mix").value = s.screensaver_mix || "photos";
   document.getElementById("secs").value = s.screensaver_seconds || "60";
-  document.getElementById("cap").value = s.screensaver_caption || "always";
+  document.getElementById("cap").value = s.screensaver_caption || "brief";
   document.getElementById("addons").value = s.extra_addons || "";
   document.getElementById("streams").value = s.stream_addons || "";
   document.getElementById("badges").value = badgeLink = s.badges_url || "";

@@ -90,6 +90,10 @@ object Images {
 			.replace(Regex("""(images\.metahub\.space/background)/(small|medium)/"""), "$1/large/")
 	}
 
+	/** A picture that fills the screen: never smaller than a 720p screen, which is what the small TVs draw. */
+	fun backdrop(context: Context, url: String): String =
+		if (highRes(context)) tmdbSized(context, url)!! else url.replace("image.tmdb.org/t/p/w780/", "image.tmdb.org/t/p/w1280/")
+
 	fun trim() {
 		loader?.memoryCache?.clear()
 	}

@@ -33,6 +33,10 @@ Every few releases, one round with no new features:
 - Then remove Google's `com.google.android.backdrop` (ask first).
 
 ## Screensaver: closer to Apple TV (requested 2026-12-01)
+
+**Rebuilt 2026-12-28:** every photo is a day. It rises out of the dark and sets, the words leave after 8 s and
+setl stands opposite the time; Up/Down bring the words back, Left/Right the next photo, other keys wake. Only
+one photo in memory. `screensaver_wait_ms`, `screensaver_open_ms`, `screensaver_empty`, `screensaver_words`, `screensaver_next`.
 Built: photos (Bing, Wikimedia, Unsplash; Reddit is blocked without login), Apple TV layout,
 Ken Burns + crossfades, 1 min per image, time-of-day matching (darker at night), caption
 always/brief, album art while Spotify plays, Home dims into it and it fades out on wake. Next:

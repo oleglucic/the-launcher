@@ -34,6 +34,8 @@ data class IconEntry(
 	 */
 	val glyphSize: DpSize = DpSize(16.dp, 16.dp),
 	val wordmarkHeight: Dp = 13.dp,
+	/** The sign itself already says the name (HBO Max, Plex), so nothing is written beside it. */
+	val saysName: Boolean = false,
 	/** Name in the dock when it differs from the app's own (TizenTube → "YouTube"). */
 	val dockLabel: String? = null,
 	/** Large dock: the wordmark's colour when focused (white tile). Null → black. */
@@ -100,11 +102,11 @@ object IconDatabase {
 		app.thelauncher.apps.AppCatalog.QUICK_KEY to IconEntry(Glyph.Vector(LauncherIcons.Settings), glyphSize = DpSize(17.3.dp, 17.3.dp), dockLabel = "Settings"),
 		// Popular TV apps (Simple Icons, CC0): glyph only, same-area sizing; the pill shows the app's name.
 		"com.netflix.ninja" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_netflix), glyphSize = DpSize(11.1.dp, 20.2.dp)),
-		"com.amazon.amazonvideo.livingroom" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_primevideo), glyphSize = DpSize(27.1.dp, 8.3.dp)),
-		"com.wbd.stream" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_hbomax), glyphSize = DpSize(28.7.dp, 7.8.dp)),
-		"com.hbo.hbonow" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_hbomax), glyphSize = DpSize(28.7.dp, 7.8.dp)),
-		"com.apple.atve.androidtv.appletv" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_appletv), glyphSize = DpSize(21.4.dp, 10.5.dp)),
-		"com.plexapp.android" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_plex), glyphSize = DpSize(22.0.dp, 10.2.dp)),
+		"com.amazon.amazonvideo.livingroom" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_primevideo), glyphSize = DpSize(27.1.dp, 8.3.dp), saysName = true),
+		"com.wbd.stream" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_hbomax), glyphSize = DpSize(28.7.dp, 7.8.dp), saysName = true),
+		"com.hbo.hbonow" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_hbomax), glyphSize = DpSize(28.7.dp, 7.8.dp), saysName = true),
+		"com.apple.atve.androidtv.appletv" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_appletv), glyphSize = DpSize(21.4.dp, 10.5.dp), saysName = true),
+		"com.plexapp.android" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_plex), glyphSize = DpSize(22.0.dp, 10.2.dp), saysName = true),
 		"org.jellyfin.androidtv" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_jellyfin), glyphSize = DpSize(15.0.dp, 15.0.dp)),
 		"tv.emby.embyatv" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_emby), glyphSize = DpSize(15.0.dp, 15.0.dp)),
 		"org.xbmc.kodi" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_kodi), glyphSize = DpSize(15.0.dp, 15.0.dp)),
@@ -114,9 +116,9 @@ object IconDatabase {
 		"tv.twitch.android.viewer" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_twitch), glyphSize = DpSize(13.9.dp, 16.2.dp)),
 		"com.crunchyroll.crunchyroid" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_crunchyroll), glyphSize = DpSize(15.0.dp, 15.0.dp)),
 		"com.cbs.ott" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_paramountplus), glyphSize = DpSize(16.8.dp, 13.4.dp)),
-		"com.dazn" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_dazn), glyphSize = DpSize(15.0.dp, 15.0.dp)),
+		"com.dazn" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_dazn), glyphSize = DpSize(15.0.dp, 15.0.dp), saysName = true),
 		"com.mubi" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_mubi), glyphSize = DpSize(15.0.dp, 15.0.dp)),
-		"com.hulu.livingroomplus" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_hulu), glyphSize = DpSize(26.1.dp, 8.6.dp)),
+		"com.hulu.livingroomplus" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_hulu), glyphSize = DpSize(26.1.dp, 8.6.dp), saysName = true),
 		"com.aspiro.tidal" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_tidal), glyphSize = DpSize(18.4.dp, 12.2.dp)),
 		"deezer.android.tv" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_deezer), glyphSize = DpSize(15.0.dp, 15.0.dp)),
 		"com.soundcloud.android" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_soundcloud), glyphSize = DpSize(22.4.dp, 10.0.dp)),

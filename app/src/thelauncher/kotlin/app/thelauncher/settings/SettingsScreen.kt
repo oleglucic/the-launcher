@@ -404,7 +404,7 @@ internal class Rows(private val config: LauncherConfig, private val first: Focus
 		Choice("screensaver_mix", R.string.settings_show, listOf("photos", "both", "movies"), focus = first) { mix(it) }
 		val steps = listOf(30, 60, 120, 300)
 		SettingRow(word(R.string.settings_each_image), Durations.seconds(config.screensaverSeconds)) { set("screensaver_seconds", (steps.firstOrNull { it > config.screensaverSeconds } ?: steps.first()).toString()) }
-		Choice("screensaver_caption", R.string.settings_place_and_credit, listOf("always", "brief")) { word(if (it == "brief") R.string.settings_a_few_seconds else R.string.settings_always) }
+		Choice("screensaver_caption", R.string.settings_place_and_credit, listOf("brief", "always")) { word(if (it == "brief") R.string.settings_a_few_seconds else R.string.settings_always) }
 		Header(word(R.string.settings_photos))
 		SettingRow(word(R.string.settings_bing_photos), onOff("bing" in sources)) { toggle("bing") }
 		SettingRow(word(R.string.settings_wikimedia_picture_of_the_day), onOff("wikimedia" in sources)) { toggle("wikimedia") }
