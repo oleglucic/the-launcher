@@ -64,6 +64,7 @@ import kotlinx.serialization.json.put
 
 /** On/off switches the phone page can change (validated in /api/save). */
 private val PAGE_SWITCHES = setOf("service_slides", "watchlist_hero", "hide_seen", "time_of_day", "ps_nudge")
+private val PAGE_EXTRAS = PAGE_SWITCHES + setOf("spoiler_free", "hero_layout", "settings_button", "play_button")
 
 /** PIN being set from the PIN lock row: null = not setting, "" = first entry, else the first entry to confirm. */
 private val pinFlow = androidx.compose.runtime.mutableStateOf<String?>(null)
@@ -388,12 +389,8 @@ class SettingsActivity : ComponentActivity() {
 				body["mdblist_key"].str()?.let { config.set("mdblist_key", if (it == "-") "" else it) }
 				(body["extras"] as? JsonObject)?.forEach { (k, v) ->
 					val value = (v as? JsonPrimitive)?.contentOrNull ?: return@forEach
-					val allowed = k in PAGE_SWITCHES && value in setOf("on", "off") ||
-						k == "spoiler_free" && value in setOf("on", "off") ||
-						k == "hero_layout" && value in setOf("full", "classic") ||
-						k == "settings_button" && value in setOf("panel", "settings") ||
-						k == "play_button" && value in app.thelauncher.config.LauncherConfig.PLAY_BUTTON
-					if (allowed) config.set(k, value)
+					val fits = if (k in PAGE_EXTRAS) app.thelauncher.config.SettingsTable[k]?.clean(value) else null
+					if (!fits.isNullOrEmpty()) config.set(k, fits)
 				}
 				body["screensaver_sources"].str()?.let { sources ->
 					val picked = sources.split(',').map { it.trim() }.filter { it in app.thelauncher.screensaver.PhotoRepository.ALL }

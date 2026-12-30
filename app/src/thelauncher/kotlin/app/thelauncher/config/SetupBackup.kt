@@ -26,10 +26,6 @@ import kotlinx.serialization.json.put
 object SetupBackup {
 	private const val FORMAT = "the-launcher-setup"
 
-	private val PER_TV = setOf("youtube_key", "move_input")
-	private val KEYS = setOf("tmdb_key", "simkl_client_id", "translator_key", "unsplash_key", "mdblist_key")
-	private const val LONGEST = 48 * 1024 // addon addresses carry their whole settings
-
 	fun export(context: Context, everything: Boolean = false): String {
 		app.thelauncher.diag.Diagnostics.count(if (everything) "setup_export_all" else "setup_export")
 		val config = context.getSharedPreferences("config", Context.MODE_PRIVATE)
@@ -38,9 +34,7 @@ object SetupBackup {
 			put("format", FORMAT)
 			put("v", 1)
 			put("config", buildJsonObject {
-				LauncherConfig.exportableKeys().filter { it !in PER_TV && (everything || it !in KEYS) }.forEach { key ->
-					config.getString(key, null)?.let { put(key, it) }
-				}
+				SettingsTable.copied(withKeys = everything).forEach { s -> config.getString(s.key, null)?.let { put(s.key, it) } }
 			})
 			put("dock", strings(app.thelauncher.dock.DockStore(context).load().orEmpty()))
 			put("hidden_apps", strings(app.thelauncher.apps.HiddenApps.keys(context)))
@@ -58,15 +52,17 @@ object SetupBackup {
 		val root = Http.json.parseToJsonElement(text) as? JsonObject ?: error("Not a setup file")
 		check((root["format"] as? JsonPrimitive)?.contentOrNull == FORMAT) { "Not a setup file from setl" }
 		var count = 0
-		val allowed = LauncherConfig.exportableKeys().toSet() - PER_TV
+		var refused = 0L
 		(root["config"] as? JsonObject)?.let { values ->
 			context.getSharedPreferences("config", Context.MODE_PRIVATE).edit {
 				values.forEach { (key, value) ->
 					val v = (value as? JsonPrimitive)?.contentOrNull ?: return@forEach
-					if (key in allowed && v.length < LONGEST) { putString(key, v); count++ }
+					val fits = SettingsTable[key]?.takeIf { it.copied }?.clean(v)
+					if (fits != null) { putString(key, fits); count++ } else refused++
 				}
 			}
 		}
+		if (refused > 0) app.thelauncher.diag.Diagnostics.count("setup_import_refused", refused)
 		list(root["dock"])?.let { app.thelauncher.dock.DockStore(context).save(it.take(app.thelauncher.dock.DockStore.MAX_APPS)); count++ }
 		list(root["hidden_apps"])?.let { keys -> keys.forEach { app.thelauncher.apps.HiddenApps.hide(context, it) }; count += keys.size }
 		list(root["hidden_shows"])?.let { titles ->

@@ -1,0 +1,168 @@
+package app.thelauncher.config
+
+import app.thelauncher.screensaver.PhotoRepository
+import app.thelauncher.stream.Lang
+
+/** Whose a setting is: one person's (it changes with the profile), the same on all of the user's TVs, or this TV's alone. */
+enum class Owner { PERSON, SHARED, TV }
+
+/** An [ADDRESS] can carry keys in it. Neither it nor a [KEY] is ever shown whole, logged or reported. */
+enum class Secrecy { NONE, ADDRESS, KEY }
+
+/**
+ * One setting. [values]: all it can be, the usual one first; null when it is free text.
+ * Nothing stored, and an empty value, both mean the usual one.
+ */
+class Setting internal constructor(
+	val key: String,
+	val owner: Owner,
+	val secrecy: Secrecy = Secrecy.NONE,
+	val values: List<String>? = null,
+	/** Its name over adb, where it isn't the same. */
+	val adb: String = key,
+	/** false: tied to this TV's own hardware or remote, so it's in no copy of the setup. */
+	val copied: Boolean = true,
+	/** false: the launcher's own note, that nobody sets. */
+	val forUser: Boolean = true,
+	/** The titles on Home are fetched again when it changes. */
+	val hero: Boolean = false,
+	private val check: (String) -> String? = { it.takeIf { v -> v.length <= SettingsTable.TEXT } },
+) {
+	val secret: Boolean get() = secrecy != Secrecy.NONE
+
+	/** [value] as it is to be stored, or null when this setting can't be that. */
+	fun clean(value: String): String? {
+		val v = value.trim()
+		return when {
+			v.isEmpty() -> v
+			values != null -> v.takeIf { it in values }
+			else -> check(v)
+		}
+	}
+}
+
+/**
+ * Every setting there is, in one place: whose it is, whether it is secret and what it can be.
+ * The setup file, adb, the phone page, the profiles and the account all read it, so a new setting
+ * is described once. SettingsTableTest fails when the code uses one that isn't here.
+ */
+object SettingsTable {
+	internal const val TEXT = 512
+	private const val LIST = 4 * 1024
+	private const val LONGEST = 48 * 1024 // addon addresses carry their whole settings
+	const val MAX_ADDONS = 5
+
+	private val ON = listOf("on", "off")
+	private val OFF = listOf("off", "on")
+
+	private fun switch(key: String, owner: Owner, values: List<String> = ON, hero: Boolean = false) = Setting(key, owner, values = values, hero = hero)
+	private fun key(key: String, owner: Owner, hero: Boolean = false) = Setting(key, owner, Secrecy.KEY, hero = hero)
+	private fun list(key: String, owner: Owner, adb: String = key) = Setting(key, owner, adb = adb, hero = true) { it.takeIf { v -> v.length <= LIST } }
+	private fun addons(key: String, owner: Owner, hero: Boolean = false) = Setting(key, owner, Secrecy.ADDRESS, hero = hero, check = ::addresses)
+	private fun note(key: String) = Setting(key, Owner.TV, copied = false, forUser = false)
+
+	val ALL: List<Setting> = listOf(
+		// ---- One person's ----
+		Setting("catalog_url", Owner.PERSON, Secrecy.ADDRESS, hero = true) { address(it) },
+		// Names of its catalogs, "|"-separated.
+		list("catalog_name", Owner.PERSON, adb = "catalog_names"),
+		addons("extra_addons", Owner.PERSON, hero = true),
+		key("mdblist_key", Owner.PERSON, hero = true),
+		list("mdblist_lists", Owner.PERSON),
+		list("trakt_lists", Owner.PERSON),
+		list("tmdb_lists", Owner.PERSON),
+		switch("service_slides", Owner.PERSON, hero = true),
+		switch("watchlist_hero", Owner.PERSON, hero = true),
+		switch("hide_seen", Owner.PERSON, hero = true),
+		switch("time_of_day", Owner.PERSON, hero = true),
+		switch("library", Owner.PERSON),
+		switch("spoiler_free", Owner.PERSON, OFF),
+		// "auto", "original" or two letters.
+		Setting("audio_language", Owner.PERSON, values = listOf("auto", "original") + Lang.CHOICES),
+		Setting("subtitles", Owner.PERSON, values = LauncherConfig.SUBTITLE_MODES),
+		Setting("subtitle_language", Owner.PERSON, values = listOf("auto") + Lang.CHOICES),
+		Setting("subtitle_size", Owner.PERSON, values = listOf("normal", "large", "huge", "small")),
+
+		// ---- The same on all of the user's TVs ----
+		key("tmdb_key", Owner.SHARED, hero = true),
+		key("simkl_client_id", Owner.SHARED),
+		key("translator_key", Owner.SHARED, hero = true),
+		Setting("translator_region", Owner.SHARED, hero = true),
+		key("unsplash_key", Owner.SHARED),
+		addons("stream_addons", Owner.SHARED),
+		addons("subtitle_addons", Owner.SHARED),
+		// A link, or the pack itself.
+		Setting("badges_url", Owner.SHARED, Secrecy.ADDRESS) { if (it.startsWith("{")) it.takeIf { v -> v.length < LONGEST } else address(it) },
+		// Also cinema recordings, 3D, upscales and what this TV can't play.
+		switch("show_all_streams", Owner.SHARED, OFF),
+		// "off": RemuxDB isn't asked what is really inside the files.
+		switch("file_facts", Owner.SHARED),
+		// "extended": the longer cut of a film first, when there is one.
+		Setting("film_cut", Owner.SHARED, values = listOf("usual", "extended")),
+		// "off": a better version found after the film began waits for the next Play.
+		switch("better_stream", Owner.SHARED),
+		// "on": what setl added to TorBox goes 30 days after it was last played.
+		switch("torbox_cleanup", Owner.SHARED, OFF),
+		switch("online_subtitles", Owner.SHARED),
+		switch("subtitle_sync", Owner.SHARED),
+		switch("content_warning", Owner.SHARED),
+		// "off": the picture stays where it was until the new place is chosen (slow connections).
+		switch("seek_preview", Owner.SHARED),
+		switch("next_episode", Owner.SHARED),
+		Setting("skip_segments", Owner.SHARED, values = LauncherConfig.SKIP_MODES),
+		// The hour from which episodes wait.
+		Setting("quiet_evenings", Owner.SHARED, values = LauncherConfig.QUIET),
+		switch("evening_light", Owner.SHARED),
+		switch("home_badges", Owner.SHARED),
+		switch("search", Owner.SHARED),
+		switch("episode_pictures", Owner.SHARED),
+		Setting("play_button", Owner.SHARED, values = LauncherConfig.PLAY_BUTTON, hero = true),
+		// From before "play_button"; "off" still counts where that was never chosen.
+		switch("watch_on", Owner.SHARED, hero = true),
+		Setting("hero_layout", Owner.SHARED, values = listOf("full", "classic")),
+		Setting("screensaver_sources", Owner.SHARED) { v ->
+			v.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct().takeIf { all -> all.all { it in PhotoRepository.ALL } }?.joinToString(",")
+		},
+		Setting("screensaver_mix", Owner.SHARED, values = listOf("photos", "both", "movies")),
+		Setting("screensaver_seconds", Owner.SHARED) { v -> v.toIntOrNull()?.takeIf { it in 10..600 }?.toString() },
+		Setting("screensaver_caption", Owner.SHARED, values = listOf("brief", "always")),
+
+		// ---- This TV's ----
+		// The remote's YouTube button: a number or a name, read by KeyRemapService.
+		Setting("youtube_key", Owner.TV, copied = false),
+		// The input a Move box is on.
+		Setting("move_input", Owner.TV, copied = false),
+		// "off": TizenTube shows as itself.
+		switch("youtube_camouflage", Owner.TV),
+		// "force": the film's 24 pictures a second, even with a short black screen.
+		Setting("frame_rate", Owner.TV, values = listOf("auto", "force")),
+		switch("voice_search", Owner.TV),
+		switch("ps_nudge", Owner.TV),
+		Setting("settings_button", Owner.TV, values = listOf("panel", "settings")),
+		note("first_evening"),
+		note("torbox_cleaned_at"),
+		note("youtube_learn_until"),
+	)
+
+	private val byKey = ALL.associateBy { it.key }
+
+	operator fun get(key: String): Setting? = byKey[key]
+
+	/** What a copy of the setup carries; keys only [withKeys]. Addresses always: the other TV needs them. */
+	fun copied(withKeys: Boolean): List<Setting> = ALL.filter { it.copied && (withKeys || it.secrecy != Secrecy.KEY) }
+
+	/** One address. Stremio's "install" links start with stremio://; it's the same address. */
+	private fun address(text: String): String? =
+		text.replaceFirst(INSTALL, "https://").takeIf { it.startsWith("https://") && it.length > "https://".length && it.length < LONGEST && it.none(Char::isWhitespace) }
+
+	/** One per line, each may be followed by "|" and names of catalogs. One that isn't an address refuses them all. */
+	private fun addresses(text: String): String? {
+		val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }.map { line ->
+			val address = address(line.substringBefore('|').trim()) ?: return null
+			if ('|' in line) address + "|" + line.substringAfter('|').trim() else address
+		}
+		return lines.distinct().take(MAX_ADDONS).joinToString("\n").takeIf { it.length < LONGEST }
+	}
+
+	private val INSTALL = Regex("^stremio://", RegexOption.IGNORE_CASE)
+}

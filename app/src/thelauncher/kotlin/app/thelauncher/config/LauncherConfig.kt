@@ -170,19 +170,20 @@ class LauncherConfig(context: Context) {
 	/** Any stored value by key (providers and other keys without their own accessor). */
 	fun raw(key: String): String? = prefs.getString(key, null)?.takeIf { it.isNotBlank() }
 
-	fun apply(intent: Intent): List<String> {
+	/** What adb sent: the names that were taken, and those whose value that setting can't have. */
+	fun apply(intent: Intent): Pair<List<String>, List<String>> {
 		val changed = mutableListOf<String>()
+		val refused = mutableListOf<String>()
 		prefs.edit {
 			// A new addon starts with "all catalogs" unless names are given in the same command.
 			if (intent.hasExtra("catalog_url") && !intent.hasExtra("catalog_names")) remove(KEY_CATALOG_NAME)
-			for ((extra, key) in EXTRAS) {
-				intent.getStringExtra(extra)?.let { value ->
-					putString(key, value.trim())
-					changed += extra
-				}
+			SettingsTable.ALL.filter { it.forUser }.forEach { setting ->
+				val given = intent.getStringExtra(setting.adb) ?: return@forEach
+				val value = setting.clean(given)
+				if (value == null) refused += setting.adb else { putString(setting.key, value); changed += setting.adb }
 			}
 		}
-		return changed
+		return changed to refused
 	}
 
 	companion object {
@@ -206,85 +207,7 @@ class LauncherConfig(context: Context) {
 		val SUBTITLE_MODES = listOf("auto", "always", "off")
 		val SUBTITLE_SIZES = listOf("small", "normal", "large", "huge")
 		/** Keys whose change means the hero must be fetched / enriched again. */
-		val HERO_KEYS = setOf(
-			KEY_CATALOG_URL, KEY_CATALOG_NAME, KEY_TMDB, "translator_key", "translator_region",
-			"extra_addons", "service_slides", "watch_on", "play_button", "watchlist_hero", "hide_seen", "time_of_day",
-			"mdblist_key", "mdblist_lists", "trakt_lists", "tmdb_lists",
-		)
-		/** Stored config keys (for SetupBackup; it leaves out keys and per-TV values itself). */
-		fun exportableKeys(): List<String> = EXTRAS.map { it.second }.distinct()
-
-		private val EXTRAS = listOf(
-			"catalog_url" to KEY_CATALOG_URL,
-			"catalog_names" to KEY_CATALOG_NAME,
-			"tmdb_key" to KEY_TMDB,
-			"simkl_client_id" to KEY_SIMKL,
-			// Remote's YouTube button key code, read by app.thelauncher.keys.KeyRemapService.
-			"youtube_key" to "youtube_key",
-			// "on" (default) or "off": TizenTube shown as YouTube + YouTube button remap.
-			"youtube_camouflage" to KEY_YT_CAMOUFLAGE,
-			"spoiler_free" to KEY_SPOILER_FREE,
-			"extra_addons" to "extra_addons",
-			"stream_addons" to "stream_addons",
-			"badges_url" to "badges_url",
-			// "on": also list cinema recordings, 3D, upscales and what this TV can't play.
-			"show_all_streams" to "show_all_streams",
-			// "off": don't ask RemuxDB what is really inside the files.
-			"file_facts" to "file_facts",
-			// "extended": the longer cut of a film first, when there is one.
-			"film_cut" to "film_cut",
-			// "off": a better version found after the film began waits for the next Play.
-			"better_stream" to "better_stream",
-			// "on": remove what the launcher added to TorBox, 30 days after it was last played.
-			"torbox_cleanup" to "torbox_cleanup",
-			// Player: languages are "auto", "original" (audio) or two letters; the rest "on"/"off".
-			"subtitle_addons" to "subtitle_addons",
-			"audio_language" to "audio_language",
-			"subtitles" to "subtitles",
-			"subtitle_language" to "subtitle_language",
-			"subtitle_size" to "subtitle_size",
-			"online_subtitles" to "online_subtitles",
-			"subtitle_sync" to "subtitle_sync",
-			"content_warning" to "content_warning",
-			// "off": the picture stays where it was until the new place is chosen (slow connections).
-			"seek_preview" to "seek_preview",
-			// "force": the TV switches to the film's 24 pictures a second even with a short black screen.
-			"frame_rate" to "frame_rate",
-			"next_episode" to "next_episode",
-			"skip_segments" to "skip_segments",
-			"evening_light" to "evening_light",
-			"home_badges" to "home_badges",
-			// Hour from which episodes wait: "22" (default), "23", "24" or "off".
-			"quiet_evenings" to "quiet_evenings",
-			"search" to "search",
-			"library" to "library",
-			"episode_pictures" to "episode_pictures",
-			"voice_search" to "voice_search",
-			"service_slides" to "service_slides",
-			"watch_on" to "watch_on",
-			// "service" (default), "nuvio" or "nuvio_only".
-			"play_button" to "play_button",
-			"watchlist_hero" to "watchlist_hero",
-			"hide_seen" to "hide_seen",
-			"time_of_day" to "time_of_day",
-			"ps_nudge" to "ps_nudge",
-			"settings_button" to "settings_button",
-			// Providers (groundwork; connected later): MDBList key + list ids, Trakt and TMDB list ids.
-			"mdblist_key" to "mdblist_key",
-			"mdblist_lists" to "mdblist_lists",
-			"trakt_lists" to "trakt_lists",
-			"tmdb_lists" to "tmdb_lists",
-			// "full" (default) or "classic".
-			"hero_layout" to "hero_layout",
-			"move_input" to "move_input",
-			"translator_key" to "translator_key",
-			"translator_region" to "translator_region",
-			"screensaver_sources" to KEY_SS_SOURCES,
-			"screensaver_mix" to KEY_SS_MIX,
-			"unsplash_key" to KEY_UNSPLASH,
-			"screensaver_seconds" to KEY_SS_SECONDS,
-			"screensaver_caption" to KEY_SS_CAPTION,
-		)
+		val HERO_KEYS: Set<String> by lazy { SettingsTable.ALL.filter { it.hero }.mapTo(HashSet()) { it.key } }
 	}
 }
 
@@ -314,8 +237,8 @@ class ConfigReceiver : BroadcastReceiver() {
 			resultData = "pin cleared"
 			return
 		}
-		val changed = LauncherConfig(context).apply(intent)
+		val (changed, refused) = LauncherConfig(context).apply(intent)
 		Timber.i("Config updated: %s", changed.joinToString())
-		resultData = "updated: ${changed.joinToString()}"
+		resultData = "updated: ${changed.joinToString()}" + if (refused.isEmpty()) "" else ", not a value it can have: ${refused.joinToString()}"
 	}
 }
