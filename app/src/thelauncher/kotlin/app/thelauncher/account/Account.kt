@@ -60,6 +60,8 @@ data class AccountState(
 	/** What was here after the last look, to see what changed since. null: known to be empty. */
 	val known: Map<String, String?> = emptyMap(),
 	val syncedAt: Long = 0,
+	/** Came by code to a setup that exists already. */
+	val joined: Boolean = false,
 	/** A new id that may or may not have reached the server. */
 	val movingTo: String? = null,
 ) {
@@ -105,13 +107,14 @@ class Account(
 	fun tvs(): Map<String, TvEntry> = store.read()?.setup?.tvs().orEmpty()
 
 	/** Turns it on for this person: with a new id, or with one that came by code. */
-	suspend fun start(name: String, keys: AccountKeys = AccountKeys.new(), withKeys: Boolean? = null) = one.withLock {
+	suspend fun start(name: String, joining: AccountKeys? = null, withKeys: Boolean? = null) = one.withLock {
+		val keys = joining ?: AccountKeys.new()
 		check(store.read() == null)
 		val (public, private) = Locks.pair()
 		val tv = Locks.hex(Locks.random(4))
 		var setup = Setup().with(TV + tv, tvText(TvEntry(name, public, now())), now(), tv)
 		if (withKeys != null) setup = setup.with(KEYS, withKeys.toString(), now(), tv)
-		store.write(AccountState(Locks.hex(keys.id), tv, public, private, setup = setup))
+		store.write(AccountState(Locks.hex(keys.id), tv, public, private, setup = setup, joined = joining != null))
 	}
 
 	suspend fun shareKeys(on: Boolean) = edit { it.copy(setup = it.setup.with(KEYS, on.toString(), now(), it.tv)) }
@@ -134,8 +137,8 @@ class Account(
 		val travels = travels(state.setup)
 		var setup = state.setup
 		val known = HashMap(state.known)
-		// Before the first look nobody knows what the account has: what was here already gives way to it.
-		val time = if (state.syncedAt == 0L) { key: String -> if (key in state.known) now() else 1L } else { _: String -> now() }
+		// Someone who joins gives way: until the first look nobody knows what the account has.
+		val time = if (state.joined && state.syncedAt == 0L) { key: String -> if (key in state.known) now() else 1L } else { _: String -> now() }
 		(local.keys + state.known.keys).filter { here.knows(it) && travels(it) }.forEach { key ->
 			val value = local[key]
 			if (value == null && here.lost(key)) return@forEach

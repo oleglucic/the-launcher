@@ -147,10 +147,13 @@ class AccountTest {
 	}
 
 	@Test fun whatWasHereBeforeJoiningGivesWay() = runBlocking {
-		val one = first("lang" to "sr")
-		val two = Tv("two", "lang" to "en", "more" to "1").joins(one)
-		assertEquals(mapOf("lang" to "sr", "more" to "1"), two.things.toMap())
-		assertEquals(two.things, one.things)
+		// Often, because the TVs' names are random and must not decide it.
+		repeat(20) {
+			val one = first("lang" to "sr")
+			val two = Tv("two", "lang" to "en", "more" to "1").joins(one)
+			assertEquals(mapOf("lang" to "sr", "more" to "1"), two.things.toMap())
+			assertEquals(two.things, one.things)
+		}
 	}
 
 	@Test fun twoAtTheSameMomentLoseNothing() = runBlocking {
