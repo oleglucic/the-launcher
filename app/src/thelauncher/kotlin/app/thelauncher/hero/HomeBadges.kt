@@ -35,7 +35,10 @@ object HomeBadges {
 	/** Known now. Oldest answers count too: they say more than nothing. */
 	fun of(context: Context, id: String): List<InkBadge> {
 		if (!on(context)) return emptyList()
-		return prefs(context).getString(id, null)?.substringAfter('|')?.split(',').orEmpty().filter { it.isNotEmpty() }.map { InkBadge(it, InkPictures.of(it)) }
+		val known = prefs(context).getString(id, null)?.substringAfter('|')
+		// Which it was when a title stood on Home: badges, known to have none, or not looked up yet.
+		Diagnostics.count(if (known == null) "home_badges_seen:unknown" else if (known.isEmpty()) "home_badges_seen:none" else "home_badges_seen:some")
+		return known?.split(',').orEmpty().filter { it.isNotEmpty() }.map { InkBadge(it, InkPictures.of(it)) }
 	}
 
 	fun keep(context: Context, id: String, all: List<String>) {
@@ -83,7 +86,14 @@ object HomeBadges {
 		val at = Playback.resumePoint(context, item.id)
 		val series = item.type != "movie"
 		val title = Title(item.id, if (series) at?.season ?: 1 else null, if (series) at?.episode ?: 1 else null, app.thelauncher.designsystem.Durations.parse(item.runtime))
-		val found = Repos.streamFinder(context).peek(title, PATIENCE_MS) ?: return
+		val found = try {
+			Repos.streamFinder(context).peek(title, PATIENCE_MS) ?: return
+		} catch (e: kotlinx.coroutines.CancellationException) {
+			// Someone moved on or left Home in the middle: that was no answer, so it may be asked again.
+			asked.remove(item.id)
+			Diagnostics.count("home_badges_cut")
+			throw e
+		}
 		val best = found.ready.firstOrNull()
 		val all = best?.let { Badges.of(it.release, found.tv) }.orEmpty()
 		if (best != null) keep(context, item.id, all)
