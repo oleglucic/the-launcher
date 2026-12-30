@@ -1,5 +1,6 @@
 package app.thelauncher.hero
 
+import androidx.lifecycle.repeatOnLifecycle
 import app.thelauncher.designsystem.component.FactsRow
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.unit.sp
@@ -149,6 +150,15 @@ fun HeroContent(
 		if (steps > 0 && items.size > 1) for (by in listOf(1, items.size - 1)) HomeTitle.logo(context, items[(index + by) % items.size])
 	}
 	LaunchedEffect(Unit) { HomeBadges.pictures(context) }
+	val life = androidx.lifecycle.compose.LocalLifecycleOwner.current
+	LaunchedEffect(items, index) {
+		life.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+			delay(4_000)
+			try { HomeBadges.prepareAround(context, items, index) }
+			catch (e: kotlinx.coroutines.CancellationException) { throw e }
+			catch (e: Exception) { timber.log.Timber.w("Home badges: %s", e.javaClass.simpleName) }
+		}
+	}
 	val now = if (item != null && HomeTitle.unseen && HomeTitle.logoReady(item)) item else stands
 
 	Box(modifier.fillMaxWidth().height(LineHeight)) {

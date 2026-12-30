@@ -97,7 +97,8 @@ class QuickPanelActivity : ComponentActivity() {
 					})
 					add(Tile("picture", LauncherIcons.Picture, L10n.tr(R.string.quick_picture), null) { open("picture", DISPLAY_SOUND) })
 					add(Tile("sound", LauncherIcons.Sound, L10n.tr(R.string.quick_sound), null) { open("sound", listOf(Intent(Settings.ACTION_SOUND_SETTINGS)) + DISPLAY_SOUND) })
-					add(Tile("screensaver", LauncherIcons.Screensaver, L10n.tr(R.string.quick_screensaver), null) {
+					// Some TVs (VOX) left out Android's own way to start it, and there is no other.
+					if (canDream) add(Tile("screensaver", LauncherIcons.Screensaver, L10n.tr(R.string.quick_screensaver), null) {
 						open("screensaver", listOf(Intent().setClassName("com.android.systemui", "com.android.systemui.Somnambulator")))
 					})
 					add(Tile("accessibility", LauncherIcons.Accessibility, L10n.tr(R.string.quick_accessibility), null) {
@@ -171,6 +172,10 @@ class QuickPanelActivity : ComponentActivity() {
 			info to app.thelauncher.designsystem.L10n.toLatin(name)
 		}
 	}.onFailure { Timber.w(it, "Quick settings: couldn't list inputs") }.getOrDefault(emptyList())
+
+	private val canDream by lazy {
+		packageManager.resolveActivity(Intent().setClassName("com.android.systemui", "com.android.systemui.Somnambulator"), 0) != null
+	}
 
 	class Tile(val id: String, val icon: ImageVector, val title: String, val status: String?, val onClick: () -> Unit)
 

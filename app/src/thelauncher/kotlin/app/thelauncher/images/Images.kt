@@ -1,5 +1,7 @@
 package app.thelauncher.images
 
+import okhttp3.OkHttpClient
+import app.thelauncher.net.Http
 import android.app.ActivityManager
 import android.content.Context
 import androidx.core.content.getSystemService
@@ -44,6 +46,12 @@ object Images {
 			}
 			// Badge packs are often drawings; asked only when a picture is one.
 			.components { add(SvgDecoder.Factory()) }
+			// Wikimedia refuses (403) whoever doesn't say what they are.
+			.okHttpClient {
+				OkHttpClient.Builder().addInterceptor { chain ->
+					chain.proceed(chain.request().newBuilder().header("User-Agent", Http.USER_AGENT).build())
+				}.build()
+			}
 			.eventListenerFactory { Arrival() }
 			.allowHardware(true)
 			.respectCacheHeaders(false) // TMDB/addon images are immutable per URL

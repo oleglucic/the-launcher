@@ -8,6 +8,8 @@ import java.net.URL
 
 /** Tiny HTTPS GET helper (no extra library): JSON in, string out. Never call on the main thread path to Home. */
 object Http {
+	const val USER_AGENT = "TheLauncher/1.0 (Android TV)"
+
 	val json = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true }
 
 	suspend fun get(url: String, timeoutMs: Int = 10_000, headers: Map<String, String> = emptyMap()): String = withContext(Dispatchers.IO) {
@@ -16,7 +18,7 @@ object Http {
 			connection.connectTimeout = timeoutMs
 			connection.readTimeout = timeoutMs
 			connection.setRequestProperty("Accept", "application/json")
-			connection.setRequestProperty("User-Agent", "TheLauncher/1.0 (Android TV)")
+			connection.setRequestProperty("User-Agent", USER_AGENT)
 			headers.forEach { (k, v) -> connection.setRequestProperty(k, v) }
 			val code = runCatching { connection.responseCode }.getOrElse {
 				app.thelauncher.diag.Diagnostics.netFail("fail", connection.url.host)
@@ -53,7 +55,7 @@ object Http {
 			connection.connectTimeout = timeoutMs
 			connection.readTimeout = timeoutMs
 			connection.setRequestProperty("Accept", "application/json")
-			connection.setRequestProperty("User-Agent", "TheLauncher/1.0 (Android TV)")
+			connection.setRequestProperty("User-Agent", USER_AGENT)
 			headers.forEach { (k, v) -> connection.setRequestProperty(k, v) }
 			val code = answer(connection)
 			if (code == 404) return@answered null
@@ -112,7 +114,7 @@ object Http {
 			connection.doOutput = true
 			connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
 			connection.setRequestProperty("Accept", "application/json")
-			connection.setRequestProperty("User-Agent", "TheLauncher/1.0 (Android TV)")
+			connection.setRequestProperty("User-Agent", USER_AGENT)
 			connection.outputStream.use { it.write(body.toByteArray()) }
 			val code = answer(connection)
 			val stream = if (code in 200..299) connection.inputStream else connection.errorStream
@@ -137,7 +139,7 @@ object Http {
 			connection.readTimeout = timeoutMs
 			connection.requestMethod = method
 			connection.setRequestProperty("Accept", "application/json")
-			connection.setRequestProperty("User-Agent", "TheLauncher/1.0 (Android TV)")
+			connection.setRequestProperty("User-Agent", USER_AGENT)
 			headers.forEach { (k, v) -> connection.setRequestProperty(k, v) }
 			if (body != null) {
 				connection.doOutput = true

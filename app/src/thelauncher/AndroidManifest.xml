@@ -34,6 +34,8 @@
 		<intent>
 			<action android:name="android.speech.action.RECOGNIZE_SPEECH" />
 		</intent>
+		<!-- Has this TV kept Android's own way to start the screensaver? -->
+		<package android:name="com.android.systemui" />
 	</queries>
 
 	<application>

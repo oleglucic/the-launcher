@@ -1,6 +1,6 @@
 package app.thelauncher.settings
 
-import androidx.compose.ui.graphics.drawscope.translate
+import kotlin.math.roundToInt
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -33,7 +33,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -53,7 +52,7 @@ import app.thelauncher.designsystem.component.tvClickable
 import app.thelauncher.diag.Diagnostics
 import app.thelauncher.home.Repos
 import app.thelauncher.home.requestWithRetry
-import app.thelauncher.home.nameMark
+import app.thelauncher.home.wordPicture
 import kotlinx.coroutines.launch
 import nl.ndat.tvlauncher.R
 import java.time.LocalTime
@@ -83,7 +82,7 @@ internal fun FirstEvening(apps: Int, url: String?, onApps: () -> Unit, onFilms: 
 			Canvas(Modifier.size(80.dp, 36.dp)) {
 				// The letters stand at 21.65 to 178.35 and 24.61 to 96.56 in their own drawing.
 				val by = size.width / 156.7f
-				scale(by, by, Offset.Zero) { translate(-21.65f, -24.61f) { drawPath(nameMark, LauncherColors.White) } }
+				drawImage(wordPicture((by * 200f).roundToInt()), Offset((-21.65f * by).roundToInt().toFloat(), (-24.61f * by).roundToInt().toFloat()))
 			}
 			BasicText(L10n.tr(hello), Modifier.padding(top = 52.dp), style = LauncherType.TrackTitle, maxLines = 1, color = { LauncherColors.TextPrimary })
 			BasicText(L10n.tr(R.string.first_three_things), Modifier.padding(top = 2.dp, bottom = 30.dp), style = LauncherType.Subtitle, color = { LauncherColors.TextSecondary })

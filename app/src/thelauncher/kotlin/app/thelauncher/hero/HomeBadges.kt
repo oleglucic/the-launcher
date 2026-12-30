@@ -1,5 +1,7 @@
 package app.thelauncher.hero
 
+import kotlinx.coroutines.delay
+import app.thelauncher.images.Images
 import android.content.Context
 import androidx.core.content.edit
 import app.thelauncher.config.LauncherConfig
@@ -49,17 +51,43 @@ object HomeBadges {
 	/** The user's own pictures for them. */
 	suspend fun pictures(context: Context) { if (on(context)) runCatching { InkPictures.prepare(context, PICTURE + SOUND) } }
 
+	/**
+	 * While Home stands still: the title in sight, then the ones Left and Right lead to, nearest first and
+	 * one at a time. What it finds is there the next time a title comes. Small TVs look up a few per visit.
+	 */
+	suspend fun prepareAround(context: Context, items: List<HeroItem>, index: Int) {
+		if (!on(context) || items.isEmpty()) return
+		var left = if (Images.highRes(context)) items.size else 4
+		val order = (0 until items.size).flatMap { listOf(index + it, index - it) }.map { Math.floorMod(it, items.size) }.distinct()
+		for (i in order) {
+			if (left == 0) return
+			if (!needed(context, items[i])) continue
+			left--
+			prepare(context, items[i])
+			delay(2_000)
+		}
+	}
+
+	/** When a title was last asked about: one that brought no answer isn't asked again for an hour. */
+	private val asked = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+	private fun needed(context: Context, item: HeroItem) = item.id.startsWith("tt") && !fresh(context, item.id) &&
+		System.currentTimeMillis() - (asked[item.id] ?: 0) > 3_600_000L
+
 	/** Before [item] stands on Home. */
 	suspend fun prepare(context: Context, item: HeroItem) {
-		if (!on(context) || !item.id.startsWith("tt") || fresh(context, item.id)) return
+		if (!on(context) || !needed(context, item)) return
+		asked[item.id] = System.currentTimeMillis()
 		val started = System.nanoTime()
 		val at = Playback.resumePoint(context, item.id)
 		val series = item.type != "movie"
 		val title = Title(item.id, if (series) at?.season ?: 1 else null, if (series) at?.episode ?: 1 else null, app.thelauncher.designsystem.Durations.parse(item.runtime))
 		val found = Repos.streamFinder(context).peek(title, PATIENCE_MS) ?: return
 		val best = found.ready.firstOrNull()
-		keep(context, item.id, best?.let { Badges.of(it.release, found.tv) }.orEmpty())
-		Diagnostics.count(if (best == null) "home_badges_nothing" else "home_badges_known")
+		val all = best?.let { Badges.of(it.release, found.tv) }.orEmpty()
+		if (best != null) keep(context, item.id, all)
+		// "plain": it plays, but in neither 4K, HDR nor Atmos, so nothing stands there.
+		Diagnostics.count(if (best == null) "home_badges_nothing" else if (pick(all).isEmpty()) "home_badges_plain" else "home_badges_known")
 		Diagnostics.timing("home_badges_ms", (System.nanoTime() - started) / 1_000_000)
 	}
 }

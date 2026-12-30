@@ -211,10 +211,15 @@ fun HomeRoot(
 		}
 	}
 	val preDreamDim by animateFloatAsState(
-		targetValue = if (preDream) 0.85f else 0f,
+		targetValue = if (preDream) 1f else 0f, // black before the screensaver comes: nobody sees them change places
 		animationSpec = tween(if (preDream) PreDreamMs.toInt() else 300, easing = LauncherMotion.EaseInOut),
 		label = "preDream",
 	)
+
+	// The first photo is opened while Home dims.
+	LaunchedEffect(preDream) {
+		if (preDream) app.thelauncher.screensaver.NextPhoto.homeDims(context) else app.thelauncher.screensaver.NextPhoto.homeIsBack()
+	}
 
 	// Good night: the arrival backwards. The seat empties, the word sets, then the screensaver comes.
 	val night = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -238,7 +243,7 @@ fun HomeRoot(
 			.drawWithContent {
 				drawContent()
 				if (preDreamDim > 0f) drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = preDreamDim))
-				if (night.value > 0f) arrival(night.value, 150.dp, alpha = ((REST - night.value) / 90f).coerceIn(0f, 1f))
+				if (night.value > 0f) arrival(night.value, 150.dp, alpha = ((REST - night.value) / 220f).coerceIn(0f, 1f))
 			}
 			.background(LauncherColors.Black)
 			// Any key = user is active: pauses the hero's auto-advance. No state write, no recomposition.
