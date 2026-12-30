@@ -41,7 +41,7 @@ class VoicesTest {
 		assertEquals("Did you lock the door?\nTwice, and I asked the neighbour.", read(lines[3]).words)
 		assertEquals("Come inside.", read(lines[4]).words)
 		assertEquals("rain against the window", read(lines[5]).words)
-		assertEquals(listOf(Bit("sighs ", small = true), Bit("I know.")), read(lines[6]).rows.single())
+		assertEquals(listOf(Bit("sighs", small = true), Bit(" I know.")), read(lines[6]).rows.single())
 		assertEquals(listOf(Bit("MARK:", small = true), Bit(" Is the kettle on?")), read(lines[7]).rows.single())
 		assertEquals(listOf(Bit("Is someone down there?", leaning = true)), read(lines[8]).rows.single())
 		assertEquals("and the lights go home before we do", read(lines[9]).words)

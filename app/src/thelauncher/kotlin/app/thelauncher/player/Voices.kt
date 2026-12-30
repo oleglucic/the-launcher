@@ -172,9 +172,9 @@ object Voices {
 				if (name.count { it.isLetter() } < 2 || rest.none { it.isLowerCase() }) return null
 				return listOf(Bit(name, small = true), Bit(rest))
 			}
-			FIRST_SOUND.find(text)?.value?.let { sound -> return listOf(Bit(inside(sound) + " ", small = true), Bit(text.substring(sound.length))) }
+			FIRST_SOUND.find(text)?.value?.let { sound -> return listOf(Bit(inside(sound), small = true), Bit(" " + text.substring(sound.length))) }
 		}
-		if (last) LAST_SOUND.find(text)?.value?.let { sound -> return listOf(Bit(text.dropLast(sound.length)), Bit(" " + inside(sound), small = true)) }
+		if (last) LAST_SOUND.find(text)?.value?.let { sound -> return listOf(Bit(text.dropLast(sound.length) + " "), Bit(inside(sound), small = true)) }
 		return null
 	}
 	private fun inside(sound: String) = sound.trim().removeSurrounding("[", "]").trim()

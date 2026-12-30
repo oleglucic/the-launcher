@@ -61,9 +61,10 @@ internal object LinePictures {
 	private const val SONG_LINE = 35f
 	private const val SONG_GAP = 17f
 	private const val SONG_THICK = 2f
-	private const val NEAR = 1.5f
+	/** Close to the letters, fully dark: how far, and how much lower. The second is what holds on a bright picture. */
+	private val NEAR = listOf(1.5f to 0f, 2.25f to 0.75f)
 	/** How far it reaches, and how dark it is. */
-	private val WIDE = listOf(5f to 0.85f, 10f to 0.80f, 21f to 0.67f, 40f to 0.50f)
+	private val WIDE = listOf(5f to 1f, 10f to 0.80f, 21f to 0.67f, 40f to 0.50f)
 	private const val SMALLER = 0.25f
 
 	private class Letters(context: Context) {
@@ -193,9 +194,10 @@ internal object LinePictures {
 		val sharp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
 		Canvas(sharp).let { c ->
 			all(c)
-			val near = sharp.extractAlpha(blur(NEAR * dp), at)
-			c.drawBitmap(near, at[0].toFloat(), at[1].toFloat(), Paint().apply { color = Color.BLACK; xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OVER) })
-			near.recycle()
+			val under = Paint().apply { color = Color.BLACK; xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OVER) }
+			// Taken from the letters before anything dark is under them.
+			val near = NEAR.map { (reach, lower) -> Triple(sharp.extractAlpha(blur(reach * dp), at), at[0].toFloat(), at[1] + lower * dp) }
+			near.forEach { (dark, x, y) -> c.drawBitmap(dark, x, y, under); dark.recycle() }
 		}
 		val around = 48 * dp
 		val mask = Bitmap.createBitmap(ceil((w + 2 * around) * SMALLER).toInt(), ceil((h + 2 * around) * SMALLER).toInt(), Bitmap.Config.ALPHA_8)
