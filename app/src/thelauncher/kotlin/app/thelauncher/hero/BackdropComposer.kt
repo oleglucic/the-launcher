@@ -71,7 +71,7 @@ object BackdropComposer {
 				val p = BackdropTone.behindWords(brightestBehindWords(source))
 				if (p > 0f) {
 					// Full strength along the left edge, gone 760 from it; from 90 to 610 high.
-					val cx = w * (200f / 960f)
+					val cx = (w * 200 / 960).toFloat() // a whole pixel, or the two halves leave a light line
 					val cy = h * (350f / 540f)
 					fun side(rx: Float) = RadialGradient(0f, 0f, 1f, intArrayOf(a(p), a(p * 0.97f), a(p * 0.86f), a(p * 0.38f), 0), floatArrayOf(0f, 0.35f, 0.55f, 0.8f, 1f), Shader.TileMode.CLAMP).apply {
 						setLocalMatrix(Matrix().apply { setScale(rx, h * (260f / 540f)); postTranslate(cx, cy) })
