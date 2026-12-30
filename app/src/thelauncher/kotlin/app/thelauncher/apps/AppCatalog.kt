@@ -51,6 +51,8 @@ object AppCatalog {
 	private fun quick(context: Context) = LauncherItem(
 		key = QUICK_KEY,
 		label = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.apps_settings),
+		// Beside the TV's own Settings it goes by this, not by "settings 2".
+		ownLabel = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.quick_title),
 		launchIntent = Intent(context, app.thelauncher.settings.QuickPanelActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
 		isSystemApp = true,
 	)
