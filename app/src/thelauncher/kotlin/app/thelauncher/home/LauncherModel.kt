@@ -2,7 +2,6 @@ package app.thelauncher.home
 
 import android.content.Context
 import app.thelauncher.apps.AppCatalog
-import app.thelauncher.apps.Banners
 import app.thelauncher.apps.LauncherItem
 import app.thelauncher.dock.DockApp
 import app.thelauncher.dock.DockDefaults
@@ -82,26 +81,9 @@ class LauncherModel(private val context: Context, private val scope: CoroutineSc
 	}
 
 	fun onPackageRemoved(packageName: String) {
-		Banners.forget(packageName)
-		dockKeys.value?.let { keys -> if (packageName in keys) saveDock(keys - packageName) }
+		dockKeys.value?.let { keys -> if (packageName in keys) keep(keys - packageName) }
 		refresh()
 	}
-
-	val isDockFull: Boolean get() = dock.value.size >= DockStore.MAX_APPS
-
-	fun addToDock(key: String, replacing: String? = null) {
-		val visible = dock.value.map { it.key }.toMutableList()
-		if (key in visible) return
-		if (replacing != null) {
-			val index = visible.indexOf(replacing)
-			if (index >= 0) visible[index] = key else visible += key
-		} else if (visible.size < DockStore.MAX_APPS) {
-			visible += key
-		}
-		saveDock(visible)
-	}
-
-	fun removeFromDock(key: String) = saveDock(dock.value.map { it.key } - key)
 
 	fun removeProgress(item: ProgressItem) { app.thelauncher.diag.Diagnostics.count("progress_remove"); app.thelauncher.progress.HiddenProgress.remove(context, item); app.thelauncher.profile.Stopped.forget(context); progressEdits.value++ }
 	fun hideShow(item: ProgressItem) { app.thelauncher.diag.Diagnostics.count("progress_hide_show"); app.thelauncher.progress.HiddenProgress.hideShow(context, item); app.thelauncher.profile.Stopped.forget(context); progressEdits.value++ }
@@ -135,7 +117,10 @@ class LauncherModel(private val context: Context, private val scope: CoroutineSc
 
 	fun setDockOrder(keys: List<String>) = saveDock(keys)
 
-	private fun saveDock(keys: List<String>) {
+	/** [keys]: what is seen in it. */
+	private fun saveDock(keys: List<String>) = keep(app.thelauncher.dock.dockKeys(dockKeys.value, keys, _items.value.mapTo(HashSet()) { it.key }))
+
+	private fun keep(keys: List<String>) {
 		dockStore.save(keys)
 		dockKeys.value = keys
 	}

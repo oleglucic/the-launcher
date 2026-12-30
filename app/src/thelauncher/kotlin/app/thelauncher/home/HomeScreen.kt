@@ -67,8 +67,6 @@ interface HomeActions {
 	fun openNuvio()
 	fun appInfo(item: LauncherItem)
 	fun uninstall(item: LauncherItem)
-	fun addToDock(key: String, replacing: String?)
-	fun removeFromDock(key: String)
 	fun hide(key: String)
 	fun removeProgress(item: ProgressItem)
 	fun hideShow(item: ProgressItem)
@@ -168,7 +166,7 @@ fun HomeRoot(
 		if (!allAppsOpen && movingKey == null) requestWithRetry(heroFocus)
 	}
 	LaunchedEffect(allAppsOpen) {
-		if (allAppsOpen) requestWithRetry(allAppsFocus)
+		if (allAppsOpen) { app.thelauncher.diag.Diagnostics.count("allapps_open"); requestWithRetry(allAppsFocus) }
 		else requestWithRetry(heroFocus)
 	}
 	BackHandler(enabled = allAppsOpen) { allAppsOpen = false }
@@ -294,6 +292,8 @@ fun HomeRoot(
 			AllAppsScreen(
 				items = items,
 				dock = dock,
+				playStationOn = playStationOn,
+				open = allAppsOpen,
 				firstFocus = allAppsFocus,
 				modifier = Modifier.graphicsLayer {
 					translationY = (1f - slide.value) * size.height
@@ -301,8 +301,6 @@ fun HomeRoot(
 				},
 				actions = object : AllAppsActions {
 					override fun open(item: LauncherItem) = actions.open(item)
-					override fun addToDock(key: String, replacing: String?) = actions.addToDock(key, replacing)
-					override fun removeFromDock(key: String) = actions.removeFromDock(key)
 					override fun appInfo(item: LauncherItem) = actions.appInfo(item)
 					override fun uninstall(item: LauncherItem) = actions.uninstall(item)
 					override fun hide(item: LauncherItem) = actions.hide(item.key)

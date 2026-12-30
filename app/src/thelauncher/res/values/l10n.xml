@@ -6,6 +6,7 @@
 	<string name="allapps_app_info">app info</string>
 	<string name="allapps_dock_is_full_replace">the dock is full. replace…</string>
 	<string name="allapps_hold_ok_on_an_app">hold OK to move, hide or remove</string>
+	<string name="allapps_first_into_dock">hold OK on an app to put it in the dock</string>
 	<string name="allapps_move_in_dock">move in dock</string>
 	<string name="allapps_remove_from_dock">remove from dock</string>
 	<string name="allapps_uninstall">uninstall</string>
@@ -360,8 +361,6 @@
 	<string name="empty_fewer_letters">try fewer letters</string>
 	<string name="empty_apps_here">your apps are still here</string>
 	<string name="ready_getting">getting it ready</string>
-	<string name="shelf_in_dock">in the dock</string>
-	<string name="shelf_everything_else">everything else</string>
 	<string name="versions_recommended">recommended</string>
 	<string name="versions_best_sound">best sound</string>
 	<string name="versions_longer_cut">longer cut</string>

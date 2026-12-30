@@ -140,6 +140,8 @@ object SettingsTable {
 		Setting("settings_button", Owner.TV, values = listOf("panel", "settings")),
 		// "on": it asks who is there when it wakes.
 		switch("ask_on_wake", Owner.TV, OFF),
+		// Someone has held OK on an app: the hint for it is done.
+		note("apps_held", Owner.TV),
 		note("first_evening", Owner.TV),
 		note("torbox_cleaned_at", Owner.PERSON),
 		note("youtube_learn_until", Owner.TV),

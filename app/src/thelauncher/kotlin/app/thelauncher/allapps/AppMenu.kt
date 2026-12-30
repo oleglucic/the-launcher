@@ -119,12 +119,12 @@ private class OverAnchor(val picture: IntSize, private val pad: Int) : PopupPosi
  * light around both; the picture leaves its own out ([launcherFocus]'s `lit`).
  */
 @Composable
-fun AppMenu(title: String?, entries: List<MenuEntry>, onDismiss: () -> Unit, width: Dp = 190.dp, joined: DpSize? = null) {
+fun AppMenu(title: String?, entries: List<MenuEntry>, onDismiss: () -> Unit, width: Dp = 190.dp, joined: DpSize? = null, scale: Float = LauncherMotion.FocusScale, corner: Dp = LauncherRadius.Card) {
 	val first = remember { FocusRequester() }
 	val density = LocalDensity.current
 	val pad = with(density) { Around.roundToPx() }
 	// As big as it's drawn while focused.
-	val picture = joined?.let { it * LauncherMotion.FocusScale }
+	val picture = joined?.let { it * scale }
 	val over = remember { picture?.let { with(density) { OverAnchor(IntSize(it.width.roundToPx(), it.height.roundToPx()), pad) } } }
 	val beside = remember { BesideAnchor(pad, with(density) { 8.dp.roundToPx() }) }
 	val open = remember { Animatable(0f) }
@@ -148,11 +148,11 @@ fun AppMenu(title: String?, entries: List<MenuEntry>, onDismiss: () -> Unit, wid
 		properties = PopupProperties(focusable = then == null, dismissOnBackPress = true, dismissOnClickOutside = true, clippingEnabled = false),
 	) {
 		val onLeft = over?.onLeft ?: beside.onLeft
-		val corner = LauncherRadius.Panel
+		val round = LauncherRadius.Panel
 		val shape = when {
 			over == null -> LauncherShapes.Panel
-			onLeft -> RoundedCornerShape(topStart = corner, bottomStart = corner)
-			else -> RoundedCornerShape(topEnd = corner, bottomEnd = corner)
+			onLeft -> RoundedCornerShape(topStart = round, bottomStart = round)
+			else -> RoundedCornerShape(topEnd = round, bottomEnd = round)
 		}
 		val overlap = LauncherRadius.Card
 		Row(
@@ -166,15 +166,15 @@ fun AppMenu(title: String?, entries: List<MenuEntry>, onDismiss: () -> Unit, wid
 					val left = if (onLeft) size.width - edge - wide else edge
 					val top = edge + over.up * (1f - p)
 					val bottom = edge + (over.up + over.picture.height) + (size.height - 2 * edge - over.up - over.picture.height) * p
-					glow(left, top, left + wide, bottom, LauncherRadius.Card.toPx(), 0.26f)
+					glow(left, top, left + wide, bottom, corner.toPx(), 0.26f)
 					// A menu taller than its picture: the panel goes on around the picture, so both stay one block.
 					val pictureTop = edge + over.up
 					val pictureLeft = if (onLeft) size.width - edge - over.picture.width else edge
-					val round = CornerRadius(LauncherRadius.Card.toPx())
+					val bend = CornerRadius(corner.toPx())
 					val hole = Path().apply {
-						addRoundRect(RoundRect(pictureLeft, pictureTop, pictureLeft + over.picture.width, pictureTop + over.picture.height, round))
+						addRoundRect(RoundRect(pictureLeft, pictureTop, pictureLeft + over.picture.width, pictureTop + over.picture.height, bend))
 					}
-					clipPath(hole, ClipOp.Difference) { drawRoundRect(LauncherColors.Tile, Offset(left, top), Size(wide, bottom - top), round) }
+					clipPath(hole, ClipOp.Difference) { drawRoundRect(LauncherColors.Tile, Offset(left, top), Size(wide, bottom - top), bend) }
 				}
 				.padding(Around),
 		) {

@@ -150,7 +150,6 @@ class PlayerActivity : ComponentActivity() {
 		super.onCreate(savedInstanceState)
 		Diagnostics.init(applicationContext)
 		// Films need the memory more than Home's pictures do; Home loads them again.
-		app.thelauncher.apps.Banners.clear()
 		app.thelauncher.images.Images.trim()
 		app.thelauncher.hero.BackdropComposer.clear()
 		readIntent(savedInstanceState)

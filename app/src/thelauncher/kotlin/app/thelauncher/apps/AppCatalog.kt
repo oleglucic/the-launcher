@@ -21,8 +21,8 @@ data class LauncherItem(
 	val packageName: String? = null,
 	val isSystemApp: Boolean = false,
 	val isInput: Boolean = false,
-	/** Where to take the banner from, when not the item's own launch activity. */
-	val bannerIntent: Intent? = null,
+	/** What the app calls itself, where [label] is ours (TizenTube as YouTube). */
+	val ownLabel: String = label,
 )
 
 /**
@@ -34,11 +34,10 @@ object AppCatalog {
 		val camouflage = app.thelauncher.config.LauncherConfig(context).tizenTubeAsYouTube
 		if (IconDatabase.tizenTubeAsYouTube != camouflage) {
 			IconDatabase.tizenTubeAsYouTube = camouflage
-			Banners.forget(IconDatabase.TIZENTUBE)
 		}
 		val apps = apps(context).let { if (camouflage) foldYouTubeShortcut(it) else it }
 		// One "Settings" tile (Quick settings), which reaches TV settings and Launcher settings too.
-		return apps.sortedBy { it.label.lowercase() } + inputs(context, playStation) + quick(context)
+		return (apps + TestApps.list).sortedBy { it.label.lowercase() } + inputs(context, playStation) + quick(context)
 	}
 
 	const val SETTINGS_KEY = "launcher:settings"
@@ -60,15 +59,15 @@ object AppCatalog {
 	private const val SHORTCUT_MAKER_PREFIX = "de.eye_interactive.atvl."
 
 	/**
-	 * TizenTube camouflaged as YouTube (setting, on by default; the banner comes from [Banners]).
+	 * TizenTube camouflaged as YouTube (setting, on by default).
 	 * Oleg's YouTube is TizenTube. A "YouTube" shortcut app exists only so the stock launcher
 	 * shows a YouTube tile that opens TizenTube; here it's folded into one "YouTube" tile that
-	 * opens TizenTube directly and borrows the shortcut's YouTube banner.
+	 * opens TizenTube directly.
 	 */
 	private fun foldYouTubeShortcut(apps: List<LauncherItem>): List<LauncherItem> {
 		val tizenTube = apps.firstOrNull { it.key == IconDatabase.TIZENTUBE } ?: return apps
 		val shortcut = apps.firstOrNull { it.key.startsWith(SHORTCUT_MAKER_PREFIX) && it.label.equals("YouTube", ignoreCase = true) }
-		val merged = tizenTube.copy(label = "YouTube", bannerIntent = shortcut?.launchIntent)
+		val merged = tizenTube.copy(label = "YouTube")
 		return apps.mapNotNull { item ->
 			when (item) {
 				shortcut -> null

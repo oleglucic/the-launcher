@@ -438,7 +438,6 @@ internal class Rows(private val config: LauncherConfig, private val first: Focus
 		val as_ = config.tizenTubeAsYouTube
 		SettingRow(word(R.string.settings_show_tizentube_as_youtube), onOff(as_), hint = word(R.string.settings_youtube_s_name_logo_and)) {
 			app.thelauncher.icons.IconDatabase.tizenTubeAsYouTube = !as_
-			app.thelauncher.apps.Banners.forget(app.thelauncher.icons.IconDatabase.TIZENTUBE)
 			app.thelauncher.keys.KeyRemap.setOn(context, !as_)
 			set(LauncherConfig.KEY_YT_CAMOUFLAGE, if (as_) "off" else "on")
 		}

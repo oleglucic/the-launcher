@@ -39,6 +39,7 @@ object SetupSnapshot {
 			put("settings_button", if (c.settingsButtonPanel) "quick" else "tv")
 			put("pin", app.thelauncher.lock.PinLock.isSet(context))
 			put("hidden_apps", app.thelauncher.apps.HiddenApps.keys(context).size)
+			put("dock_apps", app.thelauncher.dock.DockStore(context).load()?.size ?: 0)
 			put("hidden_shows", app.thelauncher.progress.HiddenProgress.hiddenShows(context).size)
 			put("providers", buildJsonArray {
 				app.thelauncher.sources.Providers.ALL.filter { it.configured(c) }.forEach { add(kotlinx.serialization.json.JsonPrimitive(it.id)) }

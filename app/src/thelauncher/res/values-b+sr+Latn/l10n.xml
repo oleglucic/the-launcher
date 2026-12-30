@@ -6,6 +6,7 @@
 	<string name="allapps_app_info">o aplikaciji</string>
 	<string name="allapps_dock_is_full_replace">traka je puna. zameni…</string>
 	<string name="allapps_hold_ok_on_an_app">drži OK za pomeranje, sakrivanje ili uklanjanje</string>
+	<string name="allapps_first_into_dock">drži OK na aplikaciji da je staviš na traku</string>
 	<string name="allapps_move_in_dock">pomeri na traci</string>
 	<string name="allapps_remove_from_dock">ukloni sa trake</string>
 	<string name="allapps_uninstall">deinstaliraj</string>
@@ -360,8 +361,6 @@
 	<string name="empty_fewer_letters">probaj sa manje slova</string>
 	<string name="empty_apps_here">tvoje aplikacije su i dalje tu</string>
 	<string name="ready_getting">priprema se</string>
-	<string name="shelf_in_dock">na traci</string>
-	<string name="shelf_everything_else">sve ostalo</string>
 	<string name="versions_recommended">preporučeno</string>
 	<string name="versions_best_sound">najbolji zvuk</string>
 	<string name="versions_longer_cut">duža verzija</string>

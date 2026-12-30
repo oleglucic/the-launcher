@@ -43,12 +43,10 @@ data class IconEntry(
 	/** Large dock: multi-colour wordmarks drawn as-is instead of tinted (YouTube's play box). */
 	@DrawableRes val wordmarkOnDark: Int? = null,
 	@DrawableRes val wordmarkOnLight: Int? = null,
-	/**
-	 * Large dock, focused: the brand's own tile instead of white (Nuvio: silver logo on midnight
-	 * navy, like its banner). [focusTile] is the background gradient, [focusWordmark] the logo's.
-	 */
-	val focusTile: List<Long>? = null,
+	/** Large dock, focused: the wordmark as a gradient. */
 	val focusWordmark: List<Long>? = null,
+	/** The sign's colour beside the app's name in All apps, where the dock has none for it. */
+	val signColor: Long? = null,
 )
 
 object IconDatabase {
@@ -68,7 +66,7 @@ object IconDatabase {
 	private val youtube = IconEntry(
 		Glyph.Drawable(R.drawable.dock_glyph_youtube), R.drawable.dock_wordmark_youtube,
 		glyphSize = DpSize(16.0.dp, 11.3.dp), wordmarkHeight = 9.5.dp, dockLabel = "YouTube",
-		wordmarkOnDark = R.drawable.dock_wordmark_youtube_white, wordmarkOnLight = R.drawable.dock_wordmark_youtube_color,
+		wordmarkOnDark = R.drawable.dock_wordmark_youtube_white, wordmarkOnLight = R.drawable.dock_wordmark_youtube_color, signColor = 0xFFFF0000,
 	)
 
 	private val entries: Map<String, IconEntry> = mapOf(
@@ -101,28 +99,28 @@ object IconDatabase {
 		SETTINGS to IconEntry(Glyph.Vector(LauncherIcons.Settings), glyphSize = DpSize(17.3.dp, 17.3.dp), dockLabel = "Settings"),
 		app.thelauncher.apps.AppCatalog.QUICK_KEY to IconEntry(Glyph.Vector(LauncherIcons.Settings), glyphSize = DpSize(17.3.dp, 17.3.dp), dockLabel = "Settings"),
 		// Popular TV apps (Simple Icons, CC0): same-area sizing; where there's no wordmark the name stands beside the sign.
-		"com.netflix.ninja" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_netflix), R.drawable.dock_wordmark_netflix, wordmarkHeight = 10.dp, glyphSize = DpSize(11.1.dp, 20.2.dp)),
-		"com.amazon.amazonvideo.livingroom" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_primevideo), glyphSize = DpSize(27.1.dp, 8.3.dp), saysName = true),
-		"com.disney.disneyplus" to IconEntry(Glyph.Drawable(R.drawable.dock_wordmark_disneyplus), R.drawable.dock_wordmark_disneyplus, wordmarkHeight = 18.dp, glyphSize = DpSize(24.0.dp, 13.0.dp), dockLabel = "Disney+"),
+		"com.netflix.ninja" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_netflix), R.drawable.dock_wordmark_netflix, wordmarkHeight = 10.dp, glyphSize = DpSize(11.1.dp, 20.2.dp), signColor = 0xFFE50914),
+		"com.amazon.amazonvideo.livingroom" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_primevideo), glyphSize = DpSize(27.1.dp, 8.3.dp), saysName = true, signColor = 0xFF0578FF),
+		"com.disney.disneyplus" to IconEntry(Glyph.Drawable(R.drawable.dock_wordmark_disneyplus), R.drawable.dock_wordmark_disneyplus, wordmarkHeight = 18.dp, glyphSize = DpSize(24.0.dp, 13.0.dp), dockLabel = "Disney+", signColor = 0xFF113CCF),
 		"com.wbd.stream" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_hbomax), glyphSize = DpSize(28.7.dp, 7.8.dp), saysName = true),
 		"com.hbo.hbonow" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_hbomax), glyphSize = DpSize(28.7.dp, 7.8.dp), saysName = true),
 		"com.apple.atve.androidtv.appletv" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_appletv), glyphSize = DpSize(21.4.dp, 10.5.dp), saysName = true),
-		"com.plexapp.android" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_plex), glyphSize = DpSize(22.0.dp, 10.2.dp), saysName = true),
-		"org.jellyfin.androidtv" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_jellyfin), glyphSize = DpSize(15.0.dp, 15.0.dp)),
-		"tv.emby.embyatv" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_emby), glyphSize = DpSize(15.0.dp, 15.0.dp)),
-		"org.xbmc.kodi" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_kodi), glyphSize = DpSize(15.0.dp, 15.0.dp)),
-		"org.videolan.vlc" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_vlcmediaplayer), glyphSize = DpSize(14.1.dp, 16.0.dp)),
-		"com.stremio.one" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_stremio), glyphSize = DpSize(15.0.dp, 15.0.dp)),
-		"tv.twitch.android.app" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_twitch), glyphSize = DpSize(13.9.dp, 16.2.dp)),
-		"tv.twitch.android.viewer" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_twitch), glyphSize = DpSize(13.9.dp, 16.2.dp)),
-		"com.crunchyroll.crunchyroid" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_crunchyroll), glyphSize = DpSize(15.0.dp, 15.0.dp)),
-		"com.cbs.ott" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_paramountplus), R.drawable.dock_wordmark_paramountplus, wordmarkHeight = 15.dp, glyphSize = DpSize(16.8.dp, 13.4.dp)),
+		"com.plexapp.android" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_plex), glyphSize = DpSize(22.0.dp, 10.2.dp), saysName = true, signColor = 0xFFC98500),
+		"org.jellyfin.androidtv" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_jellyfin), glyphSize = DpSize(15.0.dp, 15.0.dp), signColor = 0xFF00A4DC),
+		"tv.emby.embyatv" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_emby), glyphSize = DpSize(15.0.dp, 15.0.dp), signColor = 0xFF52B54B),
+		"org.xbmc.kodi" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_kodi), glyphSize = DpSize(15.0.dp, 15.0.dp), signColor = 0xFF17B2E7),
+		"org.videolan.vlc" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_vlcmediaplayer), glyphSize = DpSize(14.1.dp, 16.0.dp), signColor = 0xFFE85E00),
+		"com.stremio.one" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_stremio), glyphSize = DpSize(15.0.dp, 15.0.dp), signColor = 0xFF7B5BF5),
+		"tv.twitch.android.app" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_twitch), glyphSize = DpSize(13.9.dp, 16.2.dp), signColor = 0xFF9146FF),
+		"tv.twitch.android.viewer" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_twitch), glyphSize = DpSize(13.9.dp, 16.2.dp), signColor = 0xFF9146FF),
+		"com.crunchyroll.crunchyroid" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_crunchyroll), glyphSize = DpSize(15.0.dp, 15.0.dp), signColor = 0xFFF47521),
+		"com.cbs.ott" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_paramountplus), R.drawable.dock_wordmark_paramountplus, wordmarkHeight = 15.dp, glyphSize = DpSize(16.8.dp, 13.4.dp), signColor = 0xFF0064FF),
 		"com.dazn" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_dazn), glyphSize = DpSize(15.0.dp, 15.0.dp), saysName = true),
-		"com.mubi" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_mubi), R.drawable.dock_wordmark_mubi, wordmarkHeight = 12.5.dp, glyphSize = DpSize(15.0.dp, 15.0.dp)),
-		"com.hulu.livingroomplus" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_hulu), glyphSize = DpSize(26.1.dp, 8.6.dp), saysName = true),
+		"com.mubi" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_mubi), R.drawable.dock_wordmark_mubi, wordmarkHeight = 12.5.dp, glyphSize = DpSize(15.0.dp, 15.0.dp), signColor = 0xFF001489),
+		"com.hulu.livingroomplus" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_hulu), glyphSize = DpSize(26.1.dp, 8.6.dp), saysName = true, signColor = 0xFF1CE783),
 		"com.aspiro.tidal" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_tidal), R.drawable.dock_wordmark_tidal, wordmarkHeight = 8.5.dp, glyphSize = DpSize(18.4.dp, 12.2.dp)),
-		"deezer.android.tv" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_deezer), R.drawable.dock_wordmark_deezer, wordmarkHeight = 15.dp, glyphSize = DpSize(15.0.dp, 15.0.dp)),
-		"com.soundcloud.android" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_soundcloud), glyphSize = DpSize(22.4.dp, 10.0.dp)),
+		"deezer.android.tv" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_deezer), R.drawable.dock_wordmark_deezer, wordmarkHeight = 15.dp, glyphSize = DpSize(15.0.dp, 15.0.dp), signColor = 0xFFA238FF),
+		"com.soundcloud.android" to IconEntry(Glyph.Drawable(R.drawable.dock_glyph_soundcloud), glyphSize = DpSize(22.4.dp, 10.0.dp), signColor = 0xFFFF5500),
 	)
 
 	/** Set from settings (LauncherConfig.tizenTubeAsYouTube): off → TizenTube keeps its own logo. */
