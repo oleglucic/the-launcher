@@ -1,5 +1,6 @@
 package app.thelauncher.settings
 
+import androidx.compose.ui.draw.drawBehind
 import app.thelauncher.update.Updater
 import app.thelauncher.update.UpdateLook
 import android.content.Context
@@ -107,7 +108,8 @@ internal fun SettingsScreen(
 	var last by remember { mutableStateOf(Group.ACCOUNTS) }
 	var tick by remember { mutableIntStateOf(0) }
 	val first = remember(group) { FocusRequester() }
-	val rows = remember(tick, revision, group) { Rows(config, first) { tick++ } }
+	var sizing by remember { mutableStateOf(false) }
+	val rows = remember(tick, revision, group) { Rows(config, first, { sizing = it }) { tick++ } }
 
 	BackHandler(enabled = open) { if (group != null) group = null else open = false }
 	// Another set of rows: the seat starts anew on the first one (or on the group you came from).
@@ -126,6 +128,7 @@ internal fun SettingsScreen(
 	val shown = remember(group) { androidx.compose.animation.core.Animatable(0f) }
 	LaunchedEffect(shown) { shown.animateTo(1f, androidx.compose.animation.core.tween(LauncherMotion.MenuIn, easing = LauncherMotion.EaseOut)) }
 
+	Box(Modifier.fillMaxSize()) {
 	SidePanel(open, scroll, glide, onGone = onClose) {
 		Column(Modifier.graphicsLayer { alpha = shown.value }) {
 			val now = group
@@ -158,6 +161,18 @@ internal fun SettingsScreen(
 			if (now == null) PhoneCode(qr)
 		}
 	}
+	SizeSample(sizing && open, remember(tick, revision) { config.subtitleScale })
+	}
+}
+
+/** The size as it will be in a film, at its real place. What lies under it is dimmed, so it can be read. */
+@Composable
+private fun SizeSample(shown: Boolean, scale: Float) {
+	val dim by androidx.compose.animation.core.animateFloatAsState(if (shown) 1f else 0f, androidx.compose.animation.core.tween(240), label = "sample")
+	Box(Modifier.fillMaxSize().graphicsLayer { alpha = dim }.drawBehind {
+		if (dim > 0f) drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Black.copy(alpha = 0.92f), 1f to Color.Black, startY = size.height - 190.dp.toPx()), topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - 190.dp.toPx()))
+	})
+	app.thelauncher.player.SubtitleLine(if (shown) app.thelauncher.player.LineLook(listOf(app.thelauncher.player.sample()), 0, 0, scale) else null, Modifier.fillMaxSize())
 }
 
 /** The phone page's code, small, under the groups. */
@@ -191,7 +206,7 @@ private fun SignInCode(url: String?, pin: TorBoxState.Pin?) {
 }
 
 /** The rows of every group. Made anew after each change, so everything on screen is read again. */
-internal class Rows(private val config: LauncherConfig, private val first: FocusRequester, private val changed: () -> Unit) {
+internal class Rows(private val config: LauncherConfig, private val first: FocusRequester, private val sizing: (Boolean) -> Unit, private val changed: () -> Unit) {
 	private fun word(id: Int) = L10n.tr(id)
 	private fun onOff(on: Boolean) = word(if (on) R.string.settings_on else R.string.settings_off)
 
@@ -203,9 +218,9 @@ internal class Rows(private val config: LauncherConfig, private val first: Focus
 
 	/** Steps through [values]; the first one is the default. */
 	@Composable
-	private fun Choice(key: String, title: Int, values: List<String>, hint: Int? = null, focus: FocusRequester? = null, label: (String) -> String) {
+	private fun Choice(key: String, title: Int, values: List<String>, hint: Int? = null, focus: FocusRequester? = null, onFocused: ((Boolean) -> Unit)? = null, label: (String) -> String) {
 		val now = config.raw(key)?.takeIf { it in values } ?: values.first()
-		SettingRow(word(title), label(now), hint = hint?.let(::word), focus = focus) { set(key, values[(values.indexOf(now) + 1) % values.size]) }
+		SettingRow(word(title), label(now), hint = hint?.let(::word), focus = focus, onFocused = onFocused) { set(key, values[(values.indexOf(now) + 1) % values.size]) }
 	}
 
 	@Composable
@@ -386,7 +401,7 @@ internal class Rows(private val config: LauncherConfig, private val first: Focus
 		}
 		if (config.subtitleMode != "off") {
 			Choice("subtitle_language", R.string.settings_subtitle_language, listOf("auto") + Lang.CHOICES) { audio(it) }
-			Choice("subtitle_size", R.string.settings_subtitle_size, listOf("normal", "large", "huge", "small")) { word(app.thelauncher.player.SIZES.getValue(it)) }
+			Choice("subtitle_size", R.string.settings_subtitle_size, listOf("normal", "large", "huge", "small"), onFocused = sizing) { word(app.thelauncher.player.SIZES.getValue(it)) }
 			Switch("online_subtitles", R.string.settings_online_subtitles, R.string.settings_online_subtitles_hint)
 			if (config.raw("online_subtitles") != "off") Switch("subtitle_sync", R.string.settings_subtitle_sync, R.string.settings_subtitle_sync_hint)
 		}

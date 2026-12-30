@@ -71,6 +71,25 @@ class PlayerSubtitles(private val context: Context, private val scope: Coroutine
 	var quiet by mutableStateOf(false)
 		private set
 	private var cues: List<CuesWithTiming> = emptyList()
+
+	/** What stands on the screen now. */
+	internal var lines by mutableStateOf<List<Spoken>>(emptyList())
+		private set
+	/** Pictures (PGS), or more at once than people say: the way the player itself draws them. */
+	var asFile by mutableStateOf(false)
+		private set
+	/** Captions are on in Android's own settings: that look wins. Or ours couldn't be drawn. */
+	var tvLook by mutableStateOf(context.getSystemService(android.view.accessibility.CaptioningManager::class.java)?.isEnabled == true)
+	/** Every voice looks the way it sounds. Off: every line is an ordinary one. */
+	var living by mutableStateOf(config.livingSubtitles)
+		private set
+	/** The size is being chosen: a line has to be there to see it. */
+	var sizing by mutableStateOf(false)
+	private var said: List<Heard> = emptyList()
+	private var forced = false
+	private var habit = Habit()
+	/** The last one of [cues] that was put on the screen. */
+	private var last: List<Cue>? = null
 	/** Everything found, in any language: one of them may have the right timing. */
 	private var everything: List<OnlineSubtitle> = emptyList()
 	/** Set by [SubtitleSync]: how the downloaded one has to move to fit this file. */
@@ -161,16 +180,63 @@ class PlayerSubtitles(private val context: Context, private val scope: Coroutine
 		config.set("subtitle_size", sizes[(sizes.indexOf(size) + 1) % sizes.size])
 		scale = config.subtitleScale
 	}
+	fun switchLiving() {
+		living = !living
+		config.set("living_subtitles", if (living) "on" else "off")
+		Diagnostics.count("setting:living_subtitles")
+		lines = look()
+	}
+
+	/** Decides once what each line is. */
+	private fun say(now: List<Cue>, forced: Boolean) {
+		asFile = now.any { it.text == null && it.bitmap != null } || now.size > TOGETHER
+		said = if (asFile || tvLook) emptyList() else now.mapNotNull { it.heard() }
+		this.forced = forced
+		lines = look()
+		lines.forEach { Diagnostics.count("subtitle_kind:" + it.voice.key) }
+	}
+
+	private fun look(): List<Spoken> = said.mapNotNull {
+		if (living) Voices.read(it, forced, habit.leaningMeansNothing, habit.bracketsMeanNothing) else Voices.calm(it)
+	}
+
+	private fun silence() { last = null; if (said.isNotEmpty() || asFile) say(emptyList(), false) }
+
+	/** Shows what belongs to [positionMs] and says how long to wait before asking again. */
+	fun follow(positionMs: Long): Long {
+		val now = at(positionMs)
+		if (now !== last) { last = now; say(now, false) }
+		val us = place(positionMs)
+		val next = following(us)?.startTimeUs ?: Long.MAX_VALUE
+		val end = current(us)?.endTimeUs?.takeIf { it != C.TIME_UNSET && it > us } ?: Long.MAX_VALUE
+		return ((minOf(next, end) - us) / 1000).coerceIn(16, 100)
+	}
+
+	/** For tests over adb: these lines, over whatever plays. */
+	fun test(session: PlayerSession, text: String) {
+		cues = SubripParser().let { p -> buildList<CuesWithTiming> { p.parse(text.toByteArray(), SubtitleParser.OutputOptions.allCues()) { add(it) } }.sortedBy { it.startTimeUs } }
+		learn()
+		shown = OnlineSubtitle("", "en", "test", exact = true)
+		file(session, null)
+	}
+
+	/** The whole file is there: how it is used to write is known before the first line. */
+	private fun learn() { habit = Habit().also { h -> cues.forEach { c -> c.cues.forEach { it.heard()?.let(h::add) } } } }
+
 	val size: String get() = config.raw("subtitle_size")?.takeIf { it in LauncherConfig.SUBTITLE_SIZES } ?: "normal"
 
 	/** What to draw at [positionMs]. */
 	fun at(positionMs: Long): List<Cue> {
-		val us = ((positionMs - offsetMs - autoMs) / ratio * 1000).toLong()
-		val list = cues
-		val found = list.binarySearch { if (it.startTimeUs <= us) -1 else 1 }
-		val cue = list.getOrNull(-found - 2) ?: return emptyList()
+		val us = place(positionMs)
+		val cue = current(us) ?: return emptyList()
 		return if (cue.endTimeUs == C.TIME_UNSET || us < cue.endTimeUs) cue.cues else emptyList()
 	}
+
+	private fun place(positionMs: Long) = ((positionMs - offsetMs - autoMs) / ratio * 1000).toLong()
+	/** The first one that starts after [us] is at this place or behind it. */
+	private fun after(us: Long) = -cues.binarySearch { if (it.startTimeUs <= us) -1 else 1 } - 1
+	private fun current(us: Long) = cues.getOrNull(after(us) - 1)
+	private fun following(us: Long) = cues.getOrNull(after(us))
 
 	/** The best of the file's own in the first of [languages] it has. [single]: also lines only for foreign parts. */
 	private fun inFile(tracks: Tracks, languages: List<String>, single: Boolean = false): TrackSelectionOverride? = languages.firstNotNullOfOrNull { l ->
@@ -186,6 +252,7 @@ class PlayerSubtitles(private val context: Context, private val scope: Coroutine
 	/** null: nothing from the file, except "forced" lines (a foreign sentence in the film) when subtitles aren't off. */
 	private fun file(session: PlayerSession, override: TrackSelectionOverride?, unseen: Boolean = false) {
 		quiet = unseen
+		if (shown == null) { habit = Habit(); silence() }
 		val p = session.player ?: return
 		p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
 			.clearOverridesOfType(C.TRACK_TYPE_TEXT)
@@ -218,6 +285,8 @@ class PlayerSubtitles(private val context: Context, private val scope: Coroutine
 		val parsed = read(subtitle)
 		if (parsed.isEmpty()) error("empty")
 		cues = parsed
+		learn()
+		silence()
 		offsetMs = 0
 		autoMs = 0
 		ratio = 1.0
@@ -271,6 +340,10 @@ class PlayerSubtitles(private val context: Context, private val scope: Coroutine
 
 	/** Lines of the file's own subtitles, at the moment they appear. */
 	fun heard(session: PlayerSession, group: CueGroup) {
+		if (!quiet && shown == null) {
+			group.cues.forEach { c -> c.heard()?.let(habit::add) }
+			say(group.cues, session.tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_TEXT && it.isSelected }?.let { g -> (0 until g.length).firstOrNull(g::isTrackSelected)?.let { TrackNames.forced(g.getTrackFormat(it)) } } == true)
+		}
 		// Right after a jump a line appears in the middle: that's not when it started.
 		if (!quiet || group.cues.isEmpty() || session.sinceSeek < 1_500) return
 		heard += group.presentationTimeUs / 1000
@@ -299,6 +372,8 @@ class PlayerSubtitles(private val context: Context, private val scope: Coroutine
 
 	private companion object {
 		const val LOOK_AFTER_MS = 4_000L
+		/** More lines than this at once are drawn letters and signs of a file with its own design. */
+		const val TOGETHER = 4
 		const val HEARD_ENOUGH = 60
 		const val OFF = "off"
 	}

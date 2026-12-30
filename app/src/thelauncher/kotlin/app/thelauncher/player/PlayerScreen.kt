@@ -1,5 +1,6 @@
 package app.thelauncher.player
 
+import androidx.compose.ui.focus.onFocusChanged
 import app.thelauncher.designsystem.component.Sunlight
 import kotlin.math.sin
 import kotlin.math.roundToInt
@@ -137,6 +138,8 @@ interface PlayerActions {
 fun PlayerScreen(session: PlayerSession?, subtitles: PlayerSubtitles?, ui: PlayerUi, message: String?, actions: PlayerActions) {
 	val scale = subtitles?.scale ?: 1f
 	val quiet = subtitles?.quiet == true
+	/** Android's own caption look, or subtitles that are pictures: drawn by the player's layer. */
+	val byPlayer = subtitles?.tvLook == true || subtitles?.asFile == true
 	var view by remember { mutableStateOf<PlayerView?>(null) }
 	/** The layer for subtitles that aren't in the film's own file. */
 	var lines by remember { mutableStateOf<SubtitleView?>(null) }
@@ -156,7 +159,7 @@ fun PlayerScreen(session: PlayerSession?, subtitles: PlayerSubtitles?, ui: Playe
 			update = {
 				it.player = session?.player
 				it.subtitleView?.size(scale)
-				it.subtitleView?.visibility = if (quiet) android.view.View.INVISIBLE else android.view.View.VISIBLE
+				it.subtitleView?.visibility = if (quiet || !byPlayer) android.view.View.INVISIBLE else android.view.View.VISIBLE
 			},
 			onRelease = { it.player = null },
 			modifier = Modifier.fillMaxSize(),
@@ -179,7 +182,11 @@ fun PlayerScreen(session: PlayerSession?, subtitles: PlayerSubtitles?, ui: Playe
 			val surface = (view?.videoSurfaceView as? android.view.SurfaceView)?.holder?.surface ?: return@LaunchedEffect
 			runCatching { surface.setFrameRate(rate, android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE, android.view.Surface.CHANGE_FRAME_RATE_ALWAYS) }
 		}
-		if (session != null && subtitles?.shown != null) {
+		if (session != null && subtitles?.shown != null && !subtitles.tvLook) {
+			LaunchedEffect(session, subtitles, subtitles.shown) { while (true) delay(subtitles.follow(session.position)) }
+		}
+		if (session != null && subtitles != null && !subtitles.tvLook) Said(session, subtitles, ui, raise)
+		if (session != null && subtitles?.shown != null && subtitles.tvLook) {
 			AndroidView(
 				factory = { SubtitleView(it).apply { look(); lines = this } },
 				update = { it.size(scale) },
@@ -256,16 +263,38 @@ fun PlayerScreen(session: PlayerSession?, subtitles: PlayerSubtitles?, ui: Playe
 /** Room for the timeline and its buttons, less the room there always is below subtitles. */
 private val SubtitlesUp = 84.dp
 
-/** White letters with a thin dark edge, as on the big services; the TV's own caption style when one is switched on. */
+/** The line, wherever it comes from. Beside the subtitle panel while that is open, so a change is seen at once. */
+@Composable
+private fun Said(session: PlayerSession, subtitles: PlayerSubtitles, ui: PlayerUi, raise: Float) {
+	val hdr = remember(session.tracks) {
+		session.tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }?.let { g -> (0 until g.length).firstOrNull(g::isTrackSelected)?.let { g.getTrackFormat(it).colorInfo?.colorTransfer } }
+			.let { it == C.COLOR_TRANSFER_ST2084 || it == C.COLOR_TRANSFER_HLG }
+	}
+	val lines = subtitles.lines.ifEmpty { if (subtitles.sizing) listOf(sample()) else emptyList() }
+	val look = if (lines.isEmpty()) null else LineLook(
+		lines, 0, 0, subtitles.scale, hdr,
+		taken = if (ui.menu == TrackMenu.Subtitles) PANEL_TAKES else 0f,
+		aspect = if (lines.any { it.place != null }) session.player?.videoSize?.let { v -> if (v.height > 0) v.width * v.pixelWidthHeightRatio / v.height else 0f } ?: 0f else 0f,
+	)
+	SubtitleLine(look, Modifier.fillMaxSize(), if (ui.visible) raise else 0f, onFail = { subtitles.tvLook = true })
+}
+
+/** Stands there while the size is chosen and nobody speaks. */
+internal fun sample() = Spoken(Voice.SAY, listOf(listOf(Bit(L10n.tr(R.string.subtitle_size_sample)))))
+
+/** The panel and what is kept free around it. */
+private const val PANEL_TAKES = 384f
+
+/** For what the player draws itself: light letters with a dark shadow; the TV's own caption style when one is switched on. */
 @OptIn(UnstableApi::class)
 private fun SubtitleView.look() {
 	if (context.getSystemService(CaptioningManager::class.java)?.isEnabled == true) return setUserDefaultStyle()
 	val letters = runCatching {
-		val font = Font.Builder(resources, R.font.instrument_sans).setFontVariationSettings("'wght' 600").setWeight(600).build()
+		val font = Font.Builder(resources, R.font.instrument_sans).setFontVariationSettings("'wght' 500").setWeight(500).build()
 		// Only Latin letters inside: the TV's own font for all others.
 		Typeface.CustomFallbackBuilder(FontFamily.Builder(font).build()).setSystemFallback("sans-serif").build()
 	}.getOrNull()
-	setStyle(CaptionStyleCompat(AndroidColor.WHITE, AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, AndroidColor.argb(210, 0, 0, 0), letters))
+	setStyle(CaptionStyleCompat(AndroidColor.rgb(0xEB, 0xEB, 0xEB), AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW, AndroidColor.BLACK, letters))
 }
 
 /** On top of the size set in the TV's caption settings. */
@@ -672,7 +701,11 @@ private fun SubtitleLanguages(session: PlayerSession, subtitles: PlayerSubtitles
 	if (rest.isNotEmpty() && !others) TrackRow(L10n.tr(R.string.player_other_languages), false, Modifier) { others = true }
 	if (others) rest.forEachIndexed { i, (language, name) -> row(language, name, if (i == 0) Modifier.focusRequester(firstOther) else Modifier) }
 	Spacer(Modifier.height(10.dp))
-	TrackRow(L10n.tr(R.string.player_subtitle_size, L10n.tr(SIZES.getValue(subtitles.size))), false, Modifier) { subtitles.nextSize() }
+	TrackRow(L10n.tr(R.string.player_subtitle_size, L10n.tr(SIZES.getValue(subtitles.size))), false, Modifier.onFocusChanged { subtitles.sizing = it.hasFocus }) { subtitles.nextSize() }
+	DisposableEffect(subtitles) { onDispose { subtitles.sizing = false } }
+	if (!subtitles.tvLook) TrackRow(
+		L10n.tr(R.string.living_subtitles), false, Modifier, listOf(L10n.tr(if (subtitles.living) R.string.settings_on else R.string.settings_off)), detail = L10n.tr(R.string.living_subtitles_hint),
+	) { subtitles.switchLiving() }
 	if (all.isNotEmpty()) Heading(R.string.player_versions_hint)
 }
 

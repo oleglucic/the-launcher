@@ -571,8 +571,9 @@ internal fun SeatRow(focus: FocusRequester?, onClick: () -> Unit, content: @Comp
 
 /** Name on the left, how it is set on the right; OK changes it. What it's for unfolds underneath on the seat. */
 @Composable
-internal fun SettingRow(title: String, value: String, hint: String? = null, focus: FocusRequester? = null, onClick: () -> Unit) {
+internal fun SettingRow(title: String, value: String, hint: String? = null, focus: FocusRequester? = null, onFocused: ((Boolean) -> Unit)? = null, onClick: () -> Unit) {
 	SeatRow(focus, onClick) { ink, on ->
+		if (onFocused != null) androidx.compose.runtime.DisposableEffect(on) { onFocused(on); onDispose { onFocused(false) } }
 		Column(Modifier.fillMaxWidth()) {
 			Row(Modifier.fillMaxWidth().heightIn(min = LauncherSpacing.RowHeight), verticalAlignment = Alignment.CenterVertically) {
 				BasicText(title, Modifier.weight(1f).padding(end = LauncherSpacing.Medium), style = LauncherType.Body, color = { ink(1f) })
