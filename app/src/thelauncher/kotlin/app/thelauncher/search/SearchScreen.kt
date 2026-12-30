@@ -271,14 +271,15 @@ private fun SignKey(sign: ImageVector, name: String, onClick: () -> Unit) {
 /** A sign over the first letter with its name beside it: half of the letters' width, or all of it when it stands alone. */
 @Composable
 private fun NamedKey(sign: ImageVector, name: String, width: Dp, onClick: () -> Unit) {
+	val alone = width > 120.dp // as wide as the letters: its name stands in the middle
 	val source = remember { MutableInteractionSource() }
 	val progress by animateFocus(source)
 	Row(
 		Modifier.size(width, 34.dp)
 			.drawBehind { drawRoundRect(LauncherColors.White.copy(alpha = progress), cornerRadius = CornerRadius(LauncherRadius.Button.toPx())) }
 			.tvClickable(source, onClick = onClick)
-			.padding(start = 11.dp),
-		horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically,
+			.padding(start = if (alone) 0.dp else 11.dp),
+		horizontalArrangement = if (alone) Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally) else Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically,
 	) {
 		Image(sign, null, Modifier.size(18.dp), colorFilter = ColorFilter.tint(lerp(LauncherColors.TextPrimary, LauncherColors.OnFocus, progress)))
 		BasicText(name, style = LauncherType.Button, maxLines = 1, color = { lerp(LauncherColors.TextPrimary, LauncherColors.OnFocus, progress) })
