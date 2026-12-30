@@ -376,7 +376,8 @@ fun AllAppsScreen(
 	) {
 		Head(
 			hint = when { shown.isEmpty() -> R.string.allapps_first_into_dock; !held -> R.string.allapps_hold_ok_on_an_app; else -> null },
-			Modifier.graphicsLayer { alpha = seen(null) },
+			// Its texts stand below their own box: a layer as big as the box would cut them off.
+			Modifier.graphicsLayer { alpha = seen(null); compositingStrategy = CompositingStrategy.ModulateAlpha },
 		)
 		// Below the dock in order, so an app on its way up is above the names.
 		Box(Modifier.offset(y = namesTop - AboveNames).fillMaxWidth().height(540.dp - namesTop + AboveNames).clipToBounds()) {
