@@ -348,6 +348,7 @@ The hero adapts to the apps installed on each TV:
 - Mixed across services, weighted by what's installed; a service's catalog disappears when its app does.
 
 ## Profiles on the remote's Account button (noted 2026-12-17)
+**Being built since 2026-12-30: `ACCOUNTS.md`.**
 Google TV remotes have an Account/profile button: use it to switch launcher profiles (dock, hero
 sources, guest vs. owner, kids). Pairs with hotel mode.
 
@@ -440,6 +441,7 @@ episode highlighted it's an empty gap: it should close, and open smoothly when a
 - Also closed while a season is being chosen above the row.
 
 ## Account id: settings saved and synced between TVs (asked 2026-12-23)
+**Being built since 2026-12-30: `ACCOUNTS.md`.**
 A kind of account that is only an id (a UID, no email or password needed): the setup is saved online under
 it and every TV connected to the id gets it, and later changes too. Builds on "Copy setup to another TV"
 (the same export/import) and on the Cloudflare Worker + D1 we already have for reports.
