@@ -37,7 +37,9 @@ object LauncherType {
 	val WeatherCondition = Date
 
 	// Titles: the logo's letters, bold and tight
-	val ScreenTitle = title(26, 31) // "all apps"
+	val ScreenTitle = title(26, 31)
+	val PageTitle = title(30, 30) // "all apps"
+	val AppName = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.SemiBold, fontSize = 22.5.sp, letterSpacing = (-0.03).em)
 	val HeroTitle = title(41, 45) // fallback when no title logo
 	val TrackTitle = title(48, 53) // now playing
 	val PanelTitle = title(24, 29) // empty screens, "getting it ready"

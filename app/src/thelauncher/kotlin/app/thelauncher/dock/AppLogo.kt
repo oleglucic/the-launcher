@@ -1,14 +1,14 @@
 package app.thelauncher.dock
 
+import app.thelauncher.icons.IconEntry
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -18,18 +18,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.input.key.key
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.thelauncher.designsystem.LauncherColors
-import app.thelauncher.designsystem.LauncherShapes
 import app.thelauncher.designsystem.LauncherType
 import app.thelauncher.icons.Glyph
-import app.thelauncher.designsystem.component.Tile
-import app.thelauncher.icons.IconDatabase
-import nl.ndat.tvlauncher.R
 
 /** An app's own logo, [rest]ing in white and in its colours (or black) with the focus. [scale]: 1 is a 30 high pill. */
 @Composable
@@ -88,37 +82,18 @@ internal fun AppLogo(app: DockApp, progress: Float, scale: Float, rest: Color = 
 	}
 }
 
-/**
- * Art for items without a TV banner (HDMI inputs, apps without one). Known brands get a brand
- * tile (Move: its red-orange gradient with the white wordmark), others our monochrome glyph.
- */
+/** An app's sign alone, at most [high] and [wide], beside its name: white, or in its colours with [progress]. */
 @Composable
-fun BrandOrGlyphTile(key: String, modifier: Modifier = Modifier) {
-	val entry = IconDatabase[key]
-	if (key == IconDatabase.MOVE_INPUT || key == IconDatabase.MOVE) {
-		Box(
-			modifier
-				.fillMaxSize()
-				.background(Brush.linearGradient(listOf(Color(0xFFC4122F), Color(0xFFF26A21))), LauncherShapes.Card),
-			contentAlignment = Alignment.Center,
-		) {
-			Image(
-				painterResource(R.drawable.dock_wordmark_move),
-				"MOVE",
-				Modifier.height(26.dp),
-				contentScale = ContentScale.FillHeight,
-				colorFilter = ColorFilter.tint(Color.White),
-			)
-		}
-		return
-	}
-	val tint = ColorFilter.tint(LauncherColors.TextPrimary.copy(alpha = 0.85f))
-	Tile(modifier.fillMaxSize()) {
-		val center = Modifier.align(Alignment.Center).size(34.dp)
-		when (val g = entry?.glyph) {
-			is Glyph.Drawable -> Image(painterResource(g.resId), null, center, contentScale = ContentScale.Fit, colorFilter = tint)
-			is Glyph.Vector -> Image(g.image, null, center, contentScale = ContentScale.Fit, colorFilter = tint)
-			null -> Image(painterResource(R.drawable.ic_hdmi), null, center, contentScale = ContentScale.Fit, colorFilter = tint)
-		}
+internal fun AppSign(entry: IconEntry, progress: Float, high: Dp, wide: Dp, modifier: Modifier = Modifier) {
+	val shape = entry.glyphSize
+	val by = minOf(high / shape.height, wide / shape.width)
+	val tint = ColorFilter.tint(lerp(Color.White, signColor(entry.signColor ?: entry.brandColor), progress))
+	val size = modifier.size(shape.width * by, shape.height * by)
+	when (val g = entry.glyph) {
+		is Glyph.Drawable -> Image(painterResource(g.resId), null, size, contentScale = ContentScale.Fit, colorFilter = tint)
+		is Glyph.Vector -> Image(g.image, null, size, contentScale = ContentScale.Fit, colorFilter = tint)
 	}
 }
+
+/** A colour that can hardly be seen on white (less than 3 : 1) is drawn black. */
+internal fun signColor(brand: Long?): Color = brand?.let { Color(it) }?.takeIf { 1.05f / (it.luminance() + 0.05f) >= 3f } ?: Color.Black

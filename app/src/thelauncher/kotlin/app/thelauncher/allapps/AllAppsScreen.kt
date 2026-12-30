@@ -1,104 +1,99 @@
 package app.thelauncher.allapps
 
-import androidx.compose.foundation.layout.wrapContentHeight
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import app.thelauncher.apps.Banners
 import app.thelauncher.apps.HiddenApps
 import app.thelauncher.apps.LauncherItem
+import app.thelauncher.config.LauncherConfig
 import app.thelauncher.designsystem.L10n
 import app.thelauncher.designsystem.LauncherColors
 import app.thelauncher.designsystem.LauncherMotion
 import app.thelauncher.designsystem.LauncherRadius
-import app.thelauncher.designsystem.LauncherShapes
 import app.thelauncher.designsystem.LauncherSpacing
 import app.thelauncher.designsystem.LauncherType
-import app.thelauncher.designsystem.component.aboveOthers
+import app.thelauncher.designsystem.clockText
 import app.thelauncher.designsystem.component.animateFocus
-import app.thelauncher.designsystem.component.isFreshSelectDown
 import app.thelauncher.designsystem.component.launcherFocus
 import app.thelauncher.designsystem.component.tvClickable
+import app.thelauncher.designsystem.rememberMinute
 import app.thelauncher.diag.Diagnostics
-import app.thelauncher.dock.AppLogo
+import app.thelauncher.dock.AppSign
 import app.thelauncher.dock.DockApp
+import app.thelauncher.dock.DockLine
+import app.thelauncher.dock.DockPage
 import app.thelauncher.dock.DockStore
 import app.thelauncher.dock.toDockApp
+import app.thelauncher.home.requestWithRetry
 import app.thelauncher.icons.IconDatabase
+import app.thelauncher.icons.IconEntry
 import app.thelauncher.lock.PinLock
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import nl.ndat.tvlauncher.R
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlin.math.roundToInt
 
 /** What the All apps screen can ask Home to do. */
 interface AllAppsActions {
 	fun open(item: LauncherItem)
-	fun addToDock(key: String, replacing: String? = null)
-	fun removeFromDock(key: String)
 	fun setDockOrder(keys: List<String>)
 	fun appInfo(item: LauncherItem)
 	fun uninstall(item: LauncherItem)
@@ -106,49 +101,108 @@ interface AllAppsActions {
 	fun close()
 }
 
-private const val COLUMNS = 7
-private const val ON_SHELF = 5
-private val ShelfGap = 16.dp
-private val SmallGap = 8.dp
-/** The screen less its margins. */
-private val Wide = 960.dp - LauncherSpacing.SafeHorizontal * 2
+private val Edge = LauncherSpacing.SafeHorizontal
+private val DockTop = 110.dp // the middle of its seats at 134
+private val LineTop = 174.dp
+/** The first name's seat, and without a dock. */
+private val NamesTop = 201.dp
+private val NamesAlone = 178.dp
+/** Above the names: room for the seat's light, and nothing of the row that went up. */
+private val AboveNames = 15.dp
+private val ColumnStep = 223.dp
+private val RowStep = 57.dp
+private val NameHigh = 45.dp
+private val NamePad = 13.5.dp
+private val NameMax = 174.dp
 
-/** An app on its way: its tile goes to the middle until the app covers it. */
-private class Opening(val item: LauncherItem, val from: Rect, val small: Boolean)
+/** What the dock calls back, always the newest. */
+private class Latest {
+	var open: (DockApp) -> Unit = {}
+	var menu: @Composable (String) -> Unit = {}
+}
+
+/** One name below the line. */
+private class Below(val item: LauncherItem, val shown: ShownName, val icon: IconEntry?)
 
 /**
- * All apps as a shelf: the dock's own apps stand large on the horizon, everything else is smaller
- * below. Logos rest in white; only the app with the focus shows its colours. Hold OK (or Menu) for
- * options. Up from the first row closes.
+ * All apps: Home goes on. The dock stands on its line exactly as on Home, everything else is only names
+ * under it, and an app's logo joins its name with the focus. Hold OK (or Menu) for options. No picture
+ * is loaded here.
  */
 @Composable
 fun AllAppsScreen(
 	items: List<LauncherItem>,
 	dock: List<DockApp>,
+	playStationOn: Boolean,
+	/** False while Home covers it. */
+	open: Boolean,
 	actions: AllAppsActions,
 	firstFocus: FocusRequester,
 	modifier: Modifier = Modifier,
 ) {
 	val context = LocalContext.current
+	val density = LocalDensity.current
+	val scope = rememberCoroutineScope()
 	val byKey = remember(items) { items.associateBy { it.key } }
-	// As they stand on Home: the first app of the dock on the far right.
-	val dockKeys = remember(dock, byKey) { dock.map { it.key }.filter { it in byKey }.asReversed().toList() }
-	// HDMI inputs live in Quick settings; here only the ones in the dock (Move).
-	val others = remember(items, dockKeys) { items.filter { it.key !in dockKeys && !it.isInput }.sortedBy { it.label.lowercase() } }
 
-	var menuFor by remember { mutableStateOf<String?>(null) }
-	var replacing by remember { mutableStateOf(false) }
-	/** The app that's lifted off the shelf, and the order while it is. */
+	/** The app that's lifted, and the dock's order while it is and until Home has taken it over. */
 	var moving by remember { mutableStateOf<String?>(null) }
 	var order by remember { mutableStateOf<List<String>?>(null) }
-	val shown = order?.takeIf { it.size == dockKeys.size && it.containsAll(dockKeys) } ?: dockKeys
-	LaunchedEffect(dockKeys) { if (moving == null) order = null }
-	/** Just put on the shelf: the focus follows it there. */
-	var arrived by remember { mutableStateOf<String?>(null) }
-	/** True while the focus is in the row that Up leaves. Not a state: nothing is drawn from it. */
-	val top = remember { booleanArrayOf(true) }
+	LaunchedEffect(dock) { if (moving == null) order = null }
+	val shown = remember(dock, order, byKey) {
+		val here = dock.associateBy { it.key }
+		order?.mapNotNull { here[it] ?: byKey[it]?.toDockApp() } ?: dock
+	}
+	// HDMI inputs live in Quick settings; here only the ones in the dock.
+	val below = remember(items, shown) { below(items, shown) }
+	val rows = (below.size + COLUMNS - 1) / COLUMNS
+	val fit = if (shown.isEmpty()) 6 else 5
+	val namesTop = if (shown.isEmpty()) NamesAlone else NamesTop
 
-	var opening by remember { mutableStateOf<Opening?>(null) }
+	val requesters = remember { HashMap<String, FocusRequester>() }
+	fun requester(key: String) = requesters.getOrPut(key) { FocusRequester() }
+	/** Where everything stands. Not states: read when a key comes. */
+	val at = remember { HashMap<String, LayoutCoordinates>() }
+	val focused = remember { arrayOfNulls<String>(1) }
+	/** Gets the focus as soon as it's there. */
+	var wanted by remember { mutableStateOf<String?>(null) }
+	LaunchedEffect(wanted, shown, below) { wanted?.let { requestWithRetry(requester(it)); wanted = null } }
+
+	var topRow by remember { mutableIntStateOf(0) }
+	val scrolled = animateFloatAsState(with(density) { (RowStep * topRow).toPx() }, tween(LauncherMotion.ScreenSlide, easing = LauncherMotion.EaseOut), label = "names")
+
+	val menuFor = remember { mutableStateOf<String?>(null) }
+	var replacing by remember { mutableStateOf(false) }
+	var opening by remember { mutableStateOf<String?>(null) }
+	/** Asked to go; the system asks once more, so it may well stay. */
+	val leaving = remember { arrayOfNulls<String>(1) }
+
+	// Someone has held OK once: the hint has done its work.
+	val config = remember { LauncherConfig(context) }
+	var held by remember { mutableStateOf(config.raw(LauncherConfig.KEY_APPS_HELD) != null) }
+
+	// Lifted: everything else steps back. Opening: everything else goes dark.
+	var lifted by remember { mutableStateOf<String?>(null) }
+	val back = animateFloatAsState(if (moving != null) 0.3f else 1f, tween(LauncherMotion.FocusIn, easing = LauncherMotion.EaseOut), label = "back")
+	val dark = remember { Animatable(0f) }
+	fun seen(key: String?) = (if (key != null && key == lifted) 1f else back.value) * (if (key != null && key == opening) 1f else 1f - dark.value)
+
+	// On its way up into the dock, or down again.
+	var rising by remember { mutableStateOf<String?>(null) }
+	var riseFrom by remember { mutableStateOf(Offset.Zero) }
+	var riseTo by remember { mutableStateOf<Offset?>(null) }
+	val rise = remember { Animatable(0f) }
+	val comesFrom = remember { HashMap<String, Offset>() }
+	fun place(key: String) = at[key]?.takeIf { it.isAttached }?.positionInRoot()
+	fun goesDown(key: String) { place(key)?.let { comesFrom[key] = it } }
+
+	LaunchedEffect(opening) {
+		if (opening == null) { dark.snapTo(0f); return@LaunchedEffect }
+		dark.animateTo(1f, tween(280))
+		delay(8_000)
+		Diagnostics.count("app_open_slow")
+		opening = null
+	}
 	val lifecycle = LocalLifecycleOwner.current.lifecycle
 	DisposableEffect(lifecycle) {
 		// Covered by the app, or back from it.
@@ -156,52 +210,149 @@ fun AllAppsScreen(
 		lifecycle.addObserver(watch)
 		onDispose { lifecycle.removeObserver(watch) }
 	}
-	fun open(item: LauncherItem, from: Rect?, small: Boolean) {
+
+	fun start(item: LauncherItem) {
 		actions.open(item)
+		Diagnostics.count(if (shown.any { it.key == item.key }) "allapps_from:dock" else "allapps_from:names")
 		// Our own panels open over Home, they don't cover it.
-		if (from != null && item.launchIntent.component?.packageName != context.packageName) opening = Opening(item, from, small)
+		if (item.launchIntent.component?.packageName != context.packageName) opening = item.key
+	}
+	fun askMenu(key: String) {
+		replacing = false
+		menuFor.value = key
+		Diagnostics.count("allapps_menu")
+		if (!held) { held = true; config.set(LauncherConfig.KEY_APPS_HELD, "done") }
+	}
+	fun lift(key: String, inOrder: List<String>) {
+		order = inOrder
+		lifted = key
+		moving = key
+	}
+	/** Set down where it is, or back to where it was. */
+	fun setDown(keep: Boolean) {
+		val key = moving ?: return
+		moving = null
+		if (keep) {
+			order?.let(actions::setDockOrder)
+			if (order == dock.map { it.key }) order = null
+		} else {
+			if (dock.none { it.key == key }) { goesDown(key); wanted = key }
+			order = null
+			Diagnostics.count("allapps_lift_back")
+		}
+	}
+	// Home was pressed, or an app came: nothing stays half done.
+	LaunchedEffect(open) { if (!open) { menuFor.value = null; replacing = false; opening = null; if (moving != null) { moving = null; order = null }; topRow = 0 } }
+
+	val lists = remember { arrayOf(emptyList<String>()) }
+	LaunchedEffect(shown, below) {
+		val now = shown.asReversed().map { it.key } + below.map { it.item.key }
+		val gone = leaving[0]
+		if (gone != null && gone !in now) { leaving[0] = null; if (open) wanted = beside(lists[0], gone) }
+		lists[0] = now
+		at.keys.retainAll(now.toSet())
+		topRow = topRow.coerceIn(0, maxOf(0, rows - fit))
 	}
 
 	@Composable
-	fun Menu(item: LauncherItem, size: DpSize) {
-		if (menuFor != item.key) return
-		val inDock = item.key in dockKeys
-		val dismiss = { menuFor = null; replacing = false }
-		if (replacing) AppMenu(
-			title = L10n.tr(R.string.allapps_dock_is_full_replace),
-			entries = dock.map { d -> MenuEntry(d.label) { dismiss(); actions.addToDock(item.key, replacing = d.key); arrived = item.key } },
-			onDismiss = dismiss,
-			joined = size,
-		) else AppMenu(
-			title = null,
-			entries = buildList {
+	fun Menu(key: String) {
+		if (menuFor.value != key) return
+		val item = byKey[key] ?: return
+		val inDock = shown.any { it.key == key }
+		val size = remember { at[key]?.takeIf { it.isAttached }?.size?.let { with(density) { DpSize(it.width.toDp(), it.height.toDp()) } } }
+		val dismiss = { menuFor.value = null; replacing = false }
+		val keys = shown.map { it.key }
+		// The second question is a menu of its own, which unfolds again.
+		key(replacing) { AppMenu(
+			title = if (replacing) L10n.tr(R.string.allapps_dock_is_full_replace) else null,
+			entries = if (replacing) shown.map { d ->
+				MenuEntry(d.label) {
+					dismiss()
+					Diagnostics.count("allapps_replace")
+					goesDown(d.key)
+					order = keys.map { if (it == d.key) key else it }.also(actions::setDockOrder)
+					wanted = key
+				}
+			} else buildList {
 				fun entry(text: Int, action: () -> Unit) = add(MenuEntry(L10n.tr(text)) { dismiss(); action() })
 				if (inDock) {
-					if (dockKeys.size > 1) entry(R.string.allapps_move_in_dock) { order = dockKeys; moving = item.key; Diagnostics.count("shelf_move") }
+					if (shown.size > 1) entry(R.string.allapps_move_in_dock) { lift(key, keys); Diagnostics.count("allapps_move") }
 					entry(R.string.allapps_remove_from_dock) {
-						// The seat stays on the shelf, on the neighbour.
-						arrived = beside(dockKeys, item.key)
-						actions.removeFromDock(item.key)
+						Diagnostics.count("allapps_remove")
+						goesDown(key)
+						// The seat stays in the dock, on the neighbour.
+						wanted = beside(keys.asReversed(), key) ?: key
+						order = (keys - key).also(actions::setDockOrder)
 					}
-				} else add(MenuEntry(L10n.tr(R.string.allapps_add_to_dock)) {
-					if (dock.size >= DockStore.MAX_APPS) replacing = true
-					else {
-						// It goes up onto the shelf, still lifted, so its place can be chosen at once.
-						dismiss()
-						actions.addToDock(item.key)
-						order = listOf(item.key) + dockKeys
-						moving = item.key
-						arrived = item.key
-						Diagnostics.count("shelf_add")
+				} else if (shown.size >= DockStore.MAX_APPS) add(MenuEntry(L10n.tr(R.string.allapps_add_to_dock)) { replacing = true })
+				else entry(R.string.allapps_add_to_dock) {
+					// It goes up and stays lifted, so its place can be chosen at once. Nothing is kept until it's set down.
+					Diagnostics.count("allapps_add")
+					riseFrom = place(key) ?: Offset.Zero
+					scope.launch {
+						rise.snapTo(1f)
+						riseTo = null
+						rising = key
+						lift(key, keys + key)
+						wanted = key
+						rise.animateTo(0f, tween(280, easing = LauncherMotion.EaseOut))
+						rising = null
 					}
-				})
+				}
 				if (item.packageName != null) entry(R.string.allapps_app_info) { actions.appInfo(item) }
 				val locked = PinLock.isSet(context)
-				if (!locked && HiddenApps.canHide(item.key)) entry(R.string.allapps_hide) { arrived = beside(if (inDock) dockKeys else others.map { it.key }, item.key); actions.hide(item) }
-				if (!locked && !item.isInput && !item.isSystemApp) entry(R.string.allapps_uninstall) { actions.uninstall(item) }
+				if (!locked && HiddenApps.canHide(key)) entry(R.string.allapps_hide) {
+					wanted = beside(if (inDock) keys.asReversed() else below.map { it.item.key }, key)
+					actions.hide(item)
+				}
+				if (!locked && !item.isInput && !item.isSystemApp) entry(R.string.allapps_uninstall) { leaving[0] = key; actions.uninstall(item) }
 			},
 			onDismiss = dismiss,
 			joined = size,
+			scale = LauncherMotion.DockFocusScale,
+			corner = LauncherRadius.Button,
+		) }
+	}
+
+	/** Where an arrow leads from [key]; null: nowhere. */
+	fun next(key: String, code: Int): String? {
+		val inDock = shown.asReversed().map { it.key }
+		val i = inDock.indexOf(key)
+		fun nearest(keys: List<String>): String? {
+			val me = at[key]?.takeIf { it.isAttached } ?: return keys.firstOrNull()
+			return nearest(me.positionInRoot().x + me.size.width / 2f, keys.map { k ->
+				at[k]?.takeIf { it.isAttached }?.let { val x = it.positionInRoot().x; x..x + it.size.width } ?: (Float.MAX_VALUE..Float.MAX_VALUE)
+			})?.let(keys::get)
+		}
+		if (i >= 0) return when (code) {
+			KeyEvent.KEYCODE_DPAD_LEFT -> inDock.getOrNull(i - 1)
+			KeyEvent.KEYCODE_DPAD_RIGHT -> inDock.getOrNull(i + 1)
+			KeyEvent.KEYCODE_DPAD_DOWN -> nearest(below.take(COLUMNS).map { it.item.key })
+			else -> null
+		}
+		val n = below.indexOfFirst { it.item.key == key }
+		if (n < 0) return null
+		if (code == KeyEvent.KEYCODE_DPAD_UP && n < COLUMNS) return nearest(inDock)
+		return step(n, below.size, code)?.let { below[it].item.key }
+	}
+
+	val page = remember { Latest() }
+	page.open = { app -> byKey[app.key]?.let(::start) }
+	page.menu = { Menu(it) }
+	val dockPage = remember {
+		DockPage(
+			requester = ::requester,
+			onPlaced = { key, where ->
+				at[key] = where
+				if (key == rising && riseTo == null) riseTo = where.positionInRoot()
+			},
+			onFocus = { focused[0] = it; topRow = 0 },
+			onOpen = { page.open(it) },
+			// Not before it's known where it goes up to: it would stand there for one frame.
+			seen = { key -> if (key == rising && riseTo == null) 0f else seen(key) },
+			away = { key -> riseTo?.takeIf { key == rising }?.let { (riseFrom - it) * rise.value } ?: Offset.Zero },
+			menuFor = menuFor,
+			menu = { page.menu(it) },
 		)
 	}
 
@@ -210,232 +361,184 @@ fun AllAppsScreen(
 			.fillMaxSize()
 			.background(LauncherColors.Black)
 			.onPreviewKeyEvent { e ->
-				if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-				// Any key ends the movement and does its own job.
+				val n = e.nativeKeyEvent
+				if (n.action != KeyEvent.ACTION_DOWN || moving != null) return@onPreviewKeyEvent false
+				// Any key brings the page back and does its own job.
 				if (opening != null) opening = null
-				// Decided by row, not by focus search: Home is still composed above, off screen.
-				if (e.key == Key.DirectionUp && top[0] && moving == null) { actions.close(); true } else false
+				if (n.keyCode !in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT) return@onPreviewKeyEvent false
+				// Decided here and not by looking around: Home is still composed above, off screen.
+				val from = focused[0] ?: return@onPreviewKeyEvent false
+				val to = next(from, n.keyCode)
+				if (to != null) runCatching { requester(to).requestFocus() }
+				else if (n.keyCode == KeyEvent.KEYCODE_DPAD_UP) actions.close()
+				true
 			},
 	) {
-		val density = LocalDensity.current
-		LazyVerticalGrid(
-			columns = GridCells.Fixed(COLUMNS),
-			contentPadding = PaddingValues(start = LauncherSpacing.SafeHorizontal, end = LauncherSpacing.SafeHorizontal, top = LauncherSpacing.SafeVertical, bottom = LauncherSpacing.SafeVertical),
-			horizontalArrangement = Arrangement.spacedBy(SmallGap),
-			verticalArrangement = Arrangement.spacedBy(16.dp),
-		) {
-			item(key = "title", span = { GridItemSpan(maxLineSpan) }, contentType = "title") {
-				BasicText(L10n.tr(R.string.allapps_all_apps), style = LauncherType.ScreenTitle, color = { LauncherColors.TextPrimary })
-			}
-			if (dockKeys.isNotEmpty()) item(key = "shelf", span = { GridItemSpan(maxLineSpan) }, contentType = "shelf") {
-				Column(Modifier.onFocusChanged { if (it.hasFocus) top[0] = true }) {
-					BasicText(L10n.tr(R.string.shelf_in_dock), Modifier.padding(top = 8.dp, bottom = 10.dp), style = LauncherType.Label, color = { LauncherColors.TextTertiary })
-					// Five fit at full size; more stand closer.
-					val count = maxOf(ON_SHELF, shown.size)
-					val tile = (Wide - ShelfGap * (count - 1)) / count
-					val high = tile * 9 / 16
-					Box(Modifier.fillMaxWidth().height(high + 9.dp).drawBehind {
-						val line = 2.dp.toPx()
-						drawRect(LauncherColors.White, androidx.compose.ui.geometry.Offset(0f, size.height - line), androidx.compose.ui.geometry.Size(size.width, line), alpha = 0.8f)
-					}) {
-						dockKeys.forEachIndexed { i, itemKey ->
-							key(itemKey) {
-								val item = byKey.getValue(itemKey)
-								val slot = shown.indexOf(itemKey)
-								val x = animateFloatAsState(slot.toFloat(), tween(280, easing = LauncherMotion.EaseOut), label = "slot")
-								val step = with(density) { (tile + ShelfGap).toPx() }
-								AppTile(
-									item, small = false, lifted = moving == itemKey,
-									modifier = Modifier
-										.layout { m, c -> val placed = m.measure(c); layout(placed.width, placed.height) { placed.place((x.value * step).toInt(), 0) } }
-										.then(if (slot == 0) Modifier.focusRequester(firstFocus) else Modifier)
-										.onPreviewKeyEvent { e -> if (moving == itemKey) moveKey(e.nativeKeyEvent, { by ->
-											val list = order ?: dockKeys
-											val from = list.indexOf(itemKey)
-											val to = (from + by).coerceIn(0, list.lastIndex)
-											if (from >= 0 && from != to) order = list.toMutableList().apply { add(to, removeAt(from)) }
-										}) { keep ->
-											if (keep) order?.let { actions.setDockOrder(it.asReversed().toList()) } else order = null
-											moving = null
-										} else false },
-									size = DpSize(tile, high), menuOpen = menuFor == itemKey, wanted = arrived == itemKey, onWanted = { arrived = null },
-									onOpen = { open(item, it, false) }, onMenu = { replacing = false; menuFor = itemKey },
-								) { Menu(item, DpSize(tile, high)) }
-							}
-						}
-					}
-					// The name once, for the app with the focus.
-					Box(Modifier.fillMaxWidth().padding(top = 26.dp)) {
-						BasicText(L10n.tr(R.string.allapps_hold_ok_on_an_app), Modifier.align(Alignment.CenterEnd), style = LauncherType.Label, color = { LauncherColors.TextTertiary })
+		Head(
+			hint = when { shown.isEmpty() -> R.string.allapps_first_into_dock; !held -> R.string.allapps_hold_ok_on_an_app; else -> null },
+			Modifier.graphicsLayer { alpha = seen(null) },
+		)
+		// Below the dock in order, so an app on its way up is above the names.
+		Box(Modifier.offset(y = namesTop - AboveNames).fillMaxWidth().height(540.dp - namesTop + AboveNames).clipToBounds()) {
+			Box(Modifier.fillMaxSize().graphicsLayer { translationY = -scrolled.value }) {
+				below.forEachIndexed { i, app ->
+					key(app.item.key) {
+						val name = app.item.key
+						AppName(
+							app, i,
+							from = {
+								// From the dock, in what the names stand on.
+								comesFrom.remove(name)?.let { it - Offset(0f, with(density) { (namesTop - AboveNames).toPx() } - scrolled.value) }
+							},
+							seen = { seen(name) },
+							menuOpen = menuFor.value == name,
+							modifier = Modifier
+								.then(if (i == 0 && shown.isEmpty()) Modifier.focusRequester(firstFocus) else Modifier)
+								.focusRequester(requester(name))
+								.onFocusChanged {
+									if (it.isFocused) {
+										focused[0] = name
+										topRow = topRow(topRow, i / COLUMNS, rows, fit)
+									}
+								},
+							onPlaced = { at[name] = it },
+							onOpen = { start(app.item) },
+							onMenu = { askMenu(name) },
+						) { Menu(name) }
 					}
 				}
 			}
-			if (others.isNotEmpty() && dockKeys.isNotEmpty()) item(key = "others", span = { GridItemSpan(maxLineSpan) }, contentType = "heading") {
-				BasicText(L10n.tr(R.string.shelf_everything_else), Modifier.padding(top = 4.dp), style = LauncherType.Label, color = { LauncherColors.TextTertiary })
-			}
-			itemsIndexed(others, key = { _, item -> item.key }, contentType = { _, _ -> "app" }) { index, item ->
-				val tile = (Wide - SmallGap * (COLUMNS - 1)) / COLUMNS
-				val size = DpSize(tile, tile * 9 / 16)
-				AppTile(
-					item, small = true, lifted = false,
-					modifier = (if (index == 0 && dockKeys.isEmpty()) Modifier.focusRequester(firstFocus) else Modifier)
-						.onFocusChanged { if (it.hasFocus) top[0] = dockKeys.isEmpty() && index < COLUMNS },
-					size = size, menuOpen = menuFor == item.key, wanted = arrived == item.key, onWanted = { arrived = null },
-					onOpen = { open(item, it, true) }, onMenu = { replacing = false; menuFor = item.key },
-				) { Menu(item, size) }
-			}
+			// There's more: the next row is half seen.
+			val more = animateFloatAsState(if (rows - topRow > fit) 1f else 0f, tween(LauncherMotion.ScreenSlide), label = "more")
+			val whole = AboveNames + RowStep * (fit - 1) + NameHigh + 2.dp
+			Box(Modifier.fillMaxSize().drawBehind {
+				if (more.value == 0f) return@drawBehind
+				val from = whole.toPx()
+				drawRect(
+					Brush.verticalGradient(listOf(Color.Transparent, LauncherColors.Black), from, size.height - 4.dp.toPx()),
+					Offset(0f, from), androidx.compose.ui.geometry.Size(size.width, size.height - from), alpha = more.value,
+				)
+			})
 		}
-		opening?.let { o -> key(o) { OpeningTile(o) { opening = null } } }
+		if (shown.isNotEmpty()) {
+			Box(Modifier.offset(Edge, LineTop).width(960.dp - Edge * 2).height(2.dp).drawBehind { drawRect(LauncherColors.White, alpha = 1f - dark.value) })
+			val last = remember { FocusRequester() }
+			DockLine(
+				apps = shown, playStationOn = playStationOn, movingKey = moving,
+				first = firstFocus, last = last,
+				onLongPress = { if (moving == null) askMenu(it) },
+				onMoveBy = { by ->
+					order = order?.let { list ->
+						val i = list.indexOf(moving)
+						val to = (i + by).coerceIn(0, list.lastIndex)
+						if (i < 0 || i == to) list else list.toMutableList().apply { add(to, removeAt(i)) }
+					}
+				},
+				onMoveEnd = ::setDown,
+				onUp = {}, onDown = {},
+				modifier = Modifier.offset(y = DockTop).padding(horizontal = Edge),
+				page = dockPage,
+			)
+		}
 	}
-	BackHandler(enabled = moving != null) { order = null; moving = null }
+	BackHandler(enabled = moving != null) { setDown(false) }
 }
 
-/** Who has the seat when [key] is gone: the next one, or the last. */
-private fun beside(keys: List<String>, key: String): String? = keys.indexOf(key).let { i -> keys.getOrNull(i + 1) ?: keys.getOrNull(i - 1) }
-
-/** Left and right move it, OK sets it down, Back leaves everything as it was. Nothing else happens meanwhile. */
-private fun moveKey(e: KeyEvent, move: (Int) -> Unit, end: (keep: Boolean) -> Unit): Boolean {
-	val down = e.action == KeyEvent.ACTION_DOWN
-	when {
-		e.keyCode == KeyEvent.KEYCODE_DPAD_LEFT -> if (down) move(-1)
-		e.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT -> if (down) move(1)
-		e.keyCode == KeyEvent.KEYCODE_BACK -> return false // the screen's own Back ends it
-		e.isFreshSelectDown() -> end(true)
-	}
-	return true
-}
-
-private sealed interface Art {
-	data object Loading : Art
-	data object Logo : Art
-	class Banner(val bitmap: ImageBitmap) : Art
-	class Plain(val monochrome: ImageBitmap?) : Art
+/** Everything that isn't in the dock, by name. */
+private fun below(items: List<LauncherItem>, dock: List<DockApp>): List<Below> {
+	val inDock = dock.mapTo(HashSet()) { it.key }
+	val rest = items.filter { it.key !in inDock && !it.isInput }
+	val names = AppNames.of(
+		dock.map { NamedApp(it.key, it.label, it.label, it.icon?.glyph) },
+		rest.map { NamedApp(it.key, it.toDockApp().label, it.ownLabel, IconDatabase[it.key]?.glyph) },
+	)
+	val byName = ByName(L10n.dateLocale)
+	return rest.map { Below(it, names.getValue(it.key), IconDatabase[it.key]) }.sortedWith { a, b -> byName.compare(a.shown.text, b.shown.text) }
 }
 
 @Composable
-private fun AppTile(
-	item: LauncherItem,
-	small: Boolean,
-	lifted: Boolean,
-	modifier: Modifier,
-	size: DpSize,
+private fun Head(hint: Int?, modifier: Modifier) {
+	val context = LocalContext.current
+	val minute by rememberMinute()
+	val day = remember { DateTimeFormatter.ofPattern(if (L10n.serbian) "EEEE, d. MMMM" else "EEEE, d MMMM", L10n.dateLocale) }
+	Box(modifier.fillMaxWidth().padding(horizontal = Edge)) {
+		BasicText(L10n.tr(R.string.allapps_all_apps), Modifier.offset(y = 35.dp), style = LauncherType.PageTitle, color = { LauncherColors.TextPrimary })
+		Row(Modifier.align(Alignment.TopEnd).offset(y = 35.dp)) {
+			BasicText(day.format(Instant.ofEpochMilli(minute).atZone(ZoneId.systemDefault())).lowercase(L10n.dateLocale), Modifier.alignByBaseline(), style = LauncherType.Date, color = { LauncherColors.White.copy(alpha = 0.8f) })
+			Spacer(Modifier.width(10.dp))
+			BasicText(clockText(context, minute), Modifier.alignByBaseline(), style = LauncherType.PageTitle.copy(fontFeatureSettings = "tnum"), color = { LauncherColors.TextPrimary })
+		}
+		if (hint != null) BasicText(L10n.tr(hint), Modifier.offset(y = 78.dp), style = LauncherType.Date, maxLines = 1, color = { LauncherColors.White.copy(alpha = 0.72f) })
+	}
+}
+
+/** A name. With the focus it gets the white seat, and its logo joins it; the name itself doesn't move. */
+@Composable
+private fun AppName(
+	app: Below,
+	index: Int,
+	from: () -> Offset?,
+	seen: () -> Float,
 	menuOpen: Boolean,
-	wanted: Boolean,
-	onWanted: () -> Unit,
-	onOpen: (Rect?) -> Unit,
+	modifier: Modifier,
+	onPlaced: (LayoutCoordinates) -> Unit,
+	onOpen: () -> Unit,
 	onMenu: () -> Unit,
 	menu: @Composable () -> Unit,
 ) {
 	val interaction = remember { MutableInteractionSource() }
-	val progress by animateFocus(interaction, label = "tile", held = menuOpen)
-	val requester = remember { FocusRequester() }
-	LaunchedEffect(wanted) { if (wanted) { app.thelauncher.home.requestWithRetry(requester); onWanted() } }
-	val up = animateFloatAsState(if (lifted) 1f else 0f, tween(if (lifted) 220 else 260, easing = LauncherMotion.EaseOut), label = "lift")
-	val at = remember { arrayOfNulls<LayoutCoordinates>(1) }
-	val name = remember(item) { item.toDockApp().label }
-	// The name may stand lower than the shelf it's in.
-	Column(modifier.aboveOthers(interaction, held = menuOpen).width(size.width).wrapContentHeight(Alignment.Top, unbounded = true)) {
-		Box(
-			Modifier
-				.graphicsLayer { translationY = -8.dp.toPx() * up.value }
-				.focusRequester(requester)
-				.onPreviewKeyEvent { e ->
-					val n = e.nativeKeyEvent
-					if (n.keyCode == KeyEvent.KEYCODE_MENU && n.action == KeyEvent.ACTION_DOWN && n.repeatCount == 0) { onMenu(); true } else false
-				}
-				.tvClickable(interactionSource = interaction, onLongClick = onMenu) { onOpen(at[0]?.takeIf { it.isAttached }?.boundsInRoot()) }
-				.launcherFocus(interaction, cornerRadius = LauncherRadius.Card, held = menuOpen, lit = !menuOpen)
-				.onGloballyPositioned { at[0] = it }
-				.size(size.width, size.height),
-		) {
-			TileFace(item, name, small, size.width, progress)
-			menu()
-		}
-		if (small) BasicText(
-			name, Modifier.padding(top = 6.dp),
-			style = LauncherType.Label, maxLines = 1, overflow = TextOverflow.Ellipsis,
-			color = { lerp(LauncherColors.TextTertiary, LauncherColors.TextPrimary, progress) },
-		) else BasicText(
-			// Under the horizon; it takes no width from its neighbours.
-			name, Modifier.padding(top = 21.dp).graphicsLayer { alpha = progress },
-			style = LauncherType.Body.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
-			color = { LauncherColors.TextPrimary },
-		)
-	}
-}
-
-private val Quiet = ColorFilter.colorMatrix(ColorMatrix().apply {
-	setToSaturation(0f)
-	for (row in 0..2) for (column in 0..2) this[row, column] *= 0.55f
-})
-
-/** Black with a white logo; white with the logo's own colours while [progress] is 1. */
-@Composable
-private fun TileFace(item: LauncherItem, name: String, small: Boolean, width: Dp, progress: Float) {
-	val context = LocalContext.current
+	val focused = interaction.collectIsFocusedAsState()
+	val lit by animateFocus(interaction, label = "name", held = menuOpen)
+	// With the menu open the seat is as dark as the menu, and only the menu's row is white.
+	val dark by animateFloatAsState(if (menuOpen) 1f else 0f, tween(LauncherMotion.MenuIn, easing = LauncherMotion.EaseOut), label = "nameMenu")
 	val density = LocalDensity.current
-	val entry = IconDatabase[item.key]
-	val art by produceState<Art>(if (entry != null) Art.Logo else Art.Loading, item.key) {
-		if (entry != null) { value = Art.Logo; return@produceState }
-		// One size for both kinds of tile: an app that moves up keeps its picture.
-		val w = with(density) { 160.dp.roundToPx() }
-		val banner = if (item.isInput || item.packageName == null) null else Banners.banner(context, item, w, w * 9 / 16)
-		value = if (banner != null) Art.Banner(banner) else Art.Plain(Banners.monochromeIcon(context, item, w * 9 / 32))
-	}
-	val rest = LauncherColors.White.copy(alpha = 0.8f)
-	val brand = entry?.focusTile
+	val spot = with(density) { Offset((Edge - NamePad + ColumnStep * (index % COLUMNS)).toPx(), (AboveNames + RowStep * (index / COLUMNS)).toPx()) }
+	val stands = remember { Animatable(from() ?: spot, Offset.VectorConverter) }
+	LaunchedEffect(spot) { if (stands.value != spot) stands.animateTo(spot, tween(280, easing = LauncherMotion.EaseOut)) }
 	Box(
-		Modifier.fillMaxSize().drawBehind {
-			val corner = CornerRadius(LauncherRadius.Card.toPx())
-			val banner = art is Art.Banner
-			drawRoundRect(if (brand != null || banner) LauncherColors.Tile else lerp(LauncherColors.Tile, LauncherColors.White, progress), cornerRadius = corner)
-			if (brand != null && progress > 0f) drawRoundRect(Brush.linearGradient(brand.map { Color(it).copy(alpha = progress) }), cornerRadius = corner)
-		},
-		contentAlignment = Alignment.Center,
-	) {
-		when (val a = art) {
-			Art.Loading -> Unit
-			Art.Logo -> AppLogo(remember(item) { item.toDockApp() }, progress, 1.7f * (width / 160.dp) * if (small) 1.05f else 1f, rest)
-			is Art.Banner -> {
-				Image(a.bitmap, name, Modifier.fillMaxSize().clip(LauncherShapes.Card), contentScale = ContentScale.Crop, colorFilter = Quiet)
-				Image(a.bitmap, null, Modifier.fillMaxSize().clip(LauncherShapes.Card).graphicsLayer { alpha = progress }, contentScale = ContentScale.Crop)
+		Modifier
+			.zIndex(if (focused.value || menuOpen) 1f else 0f)
+			.layout { m, c ->
+				val whole = focused.value || menuOpen
+				val edge = NamePad.roundToPx()
+				// The whole name goes over its neighbour, and never past the margin on the right.
+				val right = c.maxWidth - Edge.roundToPx() + edge
+				val placed = m.measure(Constraints(maxWidth = if (whole) right - Edge.roundToPx() + edge else (NameMax + NamePad * 2 + 62.dp).roundToPx()))
+				layout(c.maxWidth, c.maxHeight) {
+					val x = stands.value.x.roundToInt()
+					placed.place(if (whole) x.coerceAtMost(right - placed.width) else x, stands.value.y.roundToInt())
+				}
 			}
-			is Art.Plain -> {
-				val color = lerp(rest, LauncherColors.Black, progress)
-				if (a.monochrome != null) Image(a.monochrome, name, Modifier.fillMaxSize(0.42f), contentScale = ContentScale.Fit, colorFilter = ColorFilter.tint(color))
-				else BasicText(name, Modifier.padding(horizontal = 8.dp), style = LauncherType.CardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, color = { color })
+			.then(modifier)
+			.onGloballyPositioned(onPlaced)
+			.graphicsLayer { alpha = seen(); compositingStrategy = CompositingStrategy.ModulateAlpha }
+			.onPreviewKeyEvent { e ->
+				val n = e.nativeKeyEvent
+				if (n.keyCode == KeyEvent.KEYCODE_MENU && n.action == KeyEvent.ACTION_DOWN && n.repeatCount == 0) { onMenu(); true } else false
+			}
+			.tvClickable(interaction, onLongClick = onMenu, onClick = onOpen)
+			.launcherFocus(interaction, cornerRadius = LauncherRadius.Button, scale = LauncherMotion.DockFocusScale, bright = false, held = menuOpen, lit = !menuOpen)
+			.drawBehind { if (lit > 0f) drawRoundRect(lerp(LauncherColors.White, LauncherColors.Tile, dark).copy(alpha = lit), cornerRadius = CornerRadius(LauncherRadius.Button.toPx())) }
+			.height(NameHigh)
+			.padding(horizontal = NamePad),
+		contentAlignment = Alignment.CenterStart,
+	) {
+		Row(verticalAlignment = Alignment.CenterVertically) {
+			BasicText(
+				app.shown.text,
+				Modifier.weight(1f, fill = false).layout { m, c ->
+					val placed = m.measure(if (focused.value || menuOpen) c else c.copy(maxWidth = minOf(c.maxWidth, NameMax.roundToPx())))
+					layout(placed.width, placed.height) { placed.place(0, 0) }
+				},
+				style = LauncherType.AppName, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+				color = { lerp(LauncherColors.White.copy(alpha = 0.8f + 0.2f * lit), LauncherColors.OnFocus, lit * (1f - dark)) },
+			)
+			if (app.icon != null) {
+				Spacer(Modifier.width(12.dp))
+				val always = app.shown.logoAtRest
+				AppSign(app.icon, if (always) lit * (1f - dark) else 1f - dark, 21.dp, 48.dp, Modifier.graphicsLayer { alpha = if (always) 0.8f + 0.2f * lit else lit })
 			}
 		}
-	}
-}
-
-/** The rest goes dark and the tile moves to the middle, while the app is already starting. */
-@Composable
-private fun OpeningTile(o: Opening, onLate: () -> Unit) {
-	val density = LocalDensity.current
-	val dark = remember { Animatable(0f) }
-	val go = remember { Animatable(0f) }
-	LaunchedEffect(Unit) { dark.animateTo(1f, tween(280)) }
-	LaunchedEffect(Unit) {
-		go.animateTo(1f, tween(380, easing = LauncherMotion.EaseOut))
-		delay(8_000)
-		Diagnostics.count("app_open_slow")
-		onLate()
-	}
-	Box(Modifier.fillMaxSize().drawBehind { drawRect(LauncherColors.Black, alpha = dark.value) }) {
-		val size = with(density) { DpSize(o.from.width.toDp(), o.from.height.toDp()) }
-		Box(
-			Modifier
-				.layout { m, c ->
-					val tile = m.measure(androidx.compose.ui.unit.Constraints())
-					layout(c.maxWidth, c.maxHeight) {
-						tile.placeWithLayer(0, 0) {
-							translationX = o.from.left + ((c.maxWidth - o.from.width) / 2f - o.from.left) * go.value
-							translationY = o.from.top + ((c.maxHeight - o.from.height) / 2f - o.from.top) * go.value
-						}
-					}
-				}
-				.size(size.width, size.height),
-		) { TileFace(o.item, o.item.label, o.small, size.width, 1f) }
+		menu()
 	}
 }

@@ -30,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.content.getSystemService
 import androidx.lifecycle.lifecycleScope
-import app.thelauncher.apps.Banners
 import app.thelauncher.apps.LauncherItem
 import app.thelauncher.designsystem.LauncherTheme
 import app.thelauncher.hero.HeroItem
@@ -91,7 +90,6 @@ class HomeActivity : ComponentActivity() {
 		override fun onPackageRemoved(packageName: String, user: UserHandle) = model.onPackageRemoved(packageName)
 		override fun onPackageAdded(packageName: String, user: UserHandle) { model.refresh() }
 		override fun onPackageChanged(packageName: String, user: UserHandle) {
-			Banners.forget(packageName)
 			model.refresh()
 		}
 		override fun onPackagesAvailable(packageNames: Array<out String>, user: UserHandle, replacing: Boolean) { model.refresh() }
@@ -120,8 +118,6 @@ class HomeActivity : ComponentActivity() {
 			// The system shows its own confirmation.
 			start(Intent(Intent.ACTION_DELETE, Uri.fromParts("package", pkg, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 		}
-		override fun addToDock(key: String, replacing: String?) = model.addToDock(key, replacing)
-		override fun removeFromDock(key: String) = model.removeFromDock(key)
 		override fun hide(key: String) = model.hide(key)
 		override fun removeProgress(item: app.thelauncher.progress.ProgressItem) = model.removeProgress(item)
 		override fun hideShow(item: app.thelauncher.progress.ProgressItem) = model.hideShow(item)
@@ -447,7 +443,6 @@ class HomeActivity : ComponentActivity() {
 		if (safeMode) return
 		@Suppress("DEPRECATION")
 		if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
-			Banners.clear()
 			Images.trim()
 			app.thelauncher.hero.BackdropComposer.clear()
 		}

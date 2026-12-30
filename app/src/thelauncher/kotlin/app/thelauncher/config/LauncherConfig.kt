@@ -228,6 +228,7 @@ class LauncherConfig(context: Context, profile: String = Profiles.now(context)) 
 		val PLAY_BUTTON = listOf("service", "nuvio", "nuvio_only")
 		val QUIET = listOf("22", "23", "24", "off")
 		const val KEY_FIRST_EVENING = "first_evening"
+		const val KEY_APPS_HELD = "apps_held"
 		val SUBTITLE_MODES = listOf("auto", "always", "off")
 		val SUBTITLE_SIZES = listOf("small", "normal", "large", "huge")
 		/** Keys whose change means the hero must be fetched / enriched again. */
