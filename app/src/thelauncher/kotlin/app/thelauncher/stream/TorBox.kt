@@ -42,6 +42,7 @@ data class RemoteFile(val id: Int, val name: String, val size: Long)
  * setup to another TV" takes it along only when the user ticks that. Links and the token are never logged or reported.
  */
 class TorBox(context: Context) {
+	private val appContext = context.applicationContext
 	private val tokenFile = Profiles.file(context, "torbox_token")
 	/** Torrents this launcher added ("id time" per line), so cleanup never touches the user's own. */
 	private val addedFile = Profiles.file(context, "torbox_added")
@@ -85,6 +86,7 @@ class TorBox(context: Context) {
 				val access = reply?.str("access_token")?.takeIf { it.isNotBlank() } ?: continue
 				tokenFile.writeText(access)
 				token = access
+				app.thelauncher.account.SignedOut.byHand(appContext, "torbox")
 				Diagnostics.count("torbox_signed_in")
 				return
 			}
@@ -101,7 +103,7 @@ class TorBox(context: Context) {
 		val clean = access.trim()
 		if (clean.isEmpty() || clean.length > 4096 || clean.any { it.isWhitespace() || it.isISOControl() }) return false
 		if (clean == token) return true
-		signOut()
+		forget()
 		tokenFile.writeText(clean)
 		token = clean
 		_state.value = TorBoxState.SignedIn
@@ -110,6 +112,11 @@ class TorBox(context: Context) {
 
 	/** Forgets the account completely on this TV. */
 	fun signOut() {
+		app.thelauncher.account.SignedOut.byHand(appContext, "torbox")
+		forget()
+	}
+
+	private fun forget() {
 		token = null
 		mine = null
 		links.clear()
@@ -253,7 +260,10 @@ class TorBox(context: Context) {
 			call(Http.request(method, API + path, mapOf("Authorization" to "Bearer $mine"), body, type))
 		} catch (e: TorBoxException) {
 			// Access withdrawn on torbox.app: show "Connect" again instead of failing forever.
-			if (e.code == "BAD_TOKEN" && token == mine) signOut()
+			if (e.code == "BAD_TOKEN" && token == mine) {
+				app.thelauncher.account.SignedOut.byService(appContext, "torbox")
+				forget()
+			}
 			throw e
 		}
 	}

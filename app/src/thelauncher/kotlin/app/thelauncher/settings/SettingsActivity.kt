@@ -249,9 +249,14 @@ class SettingsActivity : ComponentActivity() {
 		super.onStop()
 	}
 
+	private val phone by lazy {
+		PhoneApi(applicationContext, lifecycleScope) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { revision.value++ } }
+	}
+
 	private suspend fun handle(req: SetupServer.Request): SetupServer.Response {
 		fun json(o: JsonObject, status: Int = 200) = SetupServer.Response(status, "application/json", o.toString())
 		fun err(msg: String) = json(buildJsonObject { put("error", msg) }, 400)
+		phone.answer(req.method, req.path, req.body)?.let { (status, answer) -> return json(answer, status) }
 		return when {
 			req.method == "GET" && req.path == "/" -> SetupServer.Response(200, "text/html; charset=utf-8", SetupPage.html(server?.key.orEmpty()))
 			req.method == "GET" && req.path == "/spotify" -> {

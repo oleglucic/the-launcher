@@ -364,6 +364,7 @@ class HomeActivity : ComponentActivity() {
 		Repos.outbox(this).flush()
 		lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) { Repos.flushOthers(applicationContext) }
 		Repos.preparer(this).resume()
+		app.thelauncher.account.AccountHere.look(this)
 		// Self-update: show a pending one-time confirmation, announce a finished update,
 		// and (once a day) look for a new release in the background.
 		updater.showPendingConfirmation()

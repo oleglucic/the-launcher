@@ -1,6 +1,6 @@
 # Accounts, profiles and the new phone page
 
-Asked by Oleg on 30 December 2026. Branch `accounts`, cut from v0.8.13. Parts 1 and 2 are written; there is no screen for them yet.
+Asked by Oleg on 30 December 2026. Branch `accounts`, cut from v0.8.13. Parts 1 to 5 are written, without screens. The server is not deployed, so the account is switched off in every build (`ACCOUNT_URL` is empty).
 **Decided by Oleg on 30 December: everything belongs to the person.** Sources, TorBox and every key are never shared with anyone else on the TV. The guide is `branding/guides/people.md`.
 What each screen must show, and what the designer is working on: `branding/guides/accounts.md` (laptop only). The backend comes first; screens are built once they are marked decided.
 **Proposed** below means Oleg hasn't confirmed it.
@@ -33,7 +33,13 @@ One table: key, whose it is, secret or not, allowed values. `SetupBackup`, adb, 
 - Android's own "Watch Next" rows can't be separated by person: only the first profile sees them
 - Until there are screens: `--es profile list | new:<name> | use:<place> | use:guest | remove:<place>` over adb
 
-## 3. The account (proposed)
+## 3. The account (`account/`)
+One account is **one person's**, not one TV's. `Locks` (locking), `Setup` (merging), `Account` (keeping TVs in step, tested with a pretend server), `AccountHere` (what it means on this TV), `WebVault` (the server).
+- A TV that is offline keeps the time of each change, so an old change can't undo a newer one
+- Keys and sign-ins travel only when that is turned on. Off again: they leave the server, no TV loses its own
+- Signing out by hand signs out all TVs of the account. A sign-in that the service itself ended doesn't
+- Dock and hidden apps don't travel: other TVs have other apps
+- Joining a TV where somebody already has a setup adds a new person and replaces nothing
 - 32 random bytes made on the TV, kept in a no-backup file. HKDF-SHA256 makes three things of it: the address on the server, the proof of access, and the AES-256-GCM key. The server gets the first two and the locked setup, never the key
 - The setup is one document: each setting with its value and when it changed. Two TVs merge setting by setting, the newest wins, and a deleted value stays as "deleted" so it doesn't come back. Merging is one pure function with tests, also for TVs with a wrong clock
 - Saved with the version it was based on. If the server has a newer one: fetch, merge, send again
@@ -42,10 +48,11 @@ One table: key, whose it is, secret or not, allowed values. `SetupBackup`, adb, 
 - Leaving, removing a TV (new id for the rest), deleting everything online
 - The settings file from the phone page stays, for people who don't want an account
 
-## 4. The server (proposed)
+## 4. The server (`account-worker/`, not deployed)
 A second Cloudflare Worker with its own database, apart from the reports, so anonymous reports can never be linked to an account. It keeps only: address, hash of the proof, locked setup, version, date. Limits on size and tries, and accounts unused for a year are deleted. **Creating the database and deploying need Oleg's yes.**
 
-## 5. The phone page
+## 5. The phone page (`settings/PhoneApi.kt`; the page itself waits for its design)
+Only for the person who is on the TV now. Of a source it tells the server's name, never the address.
 Every change is sent by itself, one setting at a time. The page says "sending", "on the TV" or "waits for the TV". Keys are never sent back to the phone, only "connected". `SetupServer` protects it with the key from the QR code; anyone who can open setl settings can read that code, so a PIN matters on a TV for guests.
 
 ## Tests before anyone else uses it
@@ -60,4 +67,4 @@ Count joins, merges, conflicts, failed sends, profile changes and how long they 
 
 ## To decide by Oleg
 - A PIN for a person, off by default (`people.md`)
-- The setup in the account belongs to a person: joining a TV that someone already uses adds a person there and replaces nothing (`people.md`). Part 3 above still says "the setup" without a person
+- The setup in the account belongs to a person: joining a TV that someone already uses adds a person there and replaces nothing (`people.md`). The code does this already; nobody can reach it before the server exists

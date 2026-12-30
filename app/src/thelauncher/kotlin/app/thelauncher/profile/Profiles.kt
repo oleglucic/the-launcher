@@ -97,7 +97,7 @@ object Profiles {
 	/** Preferences that belong to a person. Of "config" the keys that SettingsTable says are theirs. */
 	val PERSON_PREFS = setOf(
 		"config", "simkl", "hero", "spotify", "hidden_progress", "kept_at", "hero_taste", "dock", "hidden_apps", "home_badges",
-		"location", "weather", "screensaver_photos", "screensaver_seen",
+		"location", "weather", "screensaver_photos", "screensaver_seen", "account",
 	)
 
 	/** This TV's, whoever sits in front of it. "streams": only how fast the line is. */
@@ -105,7 +105,7 @@ object Profiles {
 
 	/** A person's files (and one folder, "streams"), and whether Android may back them up. */
 	val PERSON_FILES = mapOf(
-		"torbox_token" to false, "torbox_added" to false, "streams" to false,
+		"account" to false, "torbox_token" to false, "torbox_added" to false, "streams" to false,
 		"watch_history.json" to false, "progress_outbox.json" to false, "preparing.json" to false,
 		"hero_catalog.json" to true, "simkl_progress.json" to true, "simkl_library.json" to true, "simkl_ratings.json" to true,
 		"simkl_watchlist.json" to true, "simkl_seen.json" to true, "tmdb_cache.json" to true, "translations.json" to true,

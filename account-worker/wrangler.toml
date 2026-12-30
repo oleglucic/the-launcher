@@ -1,0 +1,32 @@
+# setl account: keeps the locked setups. NOT DEPLOYED YET, see README.md.
+name = "setl-account"
+main = "src/index.js"
+compatibility_date = "2026-12-30"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "setl-account"
+database_id = "00000000-0000-0000-0000-000000000000" # filled in when the database is made
+
+# Slows down guessing. Counted per place and roughly, so nothing depends on it: a code is safe without it.
+[[ratelimits]]
+name = "JOIN_LIMIT"
+namespace_id = "1001"
+simple = { limit = 10, period = 60 }
+
+[[ratelimits]]
+name = "NEW_LIMIT"
+namespace_id = "1002"
+simple = { limit = 10, period = 60 }
+
+[triggers]
+crons = ["41 3 * * *"]
+
+# Our own log lines hold only a kind of error. Request logs would hold IP addresses, so they are off.
+[observability]
+enabled = true
+[observability.logs]
+enabled = true
+invocation_logs = false
+[observability.traces]
+enabled = false

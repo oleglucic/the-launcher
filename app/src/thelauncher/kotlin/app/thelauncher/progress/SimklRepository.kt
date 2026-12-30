@@ -54,7 +54,7 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 	private val appContext = context.applicationContext
 	private val config = LauncherConfig(context)
 	private val prefs = Profiles.prefs(context, "simkl")
-	private val account = SimklAccount(prefs, config, onLost = ::signOut)
+	private val account = SimklAccount(prefs, config, onLost = ::lost)
 	private val cacheFile = Profiles.file(context, "simkl_progress.json")
 	private val mutex = Mutex()
 
@@ -130,7 +130,7 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 	fun takeOver(json: JsonObject): Boolean {
 		val access = account.readable(json) ?: return false
 		if (access == token) return true
-		if (token != null) signOut()
+		if (token != null) leave()
 		account.takeOver(json)
 		_state.value = currentState()
 		background.launch { runCatching { refresh(force = true) } }
@@ -138,6 +138,17 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 	}
 
 	fun signOut() {
+		app.thelauncher.account.SignedOut.byHand(appContext, "simkl")
+		leave()
+	}
+
+	/** Simkl ended it, not the person. */
+	private fun lost() {
+		app.thelauncher.account.SignedOut.byService(appContext, "simkl")
+		leave()
+	}
+
+	private fun leave() {
 		account.forget()
 		prefs.edit { remove(KEY_ACTIVITY) }
 		SimklLists.clear(appContext)
@@ -243,7 +254,7 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 			_items.value = withArt
 		}.onFailure { e ->
 			Timber.w(e, "Simkl refresh failed")
-			if (e.message?.contains("HTTP 401") == true) signOut() // revoked: show "Connect Simkl" again
+			if (e.message?.contains("HTTP 401") == true) lost() // revoked: show "Connect Simkl" again
 		}
 		// "New episode" from Simkl's public calendar (cached 6 h), also when nothing else changed.
 		runCatching { SimklLists.markNew(appContext, _items.value) }.getOrNull()?.let { if (it != _items.value) _items.value = it }

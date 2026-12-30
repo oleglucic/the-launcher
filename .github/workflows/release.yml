@@ -69,6 +69,7 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
           SIMKL_CLIENT_ID: ${{ secrets.SIMKL_CLIENT_ID }}
           SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
+          ACCOUNT_URL: ${{ secrets.ACCOUNT_URL }}
           REPORTS_URL: ${{ secrets.REPORTS_URL }}
           REPORTS_KEY: ${{ secrets.REPORTS_KEY }}
         run: |
