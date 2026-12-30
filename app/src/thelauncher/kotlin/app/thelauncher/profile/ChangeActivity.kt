@@ -47,7 +47,7 @@ class ChangeActivity : Activity() {
 		// The names, a film page, the player: nothing of the one before stays open.
 		getSystemService(ActivityManager::class.java).appTasks.forEach { task ->
 			runCatching {
-				val info = task.taskInfo
+				val info = task.taskInfo ?: return@runCatching
 				val first = (info.baseIntent.component ?: info.baseActivity)?.className
 				if (info.taskId != taskId && first != HomeActivity::class.java.name) task.finishAndRemoveTask()
 			}
