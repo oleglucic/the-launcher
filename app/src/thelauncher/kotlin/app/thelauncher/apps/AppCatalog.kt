@@ -38,7 +38,7 @@ object AppCatalog {
 		}
 		val apps = apps(context).let { if (camouflage) foldYouTubeShortcut(it) else it }
 		// One "Settings" tile (Quick settings), which reaches TV settings and Launcher settings too.
-		return apps.sortedBy { it.label.lowercase() } + inputs(context, playStation) + quick(context)
+		return (apps + TestApps.list).sortedBy { it.label.lowercase() } + inputs(context, playStation) + quick(context)
 	}
 
 	const val SETTINGS_KEY = "launcher:settings"

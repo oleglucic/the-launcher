@@ -261,6 +261,11 @@ class ConfigReceiver : BroadcastReceiver() {
 			resultData = "pin cleared"
 			return
 		}
+		if (intent.hasExtra("test_apps")) {
+			app.thelauncher.apps.TestApps.set(intent.getIntExtra("test_apps", 0))
+			resultData = "test apps: ${app.thelauncher.apps.TestApps.list.size}"
+			return
+		}
 		intent.getStringExtra("profile")?.let { return profile(context.applicationContext, it) }
 		val (changed, refused) = LauncherConfig(context).apply(intent)
 		Timber.i("Config updated: %s", changed.joinToString())
