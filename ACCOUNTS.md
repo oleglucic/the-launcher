@@ -1,7 +1,7 @@
 # Accounts, profiles and the new phone page
 
-Asked by Oleg on 30 December 2026. Branch `accounts`, cut from v0.8.13. Parts 1 to 5 are written, without screens. The server is not deployed, so the account is switched off in every build (`ACCOUNT_URL` is empty).
-**Decided by Oleg on 30 December: everything belongs to the person.** Sources, TorBox and every key are never shared with anyone else on the TV. The guide is `branding/guides/people.md`.
+Asked by Oleg on 30 December 2026. Branch `accounts`, cut from v0.8.13. Parts 1 to 5 are written. **The screens are decided (30 December) and are built in the order of `people.md`:** 1. names, picker, change, guest, waking; 2. people on the phone; 3. the lock and "only for you"; 4. joining a second TV. Each step is checked on a real TV before the next one. The server is not deployed, so the account is switched off in every build (`ACCOUNT_URL` is empty).
+**Decided by Oleg on 30 December: everything belongs to the person.** Sources, TorBox and every key are never shared with anyone else on the TV. The guide is `branding/guides/people.md`; where it and this file or `accounts.md` disagree, it wins.
 What each screen must show, and what the designer is working on: `branding/guides/accounts.md` (laptop only). The backend comes first; screens are built once they are marked decided.
 **Proposed** below means Oleg hasn't confirmed it.
 
@@ -26,12 +26,17 @@ One table: key, whose it is, secret or not, allowed values. `SetupBackup`, adb, 
 ## 2. Profiles (`profile/Profiles.kt`)
 - The first profile keeps the file and preference names from before, so nothing moves and an update can't lose anything. Others have their own (`simkl@<id>`, `profiles/<id>/…`). A new person starts from the defaults, nothing is copied
 - One place decides the name (`Profiles`). Tests fail when something is stored without saying whose it is
-- Changing the profile saves everything, writes who is next in one step, and starts the process again. Nothing of one person stays in memory for another
+- Changing the profile saves everything, writes who is next in one step, and starts the process again. Nothing of one person stays in memory for another, and none of their pages stays open
+- **The change** (`WhoActivity`, `ChangeActivity`, `home/Welcome.kt`): the name stands on its line the whole time. Three hands draw it with the same code (`NameOnLine`): the names, a see-through window in a process of its own that ends the old process, and the new Home underneath. Each waits until the next one has drawn
+- **The picker** shows the names, and behind them the film that person stopped: one small copy per person (`Stopped`), made while they are on the TV, never fetched by the picker
+- **Names:** 20 letters, no two the same, "guest" and "gost" are taken. Someone alone has no name; the TV says "you"
 - Progress still on its way is sent later with that person's own sign-in
 - One profile: no picker, no cost. "Sign out and clear" is for the person in use
-- **The guest** (`use:guest`) is never in the list, has nothing, and is wiped every time the app starts. The app ends itself when the TV sleeps with a guest on it
+- **The guest** (`use:guest`) is never in the list, has nothing, and is wiped every time the app starts. The app ends itself when the TV sleeps with a guest on it, and **the last person is back** when it wakes, also after a power cut. A guest has quick settings, but not setl settings or updates
+- **Ask when the TV wakes** (`ask_on_wake`, the TV's, off, only with two or more): the names are already there when the picture comes, and Home shows nothing until someone is chosen
+- The first person must be removable too (step 2 and 3): `remove` still refuses the empty id
 - Android's own "Watch Next" rows can't be separated by person: only the first profile sees them
-- Until there are screens: `--es profile list | new:<name> | use:<place> | use:guest | remove:<place>` over adb
+- Over adb, for tests: `--es profile list | new:<name> | call:<place>:<name> | use:<place> | use:guest | remove:<place>` over adb
 
 ## 3. The account (`account/`)
 One account is **one person's**, not one TV's. `Locks` (locking), `Setup` (merging), `Account` (keeping TVs in step, tested with a pretend server), `AccountHere` (what it means on this TV), `WebVault` (the server).
@@ -65,6 +70,6 @@ Every change is sent by itself, one setting at a time. The page says "sending", 
 ## Diagnostics
 Count joins, merges, conflicts, failed sends, profile changes and how long they take. Never the id, a code, a name or a value.
 
-## To decide by Oleg
-- A PIN for a person, off by default (`people.md`)
-- The setup in the account belongs to a person: joining a TV that someone already uses adds a person there and replaces nothing (`people.md`). The code does this already; nobody can reach it before the server exists
+## Decided since
+- **A lock of six arrows** instead of a PIN, off by default. Where it has to stand: `people.md`. Not built yet
+- **Joining brings the person.** Whoever is on that TV stays, and nothing of theirs changes. The code does this already; nobody can reach it before the server exists. Not built yet: the question when the name is already there

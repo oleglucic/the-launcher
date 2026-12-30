@@ -57,6 +57,37 @@ class ProfilesTest {
 		assertEquals(emptyList<String>(), after.use(ProfileList.GUEST)!!.gone)
 	}
 
+	/** The TV wakes with whoever was there before the guest, not with an empty setl. */
+	@Test fun afterAGuestTheLastPersonIsBack() {
+		val guest = two.use("0000000a")!!.use(ProfileList.GUEST)!!.use(ProfileList.GUEST)!!
+		val after = guest.woken()
+		assertEquals("0000000a", after.now)
+		assertEquals(listOf(ProfileList.GUEST), after.gone)
+		// Nobody else's turn ends because the TV slept.
+		assertEquals(two.use("0000000a"), two.use("0000000a")!!.woken())
+		// Removed in the meantime, or never written down.
+		assertEquals("", guest.remove("0000000a")!!.woken().now)
+		assertEquals("", Profiles.read("""{"all":[{"id":""}],"now":"guest","last":"0000000c"}""").woken().now)
+	}
+
+	/** Someone new gets our settings in the dock, where setl's own are, not Android's. */
+	@Test fun aNewDockHasOurSettings() {
+		val ours = app.thelauncher.apps.AppCatalog.QUICK_KEY
+		assertEquals(listOf(ours), app.thelauncher.dock.DockDefaults.keys(setOf(ours, app.thelauncher.icons.IconDatabase.SETTINGS)))
+	}
+
+	@Test fun theGuestsNameIsTaken() {
+		listOf("guest", " Guest ", "GOST").forEach { assertNull(it, two.add("0000000b", it)) }
+		assertNull(two.rename("", "gost"))
+	}
+
+	/** Behind a name stands what was begun and not finished, never what only comes next. */
+	@Test fun theFilmBehindTheName() {
+		fun item(key: String, progress: Float?) = app.thelauncher.progress.ProgressItem(key, key, null, progress, null, null, 0L)
+		assertEquals("b", Stopped.of(listOf(item("a", null), item("b", 0.4f), item("c", 0.2f)))?.key)
+		assertNull(Stopped.of(listOf(item("a", null), item("d", 0f))))
+	}
+
 	@Test fun sourcesAndSignInsAreThePersons() {
 		listOf("torbox_token", "torbox_added", "streams", "badges.json", "watch_history.json").forEach { assertTrue(it, it in Profiles.PERSON_FILES) }
 		listOf("config", "simkl", "spotify", "dock", "hidden_apps", "location").forEach { assertTrue(it, it in Profiles.PERSON_PREFS) }

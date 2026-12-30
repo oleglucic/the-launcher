@@ -73,6 +73,9 @@ object HomeTitle {
 
 	fun picture(url: String, w: Int, h: Int): ImageBitmap? = pictures.values.firstOrNull { it.url == url && it.w == w && it.h == h }?.image
 
+	/** Its picture is in memory, or it has none: Home can be shown whole. */
+	fun standing(item: HeroItem): Boolean = item.backdropUrl.let { it == null || width > 0 && (picture(it, width, height) ?: BackdropComposer.cached(it, width, height)) != null }
+
 	fun logoReady(item: HeroItem): Boolean = item.logoUrl == null || item.logoUrl in logos
 
 	/** Loads the logo, so its width is known before it's shown. */

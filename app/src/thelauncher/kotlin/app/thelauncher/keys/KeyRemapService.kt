@@ -45,6 +45,11 @@ class KeyRemapService : AccessibilityService() {
 			}
 			return true
 		}
+		// The remote's account button: who is watching. From any app.
+		if (event.keyCode == KeyEvent.KEYCODE_PROFILE_SWITCH) {
+			if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) app.thelauncher.profile.WhoActivity.open(this, "button")
+			return true
+		}
 		// Learning (Launcher settings → Remote): the next unusual key becomes the YouTube key.
 		if (KeyRemap.isLearning(this) && KeyRemap.learnable(event.keyCode)) {
 			if (event.action == KeyEvent.ACTION_DOWN) {

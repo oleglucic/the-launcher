@@ -1,10 +1,13 @@
 package app.thelauncher.profile
 
-import android.app.Activity
+import nl.ndat.tvlauncher.R
+import app.thelauncher.designsystem.L10n
+import app.thelauncher.config.LauncherConfig
+import android.provider.Settings
+import android.os.SystemClock
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
-import android.os.Bundle
 import android.os.Process
 import app.thelauncher.diag.Diagnostics
 import app.thelauncher.home.HomeActivity
@@ -31,13 +34,15 @@ data class ProfileList(
 	val now: String = FIRST,
 	/** Removed, with something of theirs maybe still on the TV. */
 	val gone: List<String> = emptyList(),
+	/** Whose turn it was before the guest's: it is theirs again when the TV wakes. */
+	val last: String = FIRST,
 ) {
 	val isGuest: Boolean get() = now == GUEST
 
 	/** What was read may have been cut short or come from a newer version. */
 	fun repaired(): ProfileList {
 		val people = (if (all.any { it.id == FIRST }) all else listOf(Profile(FIRST)) + all).filter { it.id == FIRST || ID.matches(it.id) }.distinctBy { it.id }
-		return copy(all = people, now = now.takeIf { n -> n == GUEST || people.any { it.id == n } } ?: FIRST, gone = gone.filter { g -> g == GUEST && now != GUEST || ID.matches(g) && people.none { it.id == g } })
+		return copy(all = people, now = now.takeIf { n -> n == GUEST || people.any { it.id == n } } ?: FIRST, last = last.takeIf { l -> people.any { it.id == l } } ?: FIRST, gone = gone.filter { g -> g == GUEST && now != GUEST || ID.matches(g) && people.none { it.id == g } })
 	}
 
 	fun add(id: String, name: String): ProfileList? {
@@ -53,21 +58,24 @@ data class ProfileList(
 
 	/** What a guest leaves behind is removed as soon as someone else comes. */
 	fun use(id: String): ProfileList? = when {
-		id == GUEST -> copy(now = id, gone = gone - GUEST)
+		id == GUEST -> copy(now = id, last = if (isGuest) last else now, gone = gone - GUEST)
 		all.none { it.id == id } -> null
 		else -> copy(now = id, gone = if (isGuest) (gone - GUEST) + GUEST else gone)
 	}
 
+	/** The TV has slept: a guest is gone, and whoever was there before them is back. */
+	fun woken(): ProfileList = if (isGuest) use(last) ?: use(FIRST) ?: this else this
+
 	/** Not the first, and not the one in use. */
 	fun remove(id: String): ProfileList? =
-		if (id == FIRST || id == now || all.none { it.id == id }) null else copy(all = all.filter { it.id != id }, gone = gone + id)
+		if (id == FIRST || id == now || all.none { it.id == id }) null else copy(all = all.filter { it.id != id }, gone = gone + id, last = if (last == id) FIRST else last)
 
 	fun swept(id: String): ProfileList = copy(gone = gone - id)
 
 	/** A name as it's kept; null when it can't be one, or someone here has it. */
 	private fun name(text: String, except: String?): String? {
 		val clean = text.replace(Regex("\\s+"), " ").trim()
-		return clean.takeIf { it.isNotEmpty() && it.length <= LONGEST_NAME && all.none { p -> p.id != except && p.name.equals(it, ignoreCase = true) } }
+		return clean.takeIf { it.isNotEmpty() && it.length <= LONGEST_NAME && it.lowercase() !in THE_GUESTS && all.none { p -> p.id != except && p.name.equals(it, ignoreCase = true) } }
 	}
 
 	companion object {
@@ -77,6 +85,8 @@ data class ProfileList(
 		const val MAX = 6
 		const val LONGEST_NAME = 20
 		private val ID = Regex("[0-9a-f]{8}")
+		/** What the guest is called on the screen, in both languages. */
+		private val THE_GUESTS = setOf("guest", "gost")
 	}
 }
 
@@ -93,11 +103,16 @@ object Profiles {
 	private const val PREFS = "profiles"
 	private const val KEY = "saved"
 	private const val KEY_SINCE = "changing_since"
+	/** The TV has slept and nobody has said yet who is there. */
+	private const val KEY_ASK = "ask"
+	/** When someone last said who they are: which start of the TV, and how long it had been in deep sleep by then. */
+	private const val KEY_BOOT = "boot"
+	private const val KEY_NAP = "nap"
 
 	/** Preferences that belong to a person. Of "config" the keys that SettingsTable says are theirs. */
 	val PERSON_PREFS = setOf(
 		"config", "simkl", "hero", "spotify", "hidden_progress", "kept_at", "hero_taste", "dock", "hidden_apps", "home_badges",
-		"location", "weather", "screensaver_photos", "screensaver_seen", "account",
+		"location", "weather", "screensaver_photos", "screensaver_seen", "account", "stopped",
 	)
 
 	/** This TV's, whoever sits in front of it. "streams": only how fast the line is. */
@@ -109,7 +124,7 @@ object Profiles {
 		"watch_history.json" to false, "progress_outbox.json" to false, "preparing.json" to false,
 		"hero_catalog.json" to true, "simkl_progress.json" to true, "simkl_library.json" to true, "simkl_ratings.json" to true,
 		"simkl_watchlist.json" to true, "simkl_seen.json" to true, "tmdb_cache.json" to true, "translations.json" to true,
-		"badges.json" to true, "screensaver_photos_v3.json" to true,
+		"stopped.jpg" to false, "badges.json" to true, "screensaver_photos_v3.json" to true,
 	)
 
 	@Volatile private var saved: ProfileList? = null
@@ -117,12 +132,17 @@ object Profiles {
 	private fun own(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
 	fun list(context: Context): ProfileList = saved ?: synchronized(this) {
-		saved ?: read(own(context).getString(KEY, null)).also {
+		saved ?: read(own(context).getString(KEY, null)).let {
+			if (!it.isGuest) return@let it
 			// Before anything of theirs is read. A guest starts empty every time the app does, so it can't be forgotten.
-			if (it.isGuest) wipe(context, ProfileList.GUEST)
-			saved = it
-		}
+			wipe(context, ProfileList.GUEST)
+			// The TV lost its power, or slept while the app wasn't running: their visit is over.
+			if (sleptSince(context)) it.woken().also { back -> store(context, back) } else it
+		}.also { saved = it }
 	}
+
+	private fun store(context: Context, list: ProfileList): Boolean =
+		own(context).edit().putString(KEY, Http.json.encodeToString(ProfileList.serializer(), list)).commit()
 
 	internal fun read(text: String?): ProfileList =
 		text?.let { runCatching { Http.json.decodeFromString(ProfileList.serializer(), it) }.getOrNull() }?.repaired() ?: ProfileList()
@@ -151,8 +171,9 @@ object Profiles {
 	// ---- Changes ----
 
 	private fun change(context: Context, make: (ProfileList) -> ProfileList?): Boolean = synchronized(this) {
+		if (Turn.leaving != null) return false // the next person is already written down
 		val new = make(list(context)) ?: return false
-		if (!own(context).edit().putString(KEY, Http.json.encodeToString(ProfileList.serializer(), new)).commit()) return false
+		if (!store(context, new)) return false
 		saved = new
 		true
 	}
@@ -187,35 +208,109 @@ object Profiles {
 		return listOf(context.filesDir, context.noBackupFilesDir).map { File(it, "profiles/$id").deleteRecursively() }.all { it }
 	}
 
-	/** The TV goes to sleep: a guest is forgotten. Ending the app is enough, it wipes them when it starts. */
-	fun slept(context: Context) {
-		if (!list(context).isGuest) return
-		Diagnostics.count("guest_forgotten")
-		Process.killProcess(Process.myPid())
+	/** As they are called on the screen. Someone who is alone has no name. */
+	fun label(id: String, name: String): String = when {
+		id == ProfileList.GUEST -> L10n.tr(R.string.who_guest)
+		name.isEmpty() -> L10n.tr(R.string.who_you)
+		else -> name
 	}
 
-	/** Someone else's turn. Doesn't return when it works: Home opens again as theirs. */
-	suspend fun use(context: Context, id: String): Boolean {
+	fun label(context: Context): String = list(context).let { l -> label(l.now, l.all.firstOrNull { it.id == l.now }?.name.orEmpty()) }
+
+	// ---- When the TV wakes ----
+
+	/** With one person there is nobody to ask for. */
+	private fun asks(context: Context): Boolean = list(context).all.size > 1 && LauncherConfig(context).askOnWake
+
+	private fun boot(context: Context) = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)
+	private fun nap() = SystemClock.elapsedRealtime() - SystemClock.uptimeMillis()
+
+	private fun sleptSince(context: Context): Boolean = own(context).let { it.getInt(KEY_BOOT, -1) != boot(context) || nap() - it.getLong(KEY_NAP, 0L) > NAP_MS }
+
+	/** Someone has said who is there. */
+	fun answered(context: Context) {
+		own(context).edit().remove(KEY_ASK).putInt(KEY_BOOT, boot(context)).putLong(KEY_NAP, nap()).apply()
+		Turn.asking = false
+	}
+
+	/** The app starts: does the TV wake with a question that nobody has answered yet? */
+	fun started(context: Context) {
+		if (asks(context) && (own(context).getBoolean(KEY_ASK, false) || sleptSince(context))) Turn.asking = true
+	}
+
+	/**
+	 * The TV goes to sleep. A guest is forgotten: ending the app is enough, it wipes them when it starts. If the
+	 * TV asks who is there, the question already stands on the screen when it wakes.
+	 */
+	fun slept(context: Context) {
+		if (Turn.leaving != null) return
+		val guest = list(context).isGuest
+		val asks = asks(context)
+		if (asks) own(context).edit().putBoolean(KEY_ASK, true).commit()
+		if (guest) {
+			Diagnostics.count("guest_forgotten")
+			Screens.finishAll()
+			change(context) { it.woken() }
+			Diagnostics.saveNow()
+			Process.killProcess(Process.myPid())
+		} else if (asks) {
+			Turn.asking = true
+			WhoActivity.open(context, "wake")
+		}
+	}
+
+	// ---- Someone else's turn ----
+
+	/**
+	 * Someone else's turn. When it works this process ends soon after: Home opens again as theirs.
+	 * [until]: the name stands on the screen; everything that takes time is done before that.
+	 */
+	suspend fun use(context: Context, id: String, until: suspend () -> Unit = {}): Boolean {
 		val app = context.applicationContext
 		val before = list(app)
-		if (id == before.now || before.use(id) == null) return false
+		val after = before.use(id)
+		if (id == before.now || after == null || Turn.leaving != null) return false
+		withContext(Dispatchers.Main) { Screens.finishAll() }
+		// Everything still on its way to the storage, of this person and of the TV. A write that hangs must not hold it up for ever.
 		withContext(Dispatchers.IO) {
-			// Everything still on its way to the storage, of this person and of the TV. A write that hangs must not hold it up for ever.
+			withTimeoutOrNull(WAIT_MS) { Stopped.keep(app) }
 			withTimeoutOrNull(WAIT_MS) { Repos.settle() } ?: Diagnostics.count("profile_change_hurried")
+		}
+		until()
+		val name = label(id, before.all.firstOrNull { it.id == id }?.name.orEmpty())
+		val written = withContext(Dispatchers.IO) {
 			PERSON_PREFS.forEach { prefs(app, it, before.now).edit().commit() }
 			TV_PREFS.forEach { app.getSharedPreferences(it, Context.MODE_PRIVATE).edit().commit() }
 			app.getSharedPreferences("config", Context.MODE_PRIVATE).edit().commit()
-		}
-		// One write decides it: pulling the plug leaves either the old or the new person, never half of both.
-		if (!change(app) { it.use(id) }) return false
-		withContext(Dispatchers.IO) {
-			own(app).edit().putLong(KEY_SINCE, System.currentTimeMillis()).commit()
 			Diagnostics.count("profile_change")
 			Diagnostics.saveNow()
+			// One write decides it: pulling the plug leaves either the old or the new person, never half of both.
+			// What this process has in memory stays as it was until it ends, so nothing of one reaches the other.
+			synchronized(this@Profiles) {
+				own(app).edit()
+					.putString(KEY, Http.json.encodeToString(ProfileList.serializer(), list(app).use(id) ?: after))
+					.putLong(KEY_SINCE, System.currentTimeMillis())
+					.remove(KEY_ASK).putInt(KEY_BOOT, boot(app)).putLong(KEY_NAP, nap())
+					.commit().also { if (it) Turn.leaving = name }
+			}
 		}
-		app.startActivity(Intent(app, ChangeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(ChangeActivity.PID, Process.myPid()))
+		if (!written) return false
+		withContext(Dispatchers.Main) {
+			// Home comes first and shows the name too: whatever stood over it is closed, and it lies right under the other one.
+			app.startActivities(
+				arrayOf(
+					Intent(app, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION),
+					Intent(app, ChangeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+						.putExtra(ChangeActivity.PID, Process.myPid()).putExtra(ChangeActivity.NAME, name),
+				),
+			)
+		}
 		return true
 	}
+
+	/** The app starts because the person changed: since when their name has been on the screen. Null for every other start. */
+	fun changedAt(context: Context): Long? =
+		own(context).getLong(KEY_SINCE, 0L).takeIf { it > 0L && System.currentTimeMillis() - it in 0..30_000 }
 
 	/** Home is on the screen: how long the change took. */
 	fun arrived(context: Context) {
@@ -226,23 +321,5 @@ object Profiles {
 	}
 
 	private const val WAIT_MS = 2_000L
-}
-
-/**
- * Closes the app and opens Home anew. It runs in a process of its own, because a process can't
- * start itself again. Nothing on it but black, like the start of the TV.
- */
-class ChangeActivity : Activity() {
-	override fun onCreate(savedInstanceState: Bundle?) {
-		super.onCreate(savedInstanceState)
-		val old = intent.getIntExtra(PID, 0)
-		if (old > 0 && old != Process.myPid()) Process.killProcess(old)
-		startActivity(Intent(this, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-		finish()
-		Runtime.getRuntime().exit(0)
-	}
-
-	companion object {
-		const val PID = "pid"
-	}
+	private const val NAP_MS = 60_000L
 }

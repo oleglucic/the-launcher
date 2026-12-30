@@ -1,5 +1,14 @@
 package app.thelauncher.home
 
+import app.thelauncher.profile.WhoActivity
+import app.thelauncher.profile.Turn
+import app.thelauncher.profile.Screens
+import app.thelauncher.profile.Profiles
+import app.thelauncher.profile.ChangeActivity
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
 import android.content.ComponentCallbacks2
 import android.content.Intent
 import android.content.pm.LauncherApps
@@ -58,6 +67,10 @@ class HomeActivity : ComponentActivity() {
 	private val arrive = mutableIntStateOf(0)
 	private var offAt = 0L
 	private var firstAsked = false
+	/** The person has just changed: their name stands here until Home is ready. */
+	private val welcome = mutableStateOf<String?>(null)
+	private var changedAt: Long? = null
+	private val rise = Rise()
 	private var sleptLong = false
 	private val screen = object : android.content.BroadcastReceiver() {
 		override fun onReceive(context: android.content.Context, intent: Intent) {
@@ -121,7 +134,7 @@ class HomeActivity : ComponentActivity() {
 		override fun markProgress(item: ProgressItem, watched: Boolean) = model.markProgress(item, watched)
 		override fun progressRest(item: ProgressItem) { if (playerOn.value) model.lookAhead(item) }
 		override fun arrived() {
-			if (firstAsked) return
+			if (firstAsked || app.thelauncher.profile.Profiles.list(this@HomeActivity).isGuest) return
 			firstAsked = true
 			val config = app.thelauncher.config.LauncherConfig(applicationContext)
 			if (config.raw(app.thelauncher.config.LauncherConfig.KEY_FIRST_EVENING) != null) return
@@ -191,7 +204,6 @@ class HomeActivity : ComponentActivity() {
 			val now = android.os.SystemClock.uptimeMillis()
 			if (cold) app.thelauncher.diag.Diagnostics.timing("start_cold_ms", now - android.os.Process.getStartUptimeMillis())
 			app.thelauncher.diag.Diagnostics.timing("home_open_ms", now - createdAt)
-			app.thelauncher.profile.Profiles.arrived(applicationContext)
 		}
 		// Smoothness: Google's JankStats marks each frame that missed its deadline (cheap, local).
 		jankStats = runCatching { androidx.metrics.performance.JankStats.createAndTrack(window) { app.thelauncher.diag.Diagnostics.frame(it) } }.getOrNull()
@@ -214,10 +226,14 @@ class HomeActivity : ComponentActivity() {
 		getSystemService<LauncherApps>()?.registerCallback(packageCallback, Handler(Looper.getMainLooper()))
 
 		app.thelauncher.hero.HomeTitle.watch(application)
+		Screens.watch(application)
+		changedAt = Profiles.changedAt(this)
+		if (changedAt != null) welcome.value = Profiles.label(this) else if (!Turn.begun) Profiles.started(this)
+		Turn.begun = true
 		androidx.core.content.ContextCompat.registerReceiver(
 			this, screen, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON) }, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
 		)
-		if (cold) { arrive.intValue++; app.thelauncher.diag.Diagnostics.count("arrive_cold") }
+		if (cold && welcome.value == null) { arrive.intValue++; app.thelauncher.diag.Diagnostics.count("arrive_cold") }
 
 		// Home can stay on screen for days: once an hour, refresh whatever is stale (weather > 1 h,
 		// catalogs > 6 h, so new picks at least daily). Only while Home is in front.
@@ -274,6 +290,7 @@ class HomeActivity : ComponentActivity() {
 			val media = remember(heroItems, progress, simklState, nowPlaying, playerOn.value, searchOn.value) { HomeMedia(heroItems, progress, simklState, nowPlaying, playerOn.value, searchOn.value) }
 			LauncherTheme {
 				androidx.compose.foundation.layout.Box {
+				androidx.compose.foundation.layout.Box(if (welcome.value == null) androidx.compose.ui.Modifier else androidx.compose.ui.Modifier.graphicsLayer { translationY = (1f - rise.value.value) * 22.dp.toPx() }) {
 				HomeRoot(
 					items = items,
 					dock = dock,
@@ -285,6 +302,7 @@ class HomeActivity : ComponentActivity() {
 					fullScreenHero = fullScreenHero.value,
 					arrive = arrive.intValue,
 				)
+				}
 				if (psCard && updateOffer.value == null) {
 					NudgeCard(
 						title = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.ps_nudge_title),
@@ -322,6 +340,18 @@ class HomeActivity : ComponentActivity() {
 						onLater = { updateOffer.value = null; updater.later(); homeFocusNonce.intValue++ },
 					)
 				}
+				// Nothing of the last person's before someone has said who is there.
+				if (Turn.asking) androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black))
+				val leaving = Turn.shown
+				if (leaving != null) Welcome(leaving, null, remember { Rise() }, { false }, {}, {})
+				else welcome.value?.let { name ->
+					Welcome(
+						name, changedAt, rise,
+						ready = { model.items.value.isNotEmpty() && model.hero.items.value.firstOrNull { it.id == app.thelauncher.hero.HomeTitle.shown }?.let(app.thelauncher.hero.HomeTitle::standing) == true },
+						onDrawn = { ChangeActivity.homeIsThere(this@HomeActivity); Profiles.arrived(applicationContext) },
+						onDone = { welcome.value = null },
+					)
+				}
 				}
 			}
 		}
@@ -346,6 +376,9 @@ class HomeActivity : ComponentActivity() {
 			}
 			return
 		}
+		// This process is about to end, and the next person is already written down.
+		if (Turn.leaving != null) return
+		if (Turn.asking) WhoActivity.open(this, "home")
 		app.thelauncher.config.LauncherConfig(applicationContext).let {
 			fullScreenHero.value = it.fullScreenHero
 			searchOn.value = it.search
@@ -367,9 +400,12 @@ class HomeActivity : ComponentActivity() {
 		app.thelauncher.account.AccountHere.look(this)
 		// Self-update: show a pending one-time confirmation, announce a finished update,
 		// and (once a day) look for a new release in the background.
-		updater.showPendingConfirmation()
-		updater.announceIfUpdated()
-		updateOffer.value = updater.offer()
+		// Not for a guest to decide.
+		if (!Profiles.list(this).isGuest) {
+			updater.showPendingConfirmation()
+			updater.announceIfUpdated()
+			updateOffer.value = updater.offer()
+		}
 		lifecycleScope.launch { updater.checkIfDue() }
 		// Opt-in reports only (off by default): a pending crash, and yesterday's summary once a day.
 		lifecycleScope.launch { app.thelauncher.diag.Reports.sendPending(applicationContext) }
@@ -384,6 +420,13 @@ class HomeActivity : ComponentActivity() {
 
 	/** The remote's search button, on TVs that pass it on. */
 	override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+		if (Turn.leaving != null) return true
+		// Nobody waits for the name: the key ends it and does its own job.
+		if (welcome.value != null && event.action == android.view.KeyEvent.ACTION_DOWN) { welcome.value = null; app.thelauncher.diag.Diagnostics.count("welcome_cut_short") }
+		if (event.keyCode == android.view.KeyEvent.KEYCODE_PROFILE_SWITCH && !safeMode) {
+			if (event.action == android.view.KeyEvent.ACTION_UP) WhoActivity.open(this, "button")
+			return true
+		}
 		if (event.keyCode == android.view.KeyEvent.KEYCODE_SEARCH && searchOn.value && !safeMode) {
 			if (event.action == android.view.KeyEvent.ACTION_UP) actions.openSearch()
 			return true

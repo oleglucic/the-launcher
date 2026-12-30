@@ -34,6 +34,7 @@ object DockDefaults {
 		if (IconDatabase.TIZENTUBE in installed) IconDatabase.TIZENTUBE else IconDatabase.STOCK_YOUTUBE,
 		IconDatabase.MOVE,
 		IconDatabase.PLAYSTATION_INPUT,
-		IconDatabase.SETTINGS,
+		// Ours, with Android's settings inside.
+		app.thelauncher.apps.AppCatalog.QUICK_KEY,
 	).filter { it in installed }
 }

@@ -6,4 +6,8 @@
 		<item name="android:windowBackground">@android:color/transparent</item>
 		<item name="android:windowAnimationStyle">@android:style/Animation.Translucent</item>
 	</style>
+	<!-- See-through until something is drawn, and it neither comes nor goes with a movement. -->
+	<style name="Theme.TheLauncher.Still" parent="Theme.TheLauncher.Panel">
+		<item name="android:windowAnimationStyle">@null</item>
+	</style>
 </resources>

@@ -107,14 +107,23 @@
 			android:exported="false"
 			android:theme="@style/Theme.TheLauncher.Panel" />
 
-		<!-- Someone else's turn: closes the app and opens Home anew. In a process of its own. -->
+		<!-- Who is watching: the names of this TV's people, and the guest. -->
+		<activity
+			android:name="app.thelauncher.profile.WhoActivity"
+			android:excludeFromRecents="true"
+			android:exported="false"
+			android:launchMode="singleTask"
+			android:taskAffinity="app.thelauncher.who"
+			android:theme="@style/Theme.TVLauncher" />
+
+		<!-- Someone else's turn: holds their name while the app starts anew. In a process of its own. -->
 		<activity
 			android:name="app.thelauncher.profile.ChangeActivity"
 			android:excludeFromRecents="true"
 			android:exported="false"
 			android:process=":change"
 			android:taskAffinity="app.thelauncher.change"
-			android:theme="@style/Theme.TVLauncher" />
+			android:theme="@style/Theme.TheLauncher.Still" />
 
 		<!-- Quick settings sidebar: the remote's Settings button and the All apps tile. -->
 		<activity

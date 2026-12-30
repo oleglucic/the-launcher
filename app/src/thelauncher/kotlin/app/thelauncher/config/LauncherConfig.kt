@@ -147,6 +147,9 @@ class LauncherConfig(context: Context, profile: String = Profiles.now(context)) 
 	/** "PlayStation is on: switch?" card on Home when the console wakes. */
 	val playStationNudge: Boolean get() = on("ps_nudge")
 
+	/** "on": when the TV wakes it asks who is there. Only with two people or more. */
+	val askOnWake: Boolean get() = raw("ask_on_wake") == "on"
+
 	/** Remote's Settings button: "panel" (our quick settings, default) or "settings" (TV Settings). */
 	val settingsButtonPanel: Boolean get() = text("settings_button") != "settings"
 
@@ -266,7 +269,7 @@ class ConfigReceiver : BroadcastReceiver() {
 
 	/**
 	 * Profiles over adb, by their place in the list, for trying them before there is a screen:
-	 * --es profile list | new:<name> | use:<place> | use:guest | remove:<place>. The answer has no names in it.
+	 * --es profile list | new:<name> | call:<place>:<name> | use:<place> | use:guest | remove:<place>. The answer has no names in it.
 	 */
 	private fun profile(context: Context, command: String) {
 		val list = Profiles.list(context)
@@ -276,6 +279,7 @@ class ConfigReceiver : BroadcastReceiver() {
 		when {
 			what == "list" -> resultData = "profiles: ${list.all.size}, now: ${if (list.isGuest) "guest" else list.all.indexOfFirst { it.id == list.now }.toString()}, being removed: ${list.gone.size}"
 			what == "new" -> resultData = if (Profiles.add(context, rest) != null) "added at ${list.all.size}" else "not added: no name, one that is taken, or too many"
+			what == "call" -> resultData = if (rest.substringBefore(':').toIntOrNull()?.let(list.all::getOrNull)?.let { Profiles.rename(context, it.id, rest.substringAfter(':', "")) } == true) "named" else "not named: no such place, no name, or one that is taken"
 			what == "use" && chosen != null && chosen.id != list.now -> { resultData = "changing"; later { Profiles.use(context, chosen.id) } }
 			what == "remove" && chosen != null && list.remove(chosen.id) != null -> { resultData = "removing"; later { Profiles.remove(context, chosen.id) } }
 			else -> resultData = "can't do that"

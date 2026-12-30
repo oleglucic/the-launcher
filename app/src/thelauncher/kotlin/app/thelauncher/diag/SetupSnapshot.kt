@@ -26,6 +26,7 @@ object SetupSnapshot {
 			put("tmdb_key", c.hasOwnTmdbKey)
 			put("simkl", Profiles.prefs(context, "simkl").getString("token", null) != null)
 			put("profiles", Profiles.list(context).all.size)
+			put("ask_on_wake", c.askOnWake)
 			// How many TVs, nothing else about it. 0: off.
 			put("account_tvs", app.thelauncher.account.AccountHere.of(context)?.tvs()?.size ?: 0)
 			put("service_slides", c.serviceSlides)

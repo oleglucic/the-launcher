@@ -66,7 +66,7 @@ class SettingsTableTest {
 	@Test fun everySecretIsThePersonsAndTheTvHasOnlyItsOwnThings() {
 		SettingsTable.ALL.filter { it.secret }.forEach { assertEquals(it.key, Owner.PERSON, it.owner) }
 		assertEquals(
-			setOf("youtube_key", "move_input", "youtube_camouflage", "frame_rate", "ps_nudge", "settings_button", "first_evening", "youtube_learn_until"),
+			setOf("youtube_key", "move_input", "youtube_camouflage", "frame_rate", "ps_nudge", "settings_button", "ask_on_wake", "first_evening", "youtube_learn_until"),
 			SettingsTable.ALL.filter { it.owner == Owner.TV }.map { it.key }.toSet(),
 		)
 	}

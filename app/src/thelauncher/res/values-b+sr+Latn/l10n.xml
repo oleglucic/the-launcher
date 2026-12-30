@@ -418,4 +418,8 @@
 	<string name="rating_spoken">ocena %1$s na IMDb-u</string>
 	<string name="fact_rating">ocena</string>
 	<string name="rating_source">%1$s na IMDb-u</string>
+	<string name="who_title">ko gleda</string>
+	<string name="who_guest">gost</string>
+	<string name="who_you">ti</string>
+	<string name="who_ask">pitaj kad se televizor uključi</string>
 </resources>

@@ -111,6 +111,8 @@ class SettingsActivity : ComponentActivity() {
 	override fun onCreate(savedInstanceState: Bundle?) {
 		app.thelauncher.designsystem.L10n.init(this) // before anything reads the UI language
 		super.onCreate(savedInstanceState)
+		// "Start over", updates and the square for the phone aren't for a guest.
+		if (app.thelauncher.profile.Profiles.list(this).isGuest) return finish()
 		dusk = app.thelauncher.screensaver.Dusk(this)
 		noWindowAnimation(open = true) // the panel slides in by itself
 		app.thelauncher.diag.Diagnostics.init(applicationContext)

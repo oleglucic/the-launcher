@@ -418,4 +418,8 @@
 	<string name="rating_spoken">rating %1$s on IMDb</string>
 	<string name="fact_rating">rating</string>
 	<string name="rating_source">%1$s on IMDb</string>
+	<string name="who_title">who is watching</string>
+	<string name="who_guest">guest</string>
+	<string name="who_you">you</string>
+	<string name="who_ask">ask when the TV wakes</string>
 </resources>

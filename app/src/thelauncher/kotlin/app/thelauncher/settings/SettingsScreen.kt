@@ -479,6 +479,7 @@ internal class Rows(private val config: LauncherConfig, private val first: Focus
 		SettingRow(word(R.string.pin_lock), onOff(pin), hint = word(R.string.pin_hint), focus = first) {
 			if (pin) { app.thelauncher.lock.PinLock.clear(context); changed() } else onPin()
 		}
+		if (app.thelauncher.profile.Profiles.list(context).all.size > 1) Switch("ask_on_wake", R.string.who_ask, default = false)
 		val reports = app.thelauncher.diag.Reports
 		val sending = reports.enabled(context)
 		SettingRow(word(R.string.settings_send_anonymous_reports), if (!reports.available) word(R.string.settings_not_set_up_in_this) else onOff(sending), hint = word(R.string.settings_crashes_and_a_daily_summary)) {

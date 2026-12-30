@@ -105,6 +105,7 @@ class QuickPanelActivity : ComponentActivity() {
 						open("accessibility", listOf(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
 					})
 				}
+				val guest = app.thelauncher.profile.Profiles.list(this).isGuest
 				QuickPanel(
 					tiles = tiles,
 					inputs = inputs.map { (info, name) ->
@@ -112,11 +113,12 @@ class QuickPanelActivity : ComponentActivity() {
 							open("input", listOf(Intent(Intent.ACTION_VIEW, TvContractCompat.buildChannelUriForPassthroughInput(info.id))))
 						}
 					},
-					rows = listOf(
+					rows = listOfNotNull(
+						Tile("who", LauncherIcons.Person, L10n.tr(R.string.who_title), null) { open("who", listOf(app.thelauncher.profile.WhoActivity.intent(this@QuickPanelActivity, "quick"))) },
 						Tile("all_settings", LauncherIcons.Settings, L10n.tr(R.string.apps_tv_settings), null) { open("all_settings", emptyList()) },
 						Tile("launcher_settings", LauncherIcons.Home, L10n.tr(R.string.apps_launcher_settings), null) {
 							open("launcher_settings", listOf(Intent(this@QuickPanelActivity, SettingsActivity::class.java)))
-						},
+						}.takeIf { !guest },
 					),
 					onClose = { finish(); noWindowAnimation(open = false) },
 				)

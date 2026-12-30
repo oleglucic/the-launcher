@@ -138,6 +138,8 @@ object SettingsTable {
 		Setting("frame_rate", Owner.TV, values = listOf("auto", "force")),
 		switch("ps_nudge", Owner.TV),
 		Setting("settings_button", Owner.TV, values = listOf("panel", "settings")),
+		// "on": it asks who is there when it wakes.
+		switch("ask_on_wake", Owner.TV, OFF),
 		note("first_evening", Owner.TV),
 		note("torbox_cleaned_at", Owner.PERSON),
 		note("youtube_learn_until", Owner.TV),

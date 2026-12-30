@@ -53,7 +53,7 @@ class LauncherModel(private val context: Context, private val scope: CoroutineSc
 		// every app that publishes to it (Nuvio, Netflix, Prime Video…).
 		val all = if (simklState is app.thelauncher.progress.SimklState.SignedIn) fromSimkl.ifEmpty { watchNext.filter { it.fromNuvio } }
 		else watchNext
-		app.thelauncher.progress.HiddenProgress.filter(context, app.thelauncher.player.Playback.merge(history, all))
+		app.thelauncher.progress.HiddenProgress.filter(context, app.thelauncher.player.Playback.merge(history, all)).also(app.thelauncher.profile.Stopped::row)
 	}.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, emptyList())
 	private val dockStore = DockStore(context)
 
@@ -103,11 +103,12 @@ class LauncherModel(private val context: Context, private val scope: CoroutineSc
 
 	fun removeFromDock(key: String) = saveDock(dock.value.map { it.key } - key)
 
-	fun removeProgress(item: ProgressItem) { app.thelauncher.diag.Diagnostics.count("progress_remove"); app.thelauncher.progress.HiddenProgress.remove(context, item); progressEdits.value++ }
-	fun hideShow(item: ProgressItem) { app.thelauncher.diag.Diagnostics.count("progress_hide_show"); app.thelauncher.progress.HiddenProgress.hideShow(context, item); progressEdits.value++ }
+	fun removeProgress(item: ProgressItem) { app.thelauncher.diag.Diagnostics.count("progress_remove"); app.thelauncher.progress.HiddenProgress.remove(context, item); app.thelauncher.profile.Stopped.forget(context); progressEdits.value++ }
+	fun hideShow(item: ProgressItem) { app.thelauncher.diag.Diagnostics.count("progress_hide_show"); app.thelauncher.progress.HiddenProgress.hideShow(context, item); app.thelauncher.profile.Stopped.forget(context); progressEdits.value++ }
 	fun markProgress(item: ProgressItem, watched: Boolean) {
 		scope.launch {
 			kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { app.thelauncher.progress.Marks.card(context, item, watched) }
+			app.thelauncher.profile.Stopped.forget(context)
 			progressEdits.value++
 		}
 	}
