@@ -1,6 +1,5 @@
 package app.thelauncher.progress
 
-import android.content.Context
 import app.thelauncher.config.LauncherConfig
 import app.thelauncher.diag.Diagnostics
 import app.thelauncher.net.Http
@@ -63,7 +62,7 @@ interface ProgressService {
  * As the services ask: one call per user action, never on a timer. "Start" only lights up "Watching
  * now", so it's sent once and never kept.
  */
-class ProgressOutbox(context: Context, private val services: List<ProgressService>, private val onMarked: (service: String) -> Unit = {}) {
+class ProgressOutbox(private val file: File, private val services: List<ProgressService>, private val onMarked: (service: String) -> Unit = {}) {
 	@Serializable
 	private data class Entry(
 		val watching: Watching,
@@ -80,7 +79,6 @@ class ProgressOutbox(context: Context, private val services: List<ProgressServic
 		val isMark: Boolean get() = action == WATCHED || action == UNWATCHED || action == RESET
 	}
 
-	private val file = File(context.applicationContext.noBackupFilesDir, "progress_outbox.json")
 	private val format = ListSerializer(Entry.serializer())
 	private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 	private val writer = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
@@ -130,6 +128,9 @@ class ProgressOutbox(context: Context, private val services: List<ProgressServic
 		}
 		flush()
 	}
+
+	/** Until everything so far is on the storage. */
+	internal suspend fun settle() = writer.launch { }.join()
 
 	fun clear() = synchronized(lock) { entries = emptyList(); write() }
 
@@ -211,6 +212,9 @@ class ProgressOutbox(context: Context, private val services: List<ProgressServic
 	}
 
 	companion object {
+		const val FILE = "progress_outbox.json"
+		/** Something may be waiting in [file]; an empty list is two signs. */
+		fun waitingIn(file: File): Boolean = file.length() > 2
 		const val WATCHED = "watched"
 		const val UNWATCHED = "unwatched"
 		const val RESET = "reset"

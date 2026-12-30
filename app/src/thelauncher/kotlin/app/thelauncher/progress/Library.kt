@@ -1,5 +1,6 @@
 package app.thelauncher.progress
 
+import app.thelauncher.profile.Profiles
 import android.content.Context
 import app.thelauncher.diag.Diagnostics
 import app.thelauncher.hero.HeroItem
@@ -52,7 +53,7 @@ data class LibraryEntry(
  */
 class Library(context: Context) {
 	private val appContext = context.applicationContext
-	private val file = File(appContext.filesDir, "simkl_library.json")
+	private val file = Profiles.file(appContext, "simkl_library.json")
 	private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 	private val mutex = Mutex()
 

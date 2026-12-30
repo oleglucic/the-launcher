@@ -1,5 +1,6 @@
 package app.thelauncher.home
 
+import app.thelauncher.profile.Profiles
 import android.content.Context
 import app.thelauncher.hero.HeroRepository
 import app.thelauncher.progress.SimklRepository
@@ -66,7 +67,7 @@ object Repos {
 	/** Every service that keeps track of what was watched. A new one (Trakt…) is one more line here. */
 	fun outbox(context: Context): app.thelauncher.progress.ProgressOutbox = outbox ?: synchronized(this) {
 		outbox ?: app.thelauncher.progress.ProgressOutbox(
-			context.applicationContext,
+			Profiles.file(context.applicationContext, app.thelauncher.progress.ProgressOutbox.FILE),
 			listOf(
 				simkl(context).progress,
 				app.thelauncher.progress.MdbListProgress(app.thelauncher.config.LauncherConfig(context.applicationContext)),
@@ -74,6 +75,41 @@ object Repos {
 			// Marked by hand: what comes next in Continue watching is Simkl's to say.
 			onMarked = { service -> if (service == "simkl") simkl(context).changedByUs() },
 		).also { outbox = it }
+	}
+
+	/** What other people of this TV still had on its way when their turn ended: sent as theirs, with their own sign-ins. */
+	private val others = HashMap<String, app.thelauncher.progress.ProgressOutbox>()
+
+	/** Reads files: not on the main thread. Costs nothing with one profile. */
+	fun flushOthers(context: Context) {
+		val c = context.applicationContext
+		val list = Profiles.list(c)
+		if (list.gone.isNotEmpty()) Profiles.sweep(c)
+		list.all.filter { it.id != list.now }.forEach { person ->
+			val file = Profiles.file(c, app.thelauncher.progress.ProgressOutbox.FILE, person.id)
+			if (!app.thelauncher.progress.ProgressOutbox.waitingIn(file)) return@forEach
+			val config = app.thelauncher.config.LauncherConfig(c, person.id)
+			synchronized(others) {
+				others.getOrPut(person.id) {
+					app.thelauncher.diag.Diagnostics.count("profile_outbox_late")
+					app.thelauncher.progress.ProgressOutbox(
+						file,
+						listOf(app.thelauncher.progress.SimklAccount(Profiles.prefs(c, "simkl", person.id), config).progress, app.thelauncher.progress.MdbListProgress(config)),
+					)
+				}
+			}.flush()
+		}
+	}
+
+	/** They are being removed: what was still to be sent as theirs isn't any more. */
+	fun forgetOther(profile: String) { synchronized(others) { others.remove(profile) }?.clear() }
+
+	/** Until everything of this person is on the storage; nothing new begins that must not be cut off. */
+	internal suspend fun settle() {
+		history?.settle()
+		outbox?.settle()
+		preparer?.settle()
+		spotify?.close()
 	}
 
 	/**

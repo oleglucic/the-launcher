@@ -1,5 +1,6 @@
 package app.thelauncher.hero
 
+import app.thelauncher.profile.Profiles
 import android.content.Context
 import androidx.compose.runtime.Immutable
 import androidx.core.content.edit
@@ -67,8 +68,8 @@ data class HeroItem(
 class HeroRepository(context: Context) {
 	private val appContext = context.applicationContext
 	private val config = LauncherConfig(context)
-	private val prefs = context.getSharedPreferences("hero", Context.MODE_PRIVATE)
-	private val catalogFile = File(context.filesDir, "hero_catalog.json")
+	private val prefs = Profiles.prefs(context, "hero")
+	private val catalogFile = Profiles.file(context, "hero_catalog.json")
 	private val tmdbFile = File(context.filesDir, "tmdb_cache.json")
 	private val mutex = Mutex()
 	private val tmdbMutex = Mutex() // guards tmdb_cache.json read-modify-write
@@ -90,7 +91,7 @@ class HeroRepository(context: Context) {
 
 	init {
 		// Held in a field: SharedPreferences keeps listeners only weakly.
-		context.getSharedPreferences("config", Context.MODE_PRIVATE).registerOnSharedPreferenceChangeListener(configListener)
+		config.listen(configListener)
 	}
 
 	// Shuffled: every Home start (and every catalog refresh) opens on a different title.

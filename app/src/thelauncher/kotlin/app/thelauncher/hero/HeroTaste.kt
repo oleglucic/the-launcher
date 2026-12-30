@@ -1,5 +1,6 @@
 package app.thelauncher.hero
 
+import app.thelauncher.profile.Profiles
 import android.content.Context
 import androidx.core.content.edit
 import java.time.LocalTime
@@ -25,7 +26,7 @@ object HeroTaste {
 	fun record(context: Context, item: HeroItem) {
 		val b = bucket()
 		app.thelauncher.diag.Diagnostics.count("taste_play:$b")
-		val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+		val prefs = Profiles.prefs(context, PREFS)
 		prefs.edit {
 			putInt("$b:plays", prefs.getInt("$b:plays", 0) + 1)
 			putInt("$b:type:${item.type}", prefs.getInt("$b:type:${item.type}", 0) + 1)
@@ -36,7 +37,7 @@ object HeroTaste {
 	/** [n] titles from [pool], weighted random without replacement (Efraimidis–Spirakis). */
 	fun pick(context: Context, pool: List<HeroItem>, n: Int): List<HeroItem> {
 		val b = bucket()
-		val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+		val prefs = Profiles.prefs(context, PREFS)
 		val plays = prefs.getInt("$b:plays", 0)
 		if (plays < 3) return pool.shuffled().take(n)
 		fun share(key: String) = prefs.getInt("$b:$key", 0).toDouble() / plays

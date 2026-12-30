@@ -1,5 +1,6 @@
 package app.thelauncher.diag
 
+import app.thelauncher.profile.Profiles
 import android.content.Context
 import android.os.Build
 import app.thelauncher.config.LauncherConfig
@@ -23,7 +24,8 @@ object SetupSnapshot {
 			put("addon_set", c.catalogManifestUrl != null)
 			put("extra_addons", c.extraAddons.size)
 			put("tmdb_key", c.hasOwnTmdbKey)
-			put("simkl", context.getSharedPreferences("simkl", Context.MODE_PRIVATE).getString("token", null) != null)
+			put("simkl", Profiles.prefs(context, "simkl").getString("token", null) != null)
+			put("profiles", Profiles.list(context).all.size)
 			put("service_slides", c.serviceSlides)
 			put("play_button", c.playButton)
 			put("watchlist_hero", c.watchlistInHero)

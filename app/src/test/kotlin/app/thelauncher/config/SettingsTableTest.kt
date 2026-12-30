@@ -23,7 +23,7 @@ class SettingsTableTest {
 		Regex("""\bset\("([a-z0-9_]+)","""),
 		Regex("""\b(?:Switch|Choice)\("([a-z0-9_]+)","""),
 	)
-	private val inConfig = Regex("""(?:getString\(|const val KEY_\w+ = )"([a-z0-9_]+)"""")
+	private val inConfig = Regex("""(?:\btext\(|const val KEY_\w+ = )"([a-z0-9_]+)"""")
 
 	@Test fun everySettingTheCodeUsesIsInTheTable() {
 		val used = Sources.all.filterKeys { it != "SettingsTable.kt" }.flatMap { (file, text) ->

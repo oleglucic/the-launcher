@@ -1,5 +1,6 @@
 package app.thelauncher.progress
 
+import app.thelauncher.profile.Profiles
 import android.content.Context
 import app.thelauncher.diag.Diagnostics
 import app.thelauncher.hero.HeroItem
@@ -10,12 +11,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
-import java.io.File
 
 /** The user's own ratings on Simkl, 1 to 10. Kept in a file by IMDb id, so the stars are there at once. */
 object Ratings {
 	private val format = MapSerializer(String.serializer(), Int.serializer())
-	private fun file(context: Context) = File(context.filesDir, "simkl_ratings.json")
+	private fun file(context: Context) = Profiles.file(context, "simkl_ratings.json")
 
 	private fun all(context: Context): Map<String, Int> = runCatching { Http.json.decodeFromString(format, file(context).readText()) }.getOrDefault(emptyMap())
 

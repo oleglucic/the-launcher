@@ -1,5 +1,6 @@
 package app.thelauncher.stream
 
+import app.thelauncher.profile.Profiles
 import android.content.Context
 import androidx.compose.runtime.Immutable
 import app.thelauncher.diag.Diagnostics
@@ -49,7 +50,7 @@ data class Preparing(
  * running survives a restart of the TV.
  */
 class Preparer(context: Context, private val torBox: TorBox, private val finder: StreamFinder) {
-	private val file = File(context.applicationContext.noBackupFilesDir, "preparing.json")
+	private val file = Profiles.file(context, "preparing.json")
 	private val format = ListSerializer(Preparing.serializer())
 	private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 	private var job: Job? = null
@@ -144,6 +145,9 @@ class Preparer(context: Context, private val torBox: TorBox, private val finder:
 		_items.update { list -> list.map { if (it.id == id) how(it) else it } }
 		save()
 	}
+
+	/** Until everything so far is on the storage. */
+	internal suspend fun settle() = scope.launch { }.join()
 
 	private fun save() {
 		scope.launch {

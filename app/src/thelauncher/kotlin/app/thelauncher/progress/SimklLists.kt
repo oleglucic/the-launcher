@@ -1,5 +1,6 @@
 package app.thelauncher.progress
 
+import app.thelauncher.profile.Profiles
 import app.thelauncher.designsystem.L10n
 import app.thelauncher.diag.Diagnostics
 import android.content.Context
@@ -30,8 +31,8 @@ object SimklLists {
 	private const val CALENDAR_TTL_MS = 6 * 60 * 60 * 1000L
 	private const val NEW_FOR_MS = 7L * 24 * 60 * 60 * 1000
 
-	private fun watchlistFile(c: Context) = File(c.filesDir, "simkl_watchlist.json")
-	private fun seenFile(c: Context) = File(c.filesDir, "simkl_seen.json")
+	private fun watchlistFile(c: Context) = Profiles.file(c, "simkl_watchlist.json")
+	private fun seenFile(c: Context) = Profiles.file(c, "simkl_seen.json")
 	private fun calendarFile(c: Context) = File(c.filesDir, "simkl_calendar.json")
 
 	fun watchlist(context: Context): List<HeroItem> = runCatching {

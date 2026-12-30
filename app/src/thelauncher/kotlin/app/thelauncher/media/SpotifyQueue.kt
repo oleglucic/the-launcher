@@ -1,5 +1,6 @@
 package app.thelauncher.media
 
+import app.thelauncher.profile.Profiles
 import android.content.Context
 import android.util.Base64
 import androidx.core.content.edit
@@ -29,8 +30,11 @@ import java.security.SecureRandom
  * the TV. The queue is fetched when the track changes (no polling).
  */
 class SpotifyQueue(context: Context) {
-	private val prefs = context.getSharedPreferences("spotify", Context.MODE_PRIVATE)
+	private val prefs = Profiles.prefs(context, "spotify")
 	private val mutex = Mutex()
+
+	/** Waits for what is being asked and lets nothing new begin: Spotify's sign-in works once, so a new one must be saved before the app closes. */
+	internal suspend fun close() = mutex.lock()
 	private val clientId: String? = BuildConfig.SPOTIFY_CLIENT_ID.takeIf { it.isNotBlank() }
 
 	val available: Boolean get() = clientId != null

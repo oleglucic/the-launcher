@@ -1,5 +1,6 @@
 package app.thelauncher.progress
 
+import app.thelauncher.profile.Profiles
 import android.content.Context
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.core.content.edit
@@ -16,7 +17,7 @@ import nl.ndat.tvlauncher.R
 object KeptAt {
 	/** When the stop was that has been told already; -1: not read yet. */
 	private val told = mutableLongStateOf(-1L)
-	private fun prefs(context: Context) = context.getSharedPreferences("kept_at", Context.MODE_PRIVATE)
+	private fun prefs(context: Context) = Profiles.prefs(context, "kept_at")
 
 	fun told(context: Context): Long {
 		if (told.longValue < 0) told.longValue = prefs(context).getLong("told", 0)

@@ -1,5 +1,6 @@
 package app.thelauncher.player
 
+import app.thelauncher.profile.Profiles
 import android.content.Context
 import androidx.compose.runtime.Immutable
 import app.thelauncher.hero.HeroItem
@@ -37,7 +38,7 @@ data class Watched(
 
 /** Everything played in our player, on this TV only (never in Android's cloud backup). */
 class WatchHistory(context: Context) {
-	private val file = File(context.applicationContext.noBackupFilesDir, "watch_history.json")
+	private val file = Profiles.file(context, "watch_history.json")
 	private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 	private val format = ListSerializer(Watched.serializer())
 	private val _items = MutableStateFlow(runCatching { Http.json.decodeFromString(format, file.readText()) }.getOrDefault(emptyList()))
@@ -86,6 +87,9 @@ class WatchHistory(context: Context) {
 		_items.update { list -> (listOf(make(list.firstOrNull { it.item.id == item.id })) + list.filter { it.item.id != item.id }).take(MAX) }
 		write()
 	}
+
+	/** Until everything so far is on the storage. */
+	internal suspend fun settle() = io.launch { }.join()
 
 	private fun write() {
 		io.launch {

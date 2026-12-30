@@ -1,5 +1,6 @@
 package app.thelauncher.progress
 
+import app.thelauncher.profile.Profiles
 import android.content.Context
 import androidx.core.content.edit
 
@@ -15,7 +16,7 @@ object HiddenProgress {
 	private const val PREFIX_REMOVED = "removed:"
 
 	fun filter(context: Context, items: List<ProgressItem>): List<ProgressItem> {
-		val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+		val prefs = Profiles.prefs(context, PREFS)
 		val shows = prefs.getStringSet(KEY_SHOWS, emptySet()).orEmpty()
 		return items.filter { item ->
 			item.title.lowercase() !in shows &&
@@ -24,7 +25,7 @@ object HiddenProgress {
 	}
 
 	fun remove(context: Context, item: ProgressItem) =
-		context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putLong(PREFIX_REMOVED + item.key, item.lastEngagement) }
+		Profiles.prefs(context, PREFS).edit { putLong(PREFIX_REMOVED + item.key, item.lastEngagement) }
 
 	fun hideShow(context: Context, item: ProgressItem) = editShows(context) { it + item.title.lowercase() }
 
@@ -34,10 +35,10 @@ object HiddenProgress {
 
 	/** Hidden show titles (lowercase, as stored). */
 	fun hiddenShows(context: Context): List<String> =
-		context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(KEY_SHOWS, emptySet()).orEmpty().sorted()
+		Profiles.prefs(context, PREFS).getStringSet(KEY_SHOWS, emptySet()).orEmpty().sorted()
 
 	private fun editShows(context: Context, change: (Set<String>) -> Set<String>) {
-		val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+		val prefs = Profiles.prefs(context, PREFS)
 		prefs.edit { putStringSet(KEY_SHOWS, change(prefs.getStringSet(KEY_SHOWS, emptySet()).orEmpty()).toSet()) }
 	}
 }

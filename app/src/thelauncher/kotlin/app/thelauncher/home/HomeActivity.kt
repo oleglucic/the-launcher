@@ -188,6 +188,7 @@ class HomeActivity : ComponentActivity() {
 			val now = android.os.SystemClock.uptimeMillis()
 			if (cold) app.thelauncher.diag.Diagnostics.timing("start_cold_ms", now - android.os.Process.getStartUptimeMillis())
 			app.thelauncher.diag.Diagnostics.timing("home_open_ms", now - createdAt)
+			app.thelauncher.profile.Profiles.arrived(applicationContext)
 		}
 		// Smoothness: Google's JankStats marks each frame that missed its deadline (cheap, local).
 		jankStats = runCatching { androidx.metrics.performance.JankStats.createAndTrack(window) { app.thelauncher.diag.Diagnostics.frame(it) } }.getOrNull()
@@ -358,6 +359,7 @@ class HomeActivity : ComponentActivity() {
 		lifecycleScope.launch { model.simkl.refresh() }
 		// Progress a service hasn't confirmed yet, and titles still being prepared.
 		Repos.outbox(this).flush()
+		lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) { Repos.flushOthers(applicationContext) }
 		Repos.preparer(this).resume()
 		// Self-update: show a pending one-time confirmation, announce a finished update,
 		// and (once a day) look for a new release in the background.

@@ -1,5 +1,8 @@
 package app.thelauncher.config
 
+import kotlinx.coroutines.launch
+import app.thelauncher.profile.Profiles
+import android.content.SharedPreferences
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -11,10 +14,26 @@ import timber.log.Timber
  * (an AIOStreams link can embed debrid config), the TMDB key, the Simkl client id.
  * Stored only on the TV, set over adb (see [ConfigReceiver]).
  */
-class LauncherConfig(context: Context) {
+class LauncherConfig(context: Context, profile: String = Profiles.now(context)) {
+	/** This TV's and the shared settings. */
 	private val prefs = context.getSharedPreferences("config", Context.MODE_PRIVATE)
+	/** Those of the person whose turn it is; for the first one it's the same file. */
+	private val own = Profiles.prefs(context, "config", profile)
 
-	val catalogManifestUrl: String? get() = prefs.getString(KEY_CATALOG_URL, null)?.takeIf { it.isNotBlank() }
+	private fun store(key: String) = if (SettingsTable[key]?.owner == Owner.PERSON) own else prefs
+
+	/** As it was stored, also when that is nothing at all (""). null: never set. */
+	internal fun text(key: String): String? = store(key).getString(key, null)
+
+	/** Stores them together; null takes one out. */
+	internal fun put(values: Map<String, String?>) = values.entries.groupBy { store(it.key) }.forEach { (store, some) ->
+		store.edit { some.forEach { (key, value) -> if (value == null) remove(key) else putString(key, value) } }
+	}
+
+	/** Tells about every change. Keep [listener] in a field: preferences hold on to it only weakly. */
+	fun listen(listener: SharedPreferences.OnSharedPreferenceChangeListener) = setOf(prefs, own).forEach { it.registerOnSharedPreferenceChangeListener(listener) }
+
+	val catalogManifestUrl: String? get() = text(KEY_CATALOG_URL)?.takeIf { it.isNotBlank() }
 
 	/** The hero's addon: the user's, else Cinemeta (Stremio's official free catalog: popular movies and series, no key). */
 	val heroManifestUrl: String get() = catalogManifestUrl ?: DEFAULT_MANIFEST
@@ -23,53 +42,53 @@ class LauncherConfig(context: Context) {
 	 * Empty (or "*") = every catalog in the addon.
 	 */
 	val catalogNames: List<String>
-		get() = (prefs.getString(KEY_CATALOG_NAME, null) ?: "")
+		get() = (text(KEY_CATALOG_NAME) ?: "")
 			.split("|").map { it.trim() }.filter { it.isNotEmpty() && it != "*" }
 	/** The user's own TMDB key (user-level, optional). Without it the addon's artwork is used. */
-	val tmdbKey: String? get() = prefs.getString(KEY_TMDB, null)?.takeIf { it.isNotBlank() }
+	val tmdbKey: String? get() = text(KEY_TMDB)?.takeIf { it.isNotBlank() }
 	val hasOwnTmdbKey: Boolean get() = tmdbKey != null
 	/** Screensaver photo sources (bing, reddit, wikimedia, unsplash), comma-separated. */
 	val screensaverSources: List<String>
-		get() = (prefs.getString(KEY_SS_SOURCES, null) ?: "bing,wikimedia,unsplash")
+		get() = (text(KEY_SS_SOURCES) ?: "bing,wikimedia,unsplash")
 			.split(',').map { it.trim() }.filter { it.isNotEmpty() }
 	/** "photos" (default), "both" (photos + catalog art) or "movies". */
-	val screensaverMix: String get() = prefs.getString(KEY_SS_MIX, null)?.takeIf { it in listOf("photos", "both", "movies") } ?: "photos"
+	val screensaverMix: String get() = text(KEY_SS_MIX)?.takeIf { it in listOf("photos", "both", "movies") } ?: "photos"
 	/** Seconds per screensaver image (default 60). */
-	val screensaverSeconds: Int get() = prefs.getString(KEY_SS_SECONDS, null)?.toIntOrNull()?.coerceIn(10, 600) ?: 60
+	val screensaverSeconds: Int get() = text(KEY_SS_SECONDS)?.toIntOrNull()?.coerceIn(10, 600) ?: 60
 	/** "brief" (default: place and credit for a few seconds, then setl) or "always". */
-	val screensaverCaption: String get() = if (prefs.getString(KEY_SS_CAPTION, null) == "always") "always" else "brief"
+	val screensaverCaption: String get() = if (text(KEY_SS_CAPTION) == "always") "always" else "brief"
 	/** Microsoft Translator (optional, phone page): key and Azure region, e.g. "westeurope". */
-	val translatorKey: String? get() = prefs.getString("translator_key", null)?.takeIf { it.isNotBlank() }
-	val translatorRegion: String? get() = prefs.getString("translator_region", null)?.takeIf { it.isNotBlank() }
-	val unsplashKey: String? get() = prefs.getString(KEY_UNSPLASH, null)?.takeIf { it.isNotBlank() }
+	val translatorKey: String? get() = text("translator_key")?.takeIf { it.isNotBlank() }
+	val translatorRegion: String? get() = text("translator_region")?.takeIf { it.isNotBlank() }
+	val unsplashKey: String? get() = text(KEY_UNSPLASH)?.takeIf { it.isNotBlank() }
 
 	/** From the phone setup page. null unsplash = keep the current key. */
-	fun saveScreensaver(sources: List<String>, mix: String, unsplash: String?, seconds: String?, caption: String? = null) = prefs.edit {
-		caption?.let { putString(KEY_SS_CAPTION, it) }
-		seconds?.toIntOrNull()?.let { putString(KEY_SS_SECONDS, it.toString()) }
-		putString(KEY_SS_SOURCES, sources.joinToString(","))
-		putString(KEY_SS_MIX, mix)
-		if (!unsplash.isNullOrBlank()) putString(KEY_UNSPLASH, unsplash.trim())
-	}
+	fun saveScreensaver(sources: List<String>, mix: String, unsplash: String?, seconds: String?, caption: String? = null) = put(buildMap {
+		caption?.let { put(KEY_SS_CAPTION, it) }
+		seconds?.toIntOrNull()?.let { put(KEY_SS_SECONDS, it.toString()) }
+		put(KEY_SS_SOURCES, sources.joinToString(","))
+		put(KEY_SS_MIX, mix)
+		if (!unsplash.isNullOrBlank()) put(KEY_UNSPLASH, unsplash.trim())
+	})
 
 	/** TV input id with a Move set-top box on it (e.g. HDMI 1 on the family TV); shown as "MOVE". */
-	val moveInput: String? get() = prefs.getString("move_input", null)?.takeIf { it.isNotBlank() }
+	val moveInput: String? get() = text("move_input")?.takeIf { it.isNotBlank() }
 
 	/** Continue watching blurs episode pictures (stills can give the episode away). */
-	val spoilerFree: Boolean get() = prefs.getString(KEY_SPOILER_FREE, null) == "on"
+	val spoilerFree: Boolean get() = text(KEY_SPOILER_FREE) == "on"
 
 	// ---- Home extras (each one off = costs nothing) ----
 
 	/** More Stremio addons for the hero, one "manifest URL[|catalog names]" per line. */
-	val extraAddons: List<String> get() = prefs.getString("extra_addons", null).orEmpty()
+	val extraAddons: List<String> get() = text("extra_addons").orEmpty()
 		.lines().map { it.trim() }.filter { it.startsWith("https://") }.take(5)
 
 	/** The user's stream addons, one manifest URL per line. None are built in or suggested. */
-	val streamAddons: List<String> get() = prefs.getString("stream_addons", null).orEmpty()
+	val streamAddons: List<String> get() = text("stream_addons").orEmpty()
 		.lines().map { it.trim() }.filter { it.startsWith("https://") }.distinct().take(5)
 
 	/** The user's subtitle addons, asked after what's in the file and OpenSubtitles. */
-	val subtitleAddons: List<String> get() = prefs.getString("subtitle_addons", null).orEmpty()
+	val subtitleAddons: List<String> get() = text("subtitle_addons").orEmpty()
 		.lines().map { it.trim() }.filter { it.startsWith("https://") }.distinct().take(5)
 
 	/** Search on Home and on the remote's search button. */
@@ -80,7 +99,7 @@ class LauncherConfig(context: Context) {
 	val episodePictures: Boolean get() = on("episode_pictures")
 
 	/** The user's own badge pictures (see BadgePack): a link, or the pack itself. null: ours. */
-	val badges: String? get() = prefs.getString("badges_url", null)?.trim()?.takeIf { it.startsWith("https://") || it.startsWith("{") }
+	val badges: String? get() = text("badges_url")?.trim()?.takeIf { it.startsWith("https://") || it.startsWith("{") }
 
 	/** The "Speak" key in search, on TVs that can listen. */
 	val voiceSearch: Boolean get() = on("voice_search")
@@ -108,8 +127,8 @@ class LauncherConfig(context: Context) {
 	 * has the title, else Nuvio), "nuvio" (Nuvio, else the streaming app) or "nuvio_only".
 	 * The old "Watch on" switch set to off carries over as "nuvio_only".
 	 */
-	val playButton: String get() = prefs.getString("play_button", null)?.takeIf { it in PLAY_BUTTON }
-		?: if (prefs.getString("watch_on", null) == "off") "nuvio_only" else "service"
+	val playButton: String get() = text("play_button")?.takeIf { it in PLAY_BUTTON }
+		?: if (text("watch_on") == "off") "nuvio_only" else "service"
 
 	/** Look up which installed streaming app has each hero title (needed unless "nuvio_only"). */
 	val watchOn: Boolean get() = playButton != "nuvio_only"
@@ -127,7 +146,7 @@ class LauncherConfig(context: Context) {
 	val playStationNudge: Boolean get() = on("ps_nudge")
 
 	/** Remote's Settings button: "panel" (our quick settings, default) or "settings" (TV Settings). */
-	val settingsButtonPanel: Boolean get() = prefs.getString("settings_button", null) != "settings"
+	val settingsButtonPanel: Boolean get() = text("settings_button") != "settings"
 
 	/** After sunset the picture on Home slowly dims and warms. */
 	val eveningLight: Boolean get() = on("evening_light")
@@ -138,51 +157,51 @@ class LauncherConfig(context: Context) {
 	/** From this hour until 05:00 no episode starts by itself. null: off. */
 	val quietFrom: Int? get() = (raw("quiet_evenings")?.takeIf { it in QUIET } ?: QUIET.first()).toIntOrNull()
 
-	private fun on(key: String) = prefs.getString(key, null) != "off"
+	private fun on(key: String) = text(key) != "off"
 
 	/**
 	 * TizenTube shown as YouTube everywhere (name, logo, banner) and the remote's YouTube button
 	 * opens it. On by default; "off" shows TizenTube as itself.
 	 */
-	val tizenTubeAsYouTube: Boolean get() = prefs.getString(KEY_YT_CAMOUFLAGE, null) != "off"
+	val tizenTubeAsYouTube: Boolean get() = text(KEY_YT_CAMOUFLAGE) != "off"
 
 	/** Only the title and the apps until Down is pressed (default), or Continue watching always in sight ("classic"). */
-	val fullScreenHero: Boolean get() = prefs.getString("hero_layout", null) != "classic"
+	val fullScreenHero: Boolean get() = text("hero_layout") != "classic"
 
 	/**
 	 * The launcher's Simkl app id (app-level, like Nuvio's): built in from the SIMKL_CLIENT_ID
 	 * CI secret, so every user only signs in with their own Simkl account. adb can override.
 	 */
 	val simklClientId: String?
-		get() = prefs.getString(KEY_SIMKL, null)?.takeIf { it.isNotBlank() }
+		get() = text(KEY_SIMKL)?.takeIf { it.isNotBlank() }
 			?: nl.ndat.tvlauncher.BuildConfig.SIMKL_CLIENT_ID.takeIf { it.isNotBlank() }
 
 	/** From the phone setup page. Empty names = all catalogs; null tmdb = keep the current key. */
-	fun save(catalogUrl: String, catalogNames: String, tmdb: String?) = prefs.edit {
-		if (catalogUrl.isEmpty()) remove(KEY_CATALOG_URL) else putString(KEY_CATALOG_URL, catalogUrl)
-		putString(KEY_CATALOG_NAME, catalogNames)
-		if (!tmdb.isNullOrBlank()) putString(KEY_TMDB, tmdb.trim())
-	}
+	fun save(catalogUrl: String, catalogNames: String, tmdb: String?) = put(buildMap {
+		put(KEY_CATALOG_URL, catalogUrl.ifEmpty { null })
+		put(KEY_CATALOG_NAME, catalogNames)
+		if (!tmdb.isNullOrBlank()) put(KEY_TMDB, tmdb.trim())
+	})
 
 	/** For Launcher settings rows on the TV (same keys as the adb extras / phone page). */
-	fun set(key: String, value: String) = prefs.edit { putString(key, value) }
+	fun set(key: String, value: String) = store(key).edit { putString(key, value) }
 
 	/** Any stored value by key (providers and other keys without their own accessor). */
-	fun raw(key: String): String? = prefs.getString(key, null)?.takeIf { it.isNotBlank() }
+	fun raw(key: String): String? = text(key)?.takeIf { it.isNotBlank() }
 
 	/** What adb sent: the names that were taken, and those whose value that setting can't have. */
 	fun apply(intent: Intent): Pair<List<String>, List<String>> {
 		val changed = mutableListOf<String>()
 		val refused = mutableListOf<String>()
-		prefs.edit {
-			// A new addon starts with "all catalogs" unless names are given in the same command.
-			if (intent.hasExtra("catalog_url") && !intent.hasExtra("catalog_names")) remove(KEY_CATALOG_NAME)
-			SettingsTable.ALL.filter { it.forUser }.forEach { setting ->
-				val given = intent.getStringExtra(setting.adb) ?: return@forEach
-				val value = setting.clean(given)
-				if (value == null) refused += setting.adb else { putString(setting.key, value); changed += setting.adb }
-			}
+		val values = mutableMapOf<String, String?>()
+		// A new addon starts with "all catalogs" unless names are given in the same command.
+		if (intent.hasExtra("catalog_url") && !intent.hasExtra("catalog_names")) values[KEY_CATALOG_NAME] = null
+		SettingsTable.ALL.filter { it.forUser }.forEach { setting ->
+			val given = intent.getStringExtra(setting.adb) ?: return@forEach
+			val value = setting.clean(given)
+			if (value == null) refused += setting.adb else { values[setting.key] = value; changed += setting.adb }
 		}
+		put(values)
 		return changed to refused
 	}
 
@@ -237,8 +256,37 @@ class ConfigReceiver : BroadcastReceiver() {
 			resultData = "pin cleared"
 			return
 		}
+		intent.getStringExtra("profile")?.let { return profile(context.applicationContext, it) }
 		val (changed, refused) = LauncherConfig(context).apply(intent)
 		Timber.i("Config updated: %s", changed.joinToString())
 		resultData = "updated: ${changed.joinToString()}" + if (refused.isEmpty()) "" else ", not a value it can have: ${refused.joinToString()}"
+	}
+
+	/**
+	 * Profiles over adb, by their place in the list, for trying them before there is a screen:
+	 * --es profile list | new:<name> | use:<place> | remove:<place>. The answer has no names in it.
+	 */
+	private fun profile(context: Context, command: String) {
+		val list = Profiles.list(context)
+		val what = command.substringBefore(':')
+		val rest = command.substringAfter(':', "")
+		val chosen = rest.toIntOrNull()?.let { list.all.getOrNull(it) }
+		when {
+			what == "list" -> resultData = "profiles: ${list.all.size}, now: ${list.all.indexOfFirst { it.id == list.now }}, being removed: ${list.gone.size}"
+			what == "new" -> resultData = if (Profiles.add(context, rest) != null) "added at ${list.all.size}" else "not added: no name, one that is taken, or too many"
+			what == "use" && chosen != null && chosen.id != list.now -> { resultData = "changing"; later { Profiles.use(context, chosen.id) } }
+			what == "remove" && chosen != null && list.remove(chosen.id) != null -> { resultData = "removing"; later { Profiles.remove(context, chosen.id) } }
+			else -> resultData = "can't do that"
+		}
+	}
+
+	/** The process stays until it's done. */
+	private fun later(work: suspend () -> Unit) {
+		val pending = goAsync()
+		kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+			// The answer first: a change of the profile ends this process.
+			pending.finish()
+			work()
+		}
 	}
 }

@@ -28,13 +28,13 @@ object SetupBackup {
 
 	fun export(context: Context, everything: Boolean = false): String {
 		app.thelauncher.diag.Diagnostics.count(if (everything) "setup_export_all" else "setup_export")
-		val config = context.getSharedPreferences("config", Context.MODE_PRIVATE)
+		val config = LauncherConfig(context)
 		val manual = context.getSharedPreferences("location", Context.MODE_PRIVATE).getString("manual", null)
 		return buildJsonObject {
 			put("format", FORMAT)
 			put("v", 1)
 			put("config", buildJsonObject {
-				SettingsTable.copied(withKeys = everything).forEach { s -> config.getString(s.key, null)?.let { put(s.key, it) } }
+				SettingsTable.copied(withKeys = everything).forEach { s -> config.text(s.key)?.let { put(s.key, it) } }
 			})
 			put("dock", strings(app.thelauncher.dock.DockStore(context).load().orEmpty()))
 			put("hidden_apps", strings(app.thelauncher.apps.HiddenApps.keys(context)))
@@ -54,13 +54,13 @@ object SetupBackup {
 		var count = 0
 		var refused = 0L
 		(root["config"] as? JsonObject)?.let { values ->
-			context.getSharedPreferences("config", Context.MODE_PRIVATE).edit {
-				values.forEach { (key, value) ->
-					val v = (value as? JsonPrimitive)?.contentOrNull ?: return@forEach
-					val fits = SettingsTable[key]?.takeIf { it.copied }?.clean(v)
-					if (fits != null) { putString(key, fits); count++ } else refused++
-				}
+			val known = mutableMapOf<String, String?>()
+			values.forEach { (key, value) ->
+				val v = (value as? JsonPrimitive)?.contentOrNull ?: return@forEach
+				val fits = SettingsTable[key]?.takeIf { it.copied }?.clean(v)
+				if (fits != null) { known[key] = fits; count++ } else refused++
 			}
+			LauncherConfig(context).put(known)
 		}
 		if (refused > 0) app.thelauncher.diag.Diagnostics.count("setup_import_refused", refused)
 		list(root["dock"])?.let { app.thelauncher.dock.DockStore(context).save(it.take(app.thelauncher.dock.DockStore.MAX_APPS)); count++ }

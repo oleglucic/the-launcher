@@ -107,6 +107,15 @@
 			android:exported="false"
 			android:theme="@style/Theme.TheLauncher.Panel" />
 
+		<!-- Someone else's turn: closes the app and opens Home anew. In a process of its own. -->
+		<activity
+			android:name="app.thelauncher.profile.ChangeActivity"
+			android:excludeFromRecents="true"
+			android:exported="false"
+			android:process=":change"
+			android:taskAffinity="app.thelauncher.change"
+			android:theme="@style/Theme.TVLauncher" />
+
 		<!-- Quick settings sidebar: the remote's Settings button and the All apps tile. -->
 		<activity
 			android:name="app.thelauncher.settings.QuickPanelActivity"
