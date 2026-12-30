@@ -405,7 +405,7 @@ private fun WhatPlays(title: Title, loaded: Boolean) {
 }
 
 private const val BADGES_IN = 360
-private const val ARRIVE_MS = 280
+private const val ARRIVE_MS = 380
 private const val SEEN_MS = 250L
 private const val SETTLE_MS = 1_500L
 

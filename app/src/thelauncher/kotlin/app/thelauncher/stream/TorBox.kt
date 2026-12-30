@@ -38,8 +38,8 @@ data class RemoteFile(val id: Int, val name: String, val size: Long)
  * The user's own TorBox account: sign-in with a code (no key typed anywhere), which releases are
  * ready, and links to play them.
  *
- * The access token lives in a no-backup file, so it never reaches Android's cloud backup or
- * "Copy setup to another TV". Links and the token are never logged or reported.
+ * The access token lives in a no-backup file, so it never reaches Android's cloud backup; "Copy
+ * setup to another TV" takes it along only when the user ticks that. Links and the token are never logged or reported.
  */
 class TorBox(context: Context) {
 	private val dir = context.applicationContext.noBackupFilesDir
@@ -92,6 +92,21 @@ class TorBox(context: Context) {
 		} finally {
 			_state.value = if (token == null) TorBoxState.SignedOut else TorBoxState.SignedIn
 		}
+	}
+
+	/** The sign-in for another TV of the user's (see SetupBackup). */
+	fun handOver(): String? = token
+
+	/** Signs in with what [handOver] gave on another TV. */
+	fun takeOver(access: String): Boolean {
+		val clean = access.trim()
+		if (clean.isEmpty() || clean.length > 4096 || clean.any { it.isWhitespace() || it.isISOControl() }) return false
+		if (clean == token) return true
+		signOut()
+		tokenFile.writeText(clean)
+		token = clean
+		_state.value = TorBoxState.SignedIn
+		return true
 	}
 
 	/** Forgets the account completely on this TV. */

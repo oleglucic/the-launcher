@@ -88,15 +88,15 @@ object LauncherSpacing {
  */
 @Immutable
 object LauncherMotion {
-	const val FocusIn = 150
-	const val FocusOut = 120
-	const val DockMorph = 220
+	const val FocusIn = 220
+	const val FocusOut = 180
+	const val DockMorph = 300
 	const val Crossfade = 1000 // hero backdrops: slow, soft
 	const val HeroTextIn = 700
 	const val HeroTextOut = 450
 	const val PanelInOut = 300 // now playing panel, track art
 	const val AmbientColor = 1000 // album palette shift
-	const val ScreenSlide = 350 // home ↔ all apps
+	const val ScreenSlide = 450 // home ↔ all apps
 	const val ReturnFade = 200 // back to home, image fade-in
 	const val Stagger = 160 // pause before the next title rises in
 	const val AmbientModeDissolve = 1500
@@ -105,17 +105,18 @@ object LauncherMotion {
 	const val FocusScale = 1.08f
 	const val DockFocusScale = 1.06f
 
-	const val PanelIn = 260 // side panels: travel 32 and fade
-	const val PanelOut = 180
-	const val MenuIn = 200 // a menu opens out of its poster's edge
-	const val MenuOut = 130
-	const val Fill = 220 // a sign fills from the bottom up
+	const val PanelIn = 360 // side panels: travel 32 and fade
+	const val PanelOut = 240
+	const val MenuIn = 280 // a menu opens out of its poster's edge
+	const val MenuOut = 180
+	const val Fill = 300 // a sign fills from the bottom up
 
-	val EaseOut: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+	/** Moves at once and settles slowly. The earlier curve (0.2, 0, 0, 1) was half done after a fifth of the time: it looked like a jump. */
+	val EaseOut: Easing = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
 
 	/** For everything that leaves. */
 	val EaseAway: Easing = CubicBezierEasing(0.4f, 0f, 1f, 1f)
-	val EaseInOut: Easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
+	val EaseInOut: Easing = CubicBezierEasing(0.4f, 0f, 0.3f, 1f)
 
 	/** Marquee for long titles: wait 2 s, glide ~35 dp/s, pause 2 s, at most 3 loops. */
 	const val MarqueeDelay = 2000

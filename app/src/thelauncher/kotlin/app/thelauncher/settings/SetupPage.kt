@@ -143,7 +143,9 @@ internal object SetupPage {
 
   <section>
     <h2>Copy setup to another TV</h2>
-    <p class="hint">Addon and catalogs, screensaver, dock, hidden apps and shows, weather place. Keys and sign-ins stay on this TV. The file holds your addon address: keep it private.</p>
+    <p class="hint">Download the setup here, then open this page on the other TV and load it. Addons, catalogs, screensaver, dock, hidden apps and shows, every setting. The file holds your addon addresses: keep it private.</p>
+    <label class="cat"><input type="checkbox" id="allsetup"> <span>With keys and sign-ins (TorBox, Simkl)</span></label>
+    <p class="hint">The other TV then works at once. Whoever has that file can use your accounts, so delete it when you're done. Spotify has to be connected on each TV.</p>
     <button class="secondary" onclick="downloadSetup()">Download setup</button>
     <label class="secondary filebtn">Load setup<input type="file" accept=".json,application/json" onchange="loadSetup(this)" hidden></label>
   </section>
@@ -162,10 +164,11 @@ const K = "$key";
 const api = (p, body) => fetch(p + "?k=" + K, body ? { method: "POST", body: JSON.stringify(body) } : {}).then(r => r.json());
 let chosen = [];
 async function downloadSetup() {
-  const text = await fetch("/api/setup?k=" + K).then(r => r.text());
+  const all = document.getElementById("allsetup").checked;
+  const text = await fetch("/api/setup?k=" + K + (all ? "&all=1" : "")).then(r => r.text());
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-  a.download = "setl-setup.json";
+  a.download = all ? "setl-setup-with-accounts.json" : "setl-setup.json";
   a.click();
 }
 async function loadSetup(input) {

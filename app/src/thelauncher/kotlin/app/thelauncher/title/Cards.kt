@@ -174,7 +174,7 @@ internal fun EpisodeCard(episode: Episode, caption: String?, progress: Float?, h
 			if (watched) {
 				// Marked just now: the tick drops into its place.
 				val drop = remember { Animatable(if (atFirst) 1f else 0f) }
-				LaunchedEffect(Unit) { drop.animateTo(1f, tween(180, easing = LauncherMotion.EaseOut)) }
+				LaunchedEffect(Unit) { drop.animateTo(1f, tween(260, easing = LauncherMotion.EaseOut)) }
 				SeenTick(Modifier.align(Alignment.TopEnd).graphicsLayer { alpha = drop.value; translationY = (drop.value - 1f) * 6.dp.toPx() })
 			}
 		}

@@ -242,7 +242,7 @@ fun AllAppsScreen(
 							key(itemKey) {
 								val item = byKey.getValue(itemKey)
 								val slot = shown.indexOf(itemKey)
-								val x = animateFloatAsState(slot.toFloat(), tween(200, easing = LauncherMotion.EaseOut), label = "slot")
+								val x = animateFloatAsState(slot.toFloat(), tween(280, easing = LauncherMotion.EaseOut), label = "slot")
 								val step = with(density) { (tile + ShelfGap).toPx() }
 								AppTile(
 									item, small = false, lifted = moving == itemKey,
@@ -330,7 +330,7 @@ private fun AppTile(
 	val progress by animateFocus(interaction, label = "tile", held = menuOpen)
 	val requester = remember { FocusRequester() }
 	LaunchedEffect(wanted) { if (wanted) { app.thelauncher.home.requestWithRetry(requester); onWanted() } }
-	val up = animateFloatAsState(if (lifted) 1f else 0f, tween(if (lifted) 150 else 180, easing = LauncherMotion.EaseOut), label = "lift")
+	val up = animateFloatAsState(if (lifted) 1f else 0f, tween(if (lifted) 220 else 260, easing = LauncherMotion.EaseOut), label = "lift")
 	val at = remember { arrayOfNulls<LayoutCoordinates>(1) }
 	val name = remember(item) { item.toDockApp().label }
 	// The name may stand lower than the shelf it's in.
@@ -415,9 +415,9 @@ private fun OpeningTile(o: Opening, onLate: () -> Unit) {
 	val density = LocalDensity.current
 	val dark = remember { Animatable(0f) }
 	val go = remember { Animatable(0f) }
-	LaunchedEffect(Unit) { dark.animateTo(1f, tween(200)) }
+	LaunchedEffect(Unit) { dark.animateTo(1f, tween(280)) }
 	LaunchedEffect(Unit) {
-		go.animateTo(1f, tween(280, easing = LauncherMotion.EaseOut))
+		go.animateTo(1f, tween(380, easing = LauncherMotion.EaseOut))
 		delay(8_000)
 		Diagnostics.count("app_open_slow")
 		onLate()

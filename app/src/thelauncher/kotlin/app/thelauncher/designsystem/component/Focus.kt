@@ -22,7 +22,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.dp
 import app.thelauncher.designsystem.LauncherMotion
 
-/** Focus animation progress 0→1: ~150 ms ease-out in, ~120 ms out. */
+/** Focus animation progress 0→1: ease-out, quicker out than in. */
 @Composable
 fun animateFocus(interactionSource: InteractionSource, label: String = "focus", held: Boolean = false) =
 	interactionSource.collectIsFocusedAsState().let { focused ->
@@ -50,10 +50,10 @@ fun animateFocus(interactionSource: InteractionSource, label: String = "focus", 
 private val glowPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
 private var lastBlur = -1f
 
-private const val PRESS_IN = 80
-private const val PRESS_OUT = 120
-private const val HOLD = 320
-private const val HOLD_OUT = 200
+private const val PRESS_IN = 110
+private const val PRESS_OUT = 170
+private const val HOLD = 290
+private const val HOLD_OUT = 260
 
 /** How far the light reaches; short, so it follows the edge instead of clouding the neighbours. */
 private val Reach = 9.dp

@@ -16,24 +16,29 @@ import kotlinx.serialization.json.put
  * the launcher's choices: addon and catalogs, screensaver, toggles, dock order, hidden apps and
  * shows, a weather place set by hand.
  *
- * Left out on purpose: API keys and sign-ins (TMDB, translator, Unsplash, Simkl, Spotify) and
- * per-TV things (the remote's YouTube key code, which HDMI input the set-top box is on, the PIN).
+ * With "everything" ticked also the keys (TMDB, translator, Unsplash, MDBList) and the TorBox and
+ * Simkl sign-ins, so another TV works at once; without it they stay on this TV.
+ *
+ * Never in the file: Spotify (its sign-in works on one TV only) and per-TV things (the remote's
+ * YouTube key code, which HDMI input the set-top box is on, the PIN).
  * The addon URLs (hero, streams, subtitles) are included (the new TV needs it), so the file is private like the URL itself.
  */
 object SetupBackup {
 	private const val FORMAT = "the-launcher-setup"
 
-	private val SKIPPED = setOf("tmdb_key", "simkl_client_id", "translator_key", "unsplash_key", "youtube_key", "move_input", "mdblist_key")
+	private val PER_TV = setOf("youtube_key", "move_input")
+	private val KEYS = setOf("tmdb_key", "simkl_client_id", "translator_key", "unsplash_key", "mdblist_key")
+	private const val LONGEST = 48 * 1024 // addon addresses carry their whole settings
 
-	fun export(context: Context): String {
-		app.thelauncher.diag.Diagnostics.count("setup_export")
+	fun export(context: Context, everything: Boolean = false): String {
+		app.thelauncher.diag.Diagnostics.count(if (everything) "setup_export_all" else "setup_export")
 		val config = context.getSharedPreferences("config", Context.MODE_PRIVATE)
 		val manual = context.getSharedPreferences("location", Context.MODE_PRIVATE).getString("manual", null)
 		return buildJsonObject {
 			put("format", FORMAT)
 			put("v", 1)
 			put("config", buildJsonObject {
-				LauncherConfig.exportableKeys().filter { it !in SKIPPED }.forEach { key ->
+				LauncherConfig.exportableKeys().filter { it !in PER_TV && (everything || it !in KEYS) }.forEach { key ->
 					config.getString(key, null)?.let { put(key, it) }
 				}
 			})
@@ -41,6 +46,10 @@ object SetupBackup {
 			put("hidden_apps", strings(app.thelauncher.apps.HiddenApps.keys(context)))
 			put("hidden_shows", strings(app.thelauncher.progress.HiddenProgress.hiddenShows(context)))
 			manual?.let { put("weather_place", it) }
+			if (everything) put("accounts", buildJsonObject {
+				app.thelauncher.home.Repos.torBox(context).handOver()?.let { put("torbox", it) }
+				app.thelauncher.home.Repos.simkl(context).handOver()?.let { put("simkl", it) }
+			})
 		}.toString()
 	}
 
@@ -49,12 +58,12 @@ object SetupBackup {
 		val root = Http.json.parseToJsonElement(text) as? JsonObject ?: error("Not a setup file")
 		check((root["format"] as? JsonPrimitive)?.contentOrNull == FORMAT) { "Not a setup file from setl" }
 		var count = 0
-		val allowed = LauncherConfig.exportableKeys().toSet() - SKIPPED
+		val allowed = LauncherConfig.exportableKeys().toSet() - PER_TV
 		(root["config"] as? JsonObject)?.let { values ->
 			context.getSharedPreferences("config", Context.MODE_PRIVATE).edit {
 				values.forEach { (key, value) ->
 					val v = (value as? JsonPrimitive)?.contentOrNull ?: return@forEach
-					if (key in allowed && v.length < 4096) { putString(key, v); count++ }
+					if (key in allowed && v.length < LONGEST) { putString(key, v); count++ }
 				}
 			}
 		}
@@ -69,6 +78,11 @@ object SetupBackup {
 				context.getSharedPreferences("location", Context.MODE_PRIVATE).edit { putString("manual", place) }
 				count++
 			}
+		}
+		(root["accounts"] as? JsonObject)?.let { accounts ->
+			(accounts["torbox"] as? JsonPrimitive)?.contentOrNull?.let { if (app.thelauncher.home.Repos.torBox(context).takeOver(it)) count++ }
+			(accounts["simkl"] as? JsonObject)?.let { if (app.thelauncher.home.Repos.simkl(context).takeOver(it)) count++ }
+			app.thelauncher.diag.Diagnostics.count("setup_import_accounts")
 		}
 		return count
 	}

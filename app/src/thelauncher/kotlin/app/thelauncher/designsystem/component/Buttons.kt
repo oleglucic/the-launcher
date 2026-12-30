@@ -127,7 +127,7 @@ fun IconSquareButton(
 		verticalAlignment = Alignment.CenterVertically,
 	) {
 		FillingSign(icon, filled, on, sign, contentDescription, lerp(if (bare) LauncherColors.TextPrimary.copy(alpha = 0.85f) else LauncherColors.TextPrimary, LauncherColors.OnFocus, progress))
-		if (named) AnimatedVisibility(focused, enter = expandHorizontally(tween(180)) + fadeIn(tween(180)), exit = shrinkHorizontally(tween(140)) + fadeOut(tween(90))) {
+		if (named) AnimatedVisibility(focused, enter = expandHorizontally(tween(LauncherMotion.FocusIn, easing = LauncherMotion.EaseOut)) + fadeIn(tween(LauncherMotion.FocusIn)), exit = shrinkHorizontally(tween(LauncherMotion.FocusOut, easing = LauncherMotion.EaseOut)) + fadeOut(tween(120))) {
 			BasicText(contentDescription, Modifier.padding(start = 8.dp, end = 4.dp), style = ButtonLabel, maxLines = 1, softWrap = false, color = { lerp(LauncherColors.TextPrimary, LauncherColors.OnFocus, progress) })
 		}
 	}

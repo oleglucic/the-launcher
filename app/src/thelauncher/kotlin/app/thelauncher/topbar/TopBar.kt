@@ -1,5 +1,6 @@
 package app.thelauncher.topbar
 
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.offset
 import android.content.Intent
 import android.content.IntentFilter
@@ -63,11 +64,12 @@ fun TopBar(
 			val context = LocalContext.current
 			val minute by app.thelauncher.designsystem.rememberMinute()
 			val line = remember(weather, minute) { app.thelauncher.weather.WeatherRepository.line(weather, minute) { app.thelauncher.designsystem.clockText(context, it) } }
-			val fg by animateColorAsState(if (focused) LauncherColors.OnFocus else right, tween(150), label = "weatherFg")
+			val lit by app.thelauncher.designsystem.component.animateFocus(interaction)
+			val fg by animateColorAsState(if (focused) LauncherColors.OnFocus else right, tween(app.thelauncher.designsystem.LauncherMotion.FocusIn), label = "weatherFg")
 			Row(
 				Modifier
 					.then(if (weatherFocus != null) Modifier.focusRequester(weatherFocus) else Modifier)
-					.background(if (focused) LauncherColors.White else Color.Transparent, app.thelauncher.designsystem.LauncherShapes.Button)
+					.drawBehind { drawRoundRect(LauncherColors.White.copy(alpha = lit), cornerRadius = androidx.compose.ui.geometry.CornerRadius(app.thelauncher.designsystem.LauncherRadius.Button.toPx())) }
 					.then(if (onWeatherClick != null) Modifier.tvClickable(interaction, onClick = onWeatherClick) else Modifier)
 					.padding(horizontal = 10.dp, vertical = 4.dp),
 			) {

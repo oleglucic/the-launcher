@@ -21,7 +21,7 @@ import java.security.SecureRandom
  * QR setup). Runs only while the Launcher settings screen is open.
  *
  * Security: every request must carry `k=<one-time random key>` (it's in the QR code), compared
- * in constant time; the key changes every time the screen opens. Bodies are capped at 64 KB.
+ * in constant time; the key changes every time the screen opens. Bodies are capped at 256 KB.
  * Plain HTTP on the local network only; nothing is exposed to the internet.
  */
 class SetupServer(private val handler: suspend (Request) -> Response) {
@@ -114,7 +114,7 @@ class SetupServer(private val handler: suspend (Request) -> Response) {
 
 	companion object {
 		private val PORTS = listOf(8090, 8091, 8092, 0)
-		private const val MAX_BODY = 64 * 1024
+		private const val MAX_BODY = 256 * 1024
 		private const val MAX_CLIENTS = 6
 
 		/** The TV's address on the local network (Wi-Fi or Ethernet). */

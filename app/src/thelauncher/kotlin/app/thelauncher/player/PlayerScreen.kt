@@ -199,7 +199,7 @@ fun PlayerScreen(session: PlayerSession?, subtitles: PlayerSubtitles?, ui: Playe
 		// While the controls are up, the text sits above them instead of behind.
 		LaunchedEffect(view, lines, ui.visible) {
 			val up = if (ui.visible) -raise else 0f
-			listOfNotNull(view?.subtitleView, lines).forEach { it.animate().translationY(up).setDuration(if (ui.visible) 180 else 250).start() }
+			listOfNotNull(view?.subtitleView, lines).forEach { it.animate().translationY(up).setDuration(if (ui.visible) 220 else 300).start() }
 		}
 		val problem = message ?: if (session?.failed == true) L10n.tr(R.string.player_failed_retry) else null
 		// The film's picture and logo until the film itself is there; both stay behind a message.
@@ -239,7 +239,7 @@ fun PlayerScreen(session: PlayerSession?, subtitles: PlayerSubtitles?, ui: Playe
 			Box(Modifier.fillMaxSize().drawBehind { drawRect(LauncherColors.Black, alpha = 0.86f * part(day.value, 0f, 900f)) })
 			Paused(session, ui, Modifier.graphicsLayer { alpha = part(day.value, 550f, DAY_MS) })
 		}
-		AnimatedVisibility(ui.visible || resting || risen, enter = fadeIn(tween(150)), exit = fadeOut(tween(250))) { Controls(session, ui, actions, day) }
+		AnimatedVisibility(ui.visible || resting || risen, enter = fadeIn(tween(220)), exit = fadeOut(tween(300))) { Controls(session, ui, actions, day) }
 		ContentWarning(session, ui)
 		ui.next?.let { if (ui.menu == null) NextCard(it, ui.countdown, Modifier.align(Alignment.BottomEnd).padding(end = LauncherSpacing.SafeHorizontal, bottom = if (ui.visible) 130.dp else LauncherSpacing.SafeVertical)) }
 		val offer = ui.skip.takeIf { ui.skipOffered && !ui.visible && !session.paused && ui.menu == null && ui.next == null }
@@ -596,7 +596,7 @@ private fun PlayerButton(icon: ImageVector, name: Int, modifier: Modifier = Modi
 	) {
 		val color = { lerp(LauncherColors.TextPrimary, LauncherColors.OnFocus, progress) }
 		Image(rememberVectorPainter(icon), contentDescription = L10n.tr(name), modifier = Modifier.size(17.dp), colorFilter = ColorFilter.tint(color()))
-		AnimatedVisibility(focused, enter = expandHorizontally(tween(180)) + fadeIn(tween(180)), exit = shrinkHorizontally(tween(140)) + fadeOut(tween(90))) {
+		AnimatedVisibility(focused, enter = expandHorizontally(tween(LauncherMotion.FocusIn, easing = LauncherMotion.EaseOut)) + fadeIn(tween(LauncherMotion.FocusIn)), exit = shrinkHorizontally(tween(LauncherMotion.FocusOut, easing = LauncherMotion.EaseOut)) + fadeOut(tween(120))) {
 			BasicText(L10n.tr(name), Modifier.padding(start = 7.dp), style = LauncherType.Button, maxLines = 1, softWrap = false, color = { color() })
 		}
 	}

@@ -121,6 +121,33 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 		}
 	}
 
+	/** The sign-in for another TV of the user's (see SetupBackup); the refresh token doesn't rotate, so both keep working. */
+	fun handOver(): JsonObject? = token?.let { access ->
+		kotlinx.serialization.json.buildJsonObject {
+			fun put(key: String, value: String) = put(key, kotlinx.serialization.json.JsonPrimitive(value))
+			put(KEY_TOKEN, access)
+			prefs.getString(KEY_REFRESH, null)?.let { put(KEY_REFRESH, it) }
+			put(KEY_EXPIRES, prefs.getLong(KEY_EXPIRES, 0L).toString())
+			put(KEY_WRITE, canWrite.toString())
+		}
+	}
+
+	/** Signs in with what [handOver] gave on another TV. */
+	fun takeOver(json: JsonObject): Boolean {
+		val access = json.str(KEY_TOKEN)?.takeIf { it.isNotBlank() && it.length < 4096 } ?: return false
+		if (access == token) return true
+		if (token != null) signOut()
+		prefs.edit {
+			putString(KEY_TOKEN, access)
+			json.str(KEY_REFRESH)?.takeIf { it.length < 4096 }?.let { putString(KEY_REFRESH, it) }
+			putLong(KEY_EXPIRES, json.str(KEY_EXPIRES)?.toLongOrNull() ?: 0L)
+			putBoolean(KEY_WRITE, json.str(KEY_WRITE) == "true")
+		}
+		_state.value = currentState()
+		background.launch { runCatching { refresh(force = true) } }
+		return true
+	}
+
 	private fun saveTokens(json: JsonObject) {
 		val access = json.str("access_token") ?: error("No access token")
 		val expiresIn = json.str("expires_in")?.toLongOrNull() ?: 604_800L

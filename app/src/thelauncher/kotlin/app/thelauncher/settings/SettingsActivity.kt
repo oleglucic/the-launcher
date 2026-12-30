@@ -266,7 +266,7 @@ class SettingsActivity : ComponentActivity() {
 				200, "application/json; charset=utf-8",
 				app.thelauncher.diag.Diagnostics.export(applicationContext, nl.ndat.tvlauncher.BuildConfig.VERSION_NAME),
 			)
-			req.path == "/api/setup" -> SetupServer.Response(200, "application/json; charset=utf-8", app.thelauncher.config.SetupBackup.export(applicationContext))
+			req.method == "GET" && req.path == "/api/setup" -> SetupServer.Response(200, "application/json; charset=utf-8", app.thelauncher.config.SetupBackup.export(applicationContext, everything = req.query["all"] == "1"))
 			req.method == "POST" && req.path == "/api/setup" -> {
 				val n = runCatching { app.thelauncher.config.SetupBackup.import(applicationContext, req.body) }
 					.onSuccess { app.thelauncher.diag.Diagnostics.count("setup_import") }
@@ -585,7 +585,7 @@ internal fun SettingRow(title: String, value: String, hint: String? = null, focu
 	}
 }
 
-private const val SEAT_MS = 180
+private const val SEAT_MS = 260
 private const val GLIDE_MS = 450
 
 /** Turns off Compose's own jump-scroll to the focused item; [Glide] scrolls instead. */
