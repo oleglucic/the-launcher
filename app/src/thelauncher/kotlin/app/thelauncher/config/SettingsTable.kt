@@ -82,6 +82,7 @@ object SettingsTable {
 		Setting("subtitles", Owner.PERSON, values = LauncherConfig.SUBTITLE_MODES),
 		Setting("subtitle_language", Owner.PERSON, values = listOf("auto") + Lang.CHOICES),
 		Setting("subtitle_size", Owner.PERSON, values = listOf("normal", "large", "huge", "small")),
+		switch("living_subtitles", Owner.PERSON),
 
 		key("tmdb_key", Owner.PERSON, hero = true),
 		key("simkl_client_id", Owner.PERSON),

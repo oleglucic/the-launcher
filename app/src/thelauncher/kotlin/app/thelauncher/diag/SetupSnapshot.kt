@@ -56,6 +56,8 @@ object SetupSnapshot {
 			put("stream_addons", c.streamAddons.size)
 			put("subtitle_addons", c.subtitleAddons.size)
 			put("subtitles", c.subtitleMode)
+			put("subtitle_size", c.raw("subtitle_size") ?: "normal")
+			put("living_subtitles", c.livingSubtitles)
 			put("skip_segments", c.skipSegments)
 			put("next_episode", c.nextEpisode)
 			put("content_warning", c.contentWarning)

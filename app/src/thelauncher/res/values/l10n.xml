@@ -245,6 +245,9 @@
 	<string name="player_version">version %1$d</string>
 	<string name="player_in_file">in the file</string>
 	<string name="player_subtitle_size">size: %1$s</string>
+	<string name="living_subtitles">living subtitles</string>
+	<string name="living_subtitles_hint">every voice looks the way it sounds</string>
+	<string name="subtitle_size_sample">this is how large it is.</string>
 	<string name="size_small">small</string>
 	<string name="size_normal">normal</string>
 	<string name="size_large">large</string>

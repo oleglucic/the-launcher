@@ -115,6 +115,9 @@ class LauncherConfig(context: Context, profile: String = Profiles.now(context)) 
 	/** "auto" (only when the audio is in another language), "always" or "off". */
 	val subtitleMode: String get() = raw("subtitles")?.takeIf { it in SUBTITLE_MODES } ?: "auto"
 
+	/** Every voice looks the way it sounds; off: every line is an ordinary one. */
+	val livingSubtitles: Boolean get() = on("living_subtitles")
+
 	/** Age rating and "violence, nudity…" in the corner when a film starts. */
 	val contentWarning: Boolean get() = on("content_warning")
 

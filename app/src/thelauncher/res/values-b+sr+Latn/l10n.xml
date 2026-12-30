@@ -245,6 +245,9 @@
 	<string name="player_version">verzija %1$d</string>
 	<string name="player_in_file">u fajlu</string>
 	<string name="player_subtitle_size">veličina: %1$s</string>
+	<string name="living_subtitles">živi titlovi</string>
+	<string name="living_subtitles_hint">svaki glas izgleda onako kako zvuči</string>
+	<string name="subtitle_size_sample">ovoliko je veliko.</string>
 	<string name="size_small">mala</string>
 	<string name="size_normal">normalna</string>
 	<string name="size_large">velika</string>

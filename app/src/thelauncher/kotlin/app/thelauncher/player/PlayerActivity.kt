@@ -365,6 +365,8 @@ class PlayerActivity : ComponentActivity() {
 		val texts = PlayerSubtitles(applicationContext, lifecycleScope, title, subtitleChoice)
 		made.onTracks = { texts.tracksChanged(made, it) }
 		made.onCues = { texts.heard(made, it) }
+		// Tests over adb: an .srt, in base64.
+		intent.getStringExtra(EXTRA_LINES)?.let { l -> runCatching { texts.test(made, String(android.util.Base64.decode(l, android.util.Base64.DEFAULT))) } }
 		subtitles = texts
 		session = made
 		if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) made.start()
@@ -659,6 +661,7 @@ class PlayerActivity : ComponentActivity() {
 		/** Tests of the change to a better version while playing. */
 		private const val EXTRA_BETTER = "better"
 		private const val EXTRA_HASH = "hash"
+		private const val EXTRA_LINES = "lines"
 		private const val EXTRA_IMDB = "imdb"
 		private const val EXTRA_SEASON = "season"
 		private const val EXTRA_EPISODE = "episode"
