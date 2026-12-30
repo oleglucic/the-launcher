@@ -1,6 +1,7 @@
 # Accounts, profiles and the new phone page
 
-Asked by Oleg on 30 December 2026. Branch `accounts`, cut from v0.8.13. No code is written yet.
+Asked by Oleg on 30 December 2026. Branch `accounts`, cut from v0.8.13. Parts 1 and 2 are written; there is no screen for them yet.
+**Decided by Oleg on 30 December: everything belongs to the person.** Sources, TorBox and every key are never shared with anyone else on the TV. The guide is `branding/guides/people.md`.
 What each screen must show, and what the designer is working on: `branding/guides/accounts.md` (laptop only). The backend comes first; screens are built once they are marked decided.
 **Proposed** below means Oleg hasn't confirmed it.
 
@@ -12,23 +13,25 @@ What each screen must show, and what the designer is working on: `branding/guide
 5. The server
 6. The phone page's API, then the page when its design is decided
 
-## 1. One list of settings
-Today the keys are in `LauncherConfig.EXTRAS`, `SetupBackup` and three lists of exceptions. Make one table: key, whose it is (person, TV, shared), secret or not, allowed values. `SetupBackup`, the phone page, the account and "whose setting" all read it. A test fails when a key is missing from it.
+## 1. One list of settings (`config/SettingsTable.kt`)
+One table: key, whose it is, secret or not, allowed values. `SetupBackup`, adb, the phone page and the account read it. A test fails when the code uses a setting that isn't in it, and when a secret isn't the person's.
 
 | Belongs to | What |
 |---|---|
-| Person | Simkl and MDBList sign-ins, catalogues and lists for Home, spoilers, languages of sound and subtitles, hidden shows, watched lists, history |
-| Shared by the user's TVs | Sources, badges, screensaver, weather place, how the player behaves |
-| One TV | Dock, hidden apps, HDMI, remote keys, PIN, frame rate, reports |
+| The person | Sources, TorBox, Simkl, Spotify, MDBList, TMDB, Unsplash, Translator: every key and address. Lists, history, ratings, dock, hidden apps, languages, how films play, badges, screensaver, weather place |
+| The TV | HDMI, remote buttons, frame rate, PIN for the settings, updates, reports, how fast the line is |
 | Secret, travels only when chosen | `tmdb_key`, `mdblist_key`, `unsplash_key`, `translator_key`, TorBox, Simkl. Addon addresses can hold keys too |
 | Never travels | Spotify: its refresh token works once, so two TVs would sign each other out |
 
-## 2. Profiles (proposed)
-- The first profile keeps today's file and preference names, so nothing moves and an update can't lose anything. Others get their own names (`simkl@<id>`, `profiles/<id>/…`)
-- One place decides the name (`Profiles`); every repository asks it when it's created. Personal stores today: preferences `simkl`, `hero`, `spotify`, hidden shows, `kept_at`, hero taste, and the files `watch_history.json`, `progress_outbox.json`, `simkl_*.json`, `hero_catalog.json`. Personal keys inside `config` need their own store
-- Changing the profile starts the process again. Repositories live as long as the process (`Repos`), and nothing of one person may stay in memory for another
-- Progress already on its way for one person must be sent with that person's sign-in, also after the change
-- One profile: no picker, no cost. "Sign out and clear" clears the profile in use, and TorBox for the TV
+## 2. Profiles (`profile/Profiles.kt`)
+- The first profile keeps the file and preference names from before, so nothing moves and an update can't lose anything. Others have their own (`simkl@<id>`, `profiles/<id>/…`). A new person starts from the defaults, nothing is copied
+- One place decides the name (`Profiles`). Tests fail when something is stored without saying whose it is
+- Changing the profile saves everything, writes who is next in one step, and starts the process again. Nothing of one person stays in memory for another
+- Progress still on its way is sent later with that person's own sign-in
+- One profile: no picker, no cost. "Sign out and clear" is for the person in use
+- **The guest** (`use:guest`) is never in the list, has nothing, and is wiped every time the app starts. The app ends itself when the TV sleeps with a guest on it
+- Android's own "Watch Next" rows can't be separated by person: only the first profile sees them
+- Until there are screens: `--es profile list | new:<name> | use:<place> | use:guest | remove:<place>` over adb
 
 ## 3. The account (proposed)
 - 32 random bytes made on the TV, kept in a no-backup file. HKDF-SHA256 makes three things of it: the address on the server, the proof of access, and the AES-256-GCM key. The server gets the first two and the locked setup, never the key
@@ -56,6 +59,5 @@ Every change is sent by itself, one setting at a time. The page says "sending", 
 Count joins, merges, conflicts, failed sends, profile changes and how long they take. Never the id, a code, a name or a value.
 
 ## To decide by Oleg
-- Is the split between person, shared and TV right?
-- Guest profile that remembers nothing: wanted?
-- Ask who is watching when the TV wakes: off by default, right?
+- A PIN for a person, off by default (`people.md`)
+- The setup in the account belongs to a person: joining a TV that someone already uses adds a person there and replaces nothing (`people.md`). Part 3 above still says "the setup" without a person

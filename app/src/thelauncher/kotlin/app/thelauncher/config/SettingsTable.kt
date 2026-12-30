@@ -3,8 +3,8 @@ package app.thelauncher.config
 import app.thelauncher.screensaver.PhotoRepository
 import app.thelauncher.stream.Lang
 
-/** Whose a setting is: one person's (it changes with the profile), the same on all of the user's TVs, or this TV's alone. */
-enum class Owner { PERSON, SHARED, TV }
+/** Whose a setting is: the person's, as nearly everything, sources and keys too, or this TV's, whoever sits in front of it. */
+enum class Owner { PERSON, TV }
 
 /** An [ADDRESS] can carry keys in it. Neither it nor a [KEY] is ever shown whole, logged or reported. */
 enum class Secrecy { NONE, ADDRESS, KEY }
@@ -59,10 +59,10 @@ object SettingsTable {
 	private fun key(key: String, owner: Owner, hero: Boolean = false) = Setting(key, owner, Secrecy.KEY, hero = hero)
 	private fun list(key: String, owner: Owner, adb: String = key) = Setting(key, owner, adb = adb, hero = true) { it.takeIf { v -> v.length <= LIST } }
 	private fun addons(key: String, owner: Owner, hero: Boolean = false) = Setting(key, owner, Secrecy.ADDRESS, hero = hero, check = ::addresses)
-	private fun note(key: String) = Setting(key, Owner.TV, copied = false, forUser = false)
+	private fun note(key: String, owner: Owner) = Setting(key, owner, copied = false, forUser = false)
 
 	val ALL: List<Setting> = listOf(
-		// ---- One person's ----
+		// ---- The person's. Nobody else on this TV sees or uses them. ----
 		Setting("catalog_url", Owner.PERSON, Secrecy.ADDRESS, hero = true) { address(it) },
 		// Names of its catalogs, "|"-separated.
 		list("catalog_name", Owner.PERSON, adb = "catalog_names"),
@@ -83,51 +83,51 @@ object SettingsTable {
 		Setting("subtitle_language", Owner.PERSON, values = listOf("auto") + Lang.CHOICES),
 		Setting("subtitle_size", Owner.PERSON, values = listOf("normal", "large", "huge", "small")),
 
-		// ---- The same on all of the user's TVs ----
-		key("tmdb_key", Owner.SHARED, hero = true),
-		key("simkl_client_id", Owner.SHARED),
-		key("translator_key", Owner.SHARED, hero = true),
-		Setting("translator_region", Owner.SHARED, hero = true),
-		key("unsplash_key", Owner.SHARED),
-		addons("stream_addons", Owner.SHARED),
-		addons("subtitle_addons", Owner.SHARED),
+		key("tmdb_key", Owner.PERSON, hero = true),
+		key("simkl_client_id", Owner.PERSON),
+		key("translator_key", Owner.PERSON, hero = true),
+		Setting("translator_region", Owner.PERSON, hero = true),
+		key("unsplash_key", Owner.PERSON),
+		addons("stream_addons", Owner.PERSON),
+		addons("subtitle_addons", Owner.PERSON),
 		// A link, or the pack itself.
-		Setting("badges_url", Owner.SHARED, Secrecy.ADDRESS) { if (it.startsWith("{")) it.takeIf { v -> v.length < LONGEST } else address(it) },
+		Setting("badges_url", Owner.PERSON, Secrecy.ADDRESS) { if (it.startsWith("{")) it.takeIf { v -> v.length < LONGEST } else address(it) },
 		// Also cinema recordings, 3D, upscales and what this TV can't play.
-		switch("show_all_streams", Owner.SHARED, OFF),
+		switch("show_all_streams", Owner.PERSON, OFF),
 		// "off": RemuxDB isn't asked what is really inside the files.
-		switch("file_facts", Owner.SHARED),
+		switch("file_facts", Owner.PERSON),
 		// "extended": the longer cut of a film first, when there is one.
-		Setting("film_cut", Owner.SHARED, values = listOf("usual", "extended")),
+		Setting("film_cut", Owner.PERSON, values = listOf("usual", "extended")),
 		// "off": a better version found after the film began waits for the next Play.
-		switch("better_stream", Owner.SHARED),
+		switch("better_stream", Owner.PERSON),
 		// "on": what setl added to TorBox goes 30 days after it was last played.
-		switch("torbox_cleanup", Owner.SHARED, OFF),
-		switch("online_subtitles", Owner.SHARED),
-		switch("subtitle_sync", Owner.SHARED),
-		switch("content_warning", Owner.SHARED),
+		switch("torbox_cleanup", Owner.PERSON, OFF),
+		switch("online_subtitles", Owner.PERSON),
+		switch("subtitle_sync", Owner.PERSON),
+		switch("content_warning", Owner.PERSON),
 		// "off": the picture stays where it was until the new place is chosen (slow connections).
-		switch("seek_preview", Owner.SHARED),
-		switch("next_episode", Owner.SHARED),
-		Setting("skip_segments", Owner.SHARED, values = LauncherConfig.SKIP_MODES),
+		switch("seek_preview", Owner.PERSON),
+		switch("next_episode", Owner.PERSON),
+		Setting("skip_segments", Owner.PERSON, values = LauncherConfig.SKIP_MODES),
 		// The hour from which episodes wait.
-		Setting("quiet_evenings", Owner.SHARED, values = LauncherConfig.QUIET),
-		switch("evening_light", Owner.SHARED),
-		switch("home_badges", Owner.SHARED),
-		switch("search", Owner.SHARED),
-		switch("episode_pictures", Owner.SHARED),
-		Setting("play_button", Owner.SHARED, values = LauncherConfig.PLAY_BUTTON, hero = true),
+		Setting("quiet_evenings", Owner.PERSON, values = LauncherConfig.QUIET),
+		switch("evening_light", Owner.PERSON),
+		switch("home_badges", Owner.PERSON),
+		switch("search", Owner.PERSON),
+		switch("voice_search", Owner.PERSON),
+		switch("episode_pictures", Owner.PERSON),
+		Setting("play_button", Owner.PERSON, values = LauncherConfig.PLAY_BUTTON, hero = true),
 		// From before "play_button"; "off" still counts where that was never chosen.
-		switch("watch_on", Owner.SHARED, hero = true),
-		Setting("hero_layout", Owner.SHARED, values = listOf("full", "classic")),
-		Setting("screensaver_sources", Owner.SHARED) { v ->
+		switch("watch_on", Owner.PERSON, hero = true),
+		Setting("hero_layout", Owner.PERSON, values = listOf("full", "classic")),
+		Setting("screensaver_sources", Owner.PERSON) { v ->
 			v.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct().takeIf { all -> all.all { it in PhotoRepository.ALL } }?.joinToString(",")
 		},
-		Setting("screensaver_mix", Owner.SHARED, values = listOf("photos", "both", "movies")),
-		Setting("screensaver_seconds", Owner.SHARED) { v -> v.toIntOrNull()?.takeIf { it in 10..600 }?.toString() },
-		Setting("screensaver_caption", Owner.SHARED, values = listOf("brief", "always")),
+		Setting("screensaver_mix", Owner.PERSON, values = listOf("photos", "both", "movies")),
+		Setting("screensaver_seconds", Owner.PERSON) { v -> v.toIntOrNull()?.takeIf { it in 10..600 }?.toString() },
+		Setting("screensaver_caption", Owner.PERSON, values = listOf("brief", "always")),
 
-		// ---- This TV's ----
+		// ---- This TV's: its screen, its inputs and its remote ----
 		// The remote's YouTube button: a number or a name, read by KeyRemapService.
 		Setting("youtube_key", Owner.TV, copied = false),
 		// The input a Move box is on.
@@ -136,20 +136,19 @@ object SettingsTable {
 		switch("youtube_camouflage", Owner.TV),
 		// "force": the film's 24 pictures a second, even with a short black screen.
 		Setting("frame_rate", Owner.TV, values = listOf("auto", "force")),
-		switch("voice_search", Owner.TV),
 		switch("ps_nudge", Owner.TV),
 		Setting("settings_button", Owner.TV, values = listOf("panel", "settings")),
-		note("first_evening"),
-		note("torbox_cleaned_at"),
-		note("youtube_learn_until"),
+		note("first_evening", Owner.TV),
+		note("torbox_cleaned_at", Owner.PERSON),
+		note("youtube_learn_until", Owner.TV),
 	)
 
 	private val byKey = ALL.associateBy { it.key }
 
 	operator fun get(key: String): Setting? = byKey[key]
 
-	/** What a copy of the setup carries; keys only [withKeys]. Addresses always: the other TV needs them. */
-	fun copied(withKeys: Boolean): List<Setting> = ALL.filter { it.copied && (withKeys || it.secrecy != Secrecy.KEY) }
+	/** What a copy of someone's setup carries: only what is theirs, keys only [withKeys]. Addresses always: the other TV needs them. */
+	fun copied(withKeys: Boolean): List<Setting> = ALL.filter { it.copied && it.owner == Owner.PERSON && (withKeys || it.secrecy != Secrecy.KEY) }
 
 	/** One address. Stremio's "install" links start with stremio://; it's the same address. */
 	private fun address(text: String): String? =

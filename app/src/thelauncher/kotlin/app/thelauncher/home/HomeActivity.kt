@@ -61,7 +61,10 @@ class HomeActivity : ComponentActivity() {
 	private var sleptLong = false
 	private val screen = object : android.content.BroadcastReceiver() {
 		override fun onReceive(context: android.content.Context, intent: Intent) {
-			if (intent.action == Intent.ACTION_SCREEN_OFF) offAt = android.os.SystemClock.elapsedRealtime() else wake()
+			if (intent.action == Intent.ACTION_SCREEN_OFF) {
+				offAt = android.os.SystemClock.elapsedRealtime()
+				app.thelauncher.profile.Profiles.slept(context)
+			} else wake()
 		}
 	}
 

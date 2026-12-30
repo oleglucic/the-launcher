@@ -1,5 +1,6 @@
 package app.thelauncher.stream
 
+import app.thelauncher.profile.Profiles
 import android.content.Context
 import app.thelauncher.config.LauncherConfig
 import app.thelauncher.diag.Diagnostics
@@ -52,7 +53,7 @@ object BadgePack {
 		val source = LauncherConfig(context).badges ?: run { _pictures.value = emptyMap(); return }
 		withContext(Dispatchers.IO) {
 			mutex.withLock {
-				val file = File(context.filesDir, "badges.json")
+				val file = Profiles.file(context, "badges.json")
 				val known = (saved ?: runCatching { Http.json.decodeFromString(Saved.serializer(), file.readText()) }.getOrNull())?.takeIf { it.source == id(source) }
 				saved = known
 				_pictures.value = known?.pictures.orEmpty()
@@ -71,7 +72,7 @@ object BadgePack {
 	/** From the phone page ([source]: a link or the pack's text): how many of our badges the pack has a picture for. Throws when it can't be read. */
 	suspend fun check(context: Context, source: String): Int = withContext(Dispatchers.IO) {
 		val found = fetch(source)
-		if (found.isNotEmpty()) mutex.withLock { keep(File(context.filesDir, "badges.json"), source, found) }
+		if (found.isNotEmpty()) mutex.withLock { keep(Profiles.file(context, "badges.json"), source, found) }
 		found.size
 	}
 

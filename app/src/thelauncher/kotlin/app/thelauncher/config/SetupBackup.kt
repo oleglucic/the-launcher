@@ -1,5 +1,6 @@
 package app.thelauncher.config
 
+import app.thelauncher.profile.Profiles
 import android.content.Context
 import androidx.core.content.edit
 import app.thelauncher.net.Http
@@ -13,7 +14,7 @@ import kotlinx.serialization.json.put
 
 /**
  * "Copy setup to another TV" (phone page → Download setup / Load setup): one small JSON file with
- * the launcher's choices: addon and catalogs, screensaver, toggles, dock order, hidden apps and
+ * the choices of the person whose turn it is, and nobody else's: addon and catalogs, screensaver, toggles, dock order, hidden apps and
  * shows, a weather place set by hand.
  *
  * With "everything" ticked also the keys (TMDB, translator, Unsplash, MDBList) and the TorBox and
@@ -29,7 +30,7 @@ object SetupBackup {
 	fun export(context: Context, everything: Boolean = false): String {
 		app.thelauncher.diag.Diagnostics.count(if (everything) "setup_export_all" else "setup_export")
 		val config = LauncherConfig(context)
-		val manual = context.getSharedPreferences("location", Context.MODE_PRIVATE).getString("manual", null)
+		val manual = Profiles.prefs(context, "location").getString("manual", null)
 		return buildJsonObject {
 			put("format", FORMAT)
 			put("v", 1)
@@ -71,7 +72,7 @@ object SetupBackup {
 		}
 		(root["weather_place"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.length < 2048 }?.let { place ->
 			runCatching { Http.json.decodeFromString(app.thelauncher.weather.Place.serializer(), place) }.getOrNull()?.let {
-				context.getSharedPreferences("location", Context.MODE_PRIVATE).edit { putString("manual", place) }
+				Profiles.prefs(context, "location").edit { putString("manual", place) }
 				count++
 			}
 		}

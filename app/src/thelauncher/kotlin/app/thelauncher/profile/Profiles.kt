@@ -32,10 +32,12 @@ data class ProfileList(
 	/** Removed, with something of theirs maybe still on the TV. */
 	val gone: List<String> = emptyList(),
 ) {
+	val isGuest: Boolean get() = now == GUEST
+
 	/** What was read may have been cut short or come from a newer version. */
 	fun repaired(): ProfileList {
 		val people = (if (all.any { it.id == FIRST }) all else listOf(Profile(FIRST)) + all).filter { it.id == FIRST || ID.matches(it.id) }.distinctBy { it.id }
-		return copy(all = people, now = now.takeIf { n -> people.any { it.id == n } } ?: FIRST, gone = gone.filter { g -> ID.matches(g) && people.none { it.id == g } })
+		return copy(all = people, now = now.takeIf { n -> n == GUEST || people.any { it.id == n } } ?: FIRST, gone = gone.filter { g -> g == GUEST && now != GUEST || ID.matches(g) && people.none { it.id == g } })
 	}
 
 	fun add(id: String, name: String): ProfileList? {
@@ -49,7 +51,12 @@ data class ProfileList(
 		return if (all.none { it.id == id }) null else copy(all = all.map { if (it.id == id) it.copy(name = clean) else it })
 	}
 
-	fun use(id: String): ProfileList? = if (all.any { it.id == id }) copy(now = id) else null
+	/** What a guest leaves behind is removed as soon as someone else comes. */
+	fun use(id: String): ProfileList? = when {
+		id == GUEST -> copy(now = id, gone = gone - GUEST)
+		all.none { it.id == id } -> null
+		else -> copy(now = id, gone = if (isGuest) (gone - GUEST) + GUEST else gone)
+	}
 
 	/** Not the first, and not the one in use. */
 	fun remove(id: String): ProfileList? =
@@ -65,6 +72,8 @@ data class ProfileList(
 
 	companion object {
 		const val FIRST = ""
+		/** Always possible, never in the list: an empty setl that remembers nothing. */
+		const val GUEST = "guest"
 		const val MAX = 6
 		const val LONGEST_NAME = 20
 		private val ID = Regex("[0-9a-f]{8}")
@@ -75,6 +84,9 @@ data class ProfileList(
  * Where each person's things are kept. Everything personal asks here for its preferences and
  * files: the first profile has the names from before there were profiles, others have their own.
  *
+ * Nearly everything is a person's: sources, sign-ins, keys, lists, the look. The TV itself has only
+ * what depends on its screen, inputs and remote, its updates and its reports.
+ *
  * [use] starts the app again: what one person has in memory must never reach the next.
  */
 object Profiles {
@@ -82,20 +94,22 @@ object Profiles {
 	private const val KEY = "saved"
 	private const val KEY_SINCE = "changing_since"
 
-	/** Preferences that belong to a person. Of "config" only the keys that SettingsTable says are theirs. */
-	val PERSON_PREFS = setOf("config", "simkl", "hero", "spotify", "hidden_progress", "kept_at", "hero_taste")
-
-	/** Everything else is this TV's, whoever sits in front of it. */
-	val TV_PREFS = setOf(
-		"profiles", "dock", "hidden_apps", "home_badges", "arrive", "location", "weather", "streams", "updater", "reports", "lock", "crash_guard",
-		"screensaver_photos", "screensaver_seen",
+	/** Preferences that belong to a person. Of "config" the keys that SettingsTable says are theirs. */
+	val PERSON_PREFS = setOf(
+		"config", "simkl", "hero", "spotify", "hidden_progress", "kept_at", "hero_taste", "dock", "hidden_apps", "home_badges",
+		"location", "weather", "screensaver_photos", "screensaver_seen",
 	)
 
-	/** A person's files, and whether Android may back them up. */
+	/** This TV's, whoever sits in front of it. "streams": only how fast the line is. */
+	val TV_PREFS = setOf("profiles", "arrive", "streams", "updater", "reports", "lock", "crash_guard")
+
+	/** A person's files (and one folder, "streams"), and whether Android may back them up. */
 	val PERSON_FILES = mapOf(
+		"torbox_token" to false, "torbox_added" to false, "streams" to false,
 		"watch_history.json" to false, "progress_outbox.json" to false, "preparing.json" to false,
 		"hero_catalog.json" to true, "simkl_progress.json" to true, "simkl_library.json" to true, "simkl_ratings.json" to true,
-		"simkl_watchlist.json" to true, "simkl_seen.json" to true,
+		"simkl_watchlist.json" to true, "simkl_seen.json" to true, "tmdb_cache.json" to true, "translations.json" to true,
+		"badges.json" to true, "screensaver_photos_v3.json" to true,
 	)
 
 	@Volatile private var saved: ProfileList? = null
@@ -103,7 +117,11 @@ object Profiles {
 	private fun own(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
 	fun list(context: Context): ProfileList = saved ?: synchronized(this) {
-		saved ?: read(own(context).getString(KEY, null)).also { saved = it }
+		saved ?: read(own(context).getString(KEY, null)).also {
+			// Before anything of theirs is read. A guest starts empty every time the app does, so it can't be forgotten.
+			if (it.isGuest) wipe(context, ProfileList.GUEST)
+			saved = it
+		}
 	}
 
 	internal fun read(text: String?): ProfileList =
@@ -159,10 +177,21 @@ object Profiles {
 	/** Removes what is left of people who were removed, also when the TV was switched off in the middle of it. */
 	fun sweep(context: Context) {
 		list(context).gone.forEach { id ->
-			PERSON_PREFS.forEach { context.deleteSharedPreferences(nameFor(it, id)) }
-			val left = listOf(context.filesDir, context.noBackupFilesDir).map { File(it, "profiles/$id") }.filterNot { it.deleteRecursively() }
-			if (left.isEmpty()) change(context) { it.swept(id) } else Diagnostics.count("profile_sweep_fail")
+			if (wipe(context, id)) change(context) { it.swept(id) } else Diagnostics.count("profile_sweep_fail")
 		}
+	}
+
+	private fun wipe(context: Context, id: String): Boolean {
+		require(id != ProfileList.FIRST) // theirs have no name of their own to delete by
+		PERSON_PREFS.forEach { context.deleteSharedPreferences(nameFor(it, id)) }
+		return listOf(context.filesDir, context.noBackupFilesDir).map { File(it, "profiles/$id").deleteRecursively() }.all { it }
+	}
+
+	/** The TV goes to sleep: a guest is forgotten. Ending the app is enough, it wipes them when it starts. */
+	fun slept(context: Context) {
+		if (!list(context).isGuest) return
+		Diagnostics.count("guest_forgotten")
+		Process.killProcess(Process.myPid())
 	}
 
 	/** Someone else's turn. Doesn't return when it works: Home opens again as theirs. */

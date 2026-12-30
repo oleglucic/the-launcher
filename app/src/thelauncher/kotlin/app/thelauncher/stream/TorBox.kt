@@ -1,5 +1,6 @@
 package app.thelauncher.stream
 
+import app.thelauncher.profile.Profiles
 import android.content.Context
 import androidx.compose.runtime.Immutable
 import app.thelauncher.diag.Diagnostics
@@ -18,7 +19,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.coroutines.sync.withLock
-import java.io.File
 import java.net.URLEncoder
 
 @Immutable
@@ -42,10 +42,9 @@ data class RemoteFile(val id: Int, val name: String, val size: Long)
  * setup to another TV" takes it along only when the user ticks that. Links and the token are never logged or reported.
  */
 class TorBox(context: Context) {
-	private val dir = context.applicationContext.noBackupFilesDir
-	private val tokenFile = File(dir, "torbox_token")
+	private val tokenFile = Profiles.file(context, "torbox_token")
 	/** Torrents this launcher added ("id time" per line), so cleanup never touches the user's own. */
-	private val addedFile = File(dir, "torbox_added")
+	private val addedFile = Profiles.file(context, "torbox_added")
 
 	private val reading = kotlinx.coroutines.sync.Mutex()
 	@Volatile private var mine: Pair<Map<String, Int>, Long>? = null

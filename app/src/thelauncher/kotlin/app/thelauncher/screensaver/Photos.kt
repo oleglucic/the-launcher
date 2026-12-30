@@ -1,5 +1,6 @@
 package app.thelauncher.screensaver
 
+import app.thelauncher.profile.Profiles
 import android.content.Context
 import android.text.Html
 import app.thelauncher.config.LauncherConfig
@@ -38,7 +39,7 @@ data class Photo(
  * while the screensaver runs, so a disabled screensaver fetches nothing.
  */
 class PhotoRepository(private val context: Context) {
-	private val file = File(context.filesDir, "screensaver_photos_v3.json")
+	private val file = Profiles.file(context, "screensaver_photos_v3.json")
 	private val serializer = ListSerializer(Photo.serializer())
 
 	suspend fun cached(): List<Photo> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -53,7 +54,7 @@ class PhotoRepository(private val context: Context) {
 		// failed (Reddit 403, an outage) waits for the next 12 h like the rest, instead of forcing a
 		// full refetch on every screensaver start.
 		val wanted = config.screensaverSources.filter { it != UNSPLASH || config.unsplashKey != null }.sorted().joinToString(",")
-		val attempts = context.getSharedPreferences("screensaver_photos", Context.MODE_PRIVATE)
+		val attempts = Profiles.prefs(context, "screensaver_photos")
 		val stale = !file.exists() || System.currentTimeMillis() - attempts.getLong("attempt_at", 0L) > TTL_MS ||
 			attempts.getString("attempt_sources", null) != wanted
 		if (stale) attempts.edit().putLong("attempt_at", System.currentTimeMillis()).putString("attempt_sources", wanted).apply()
@@ -256,9 +257,9 @@ class PhotoRepository(private val context: Context) {
 	}
 }
 
-/** Which pictures this TV has shown, and on what day: the same ones don't come back until the others have had their turn. */
+/** Which pictures this person has seen, and on what day: the same ones don't come back until the others have had their turn. */
 class SeenPhotos(context: Context) {
-	private val prefs = context.getSharedPreferences("screensaver_seen", Context.MODE_PRIVATE)
+	private val prefs = Profiles.prefs(context, "screensaver_seen")
 
 	fun <T> freshFirst(list: List<T>, url: (T) -> String): List<T> {
 		val days = prefs.all

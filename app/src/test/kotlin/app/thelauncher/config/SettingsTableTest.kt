@@ -59,7 +59,16 @@ class SettingsTableTest {
 		val all = SettingsTable.copied(withKeys = true).map { it.key }
 		assertTrue("tmdb_key" !in plain && "tmdb_key" in all)
 		assertTrue("catalog_url" in plain)
-		listOf("youtube_key", "move_input", "first_evening", "torbox_cleaned_at").forEach { assertTrue(it, it !in all) }
+		listOf("youtube_key", "move_input", "first_evening", "torbox_cleaned_at", "frame_rate").forEach { assertTrue(it, it !in all) }
+	}
+
+	/** People on one TV never share their sources or keys. */
+	@Test fun everySecretIsThePersonsAndTheTvHasOnlyItsOwnThings() {
+		SettingsTable.ALL.filter { it.secret }.forEach { assertEquals(it.key, Owner.PERSON, it.owner) }
+		assertEquals(
+			setOf("youtube_key", "move_input", "youtube_camouflage", "frame_rate", "ps_nudge", "settings_button", "first_evening", "youtube_learn_until"),
+			SettingsTable.ALL.filter { it.owner == Owner.TV }.map { it.key }.toSet(),
+		)
 	}
 
 	private fun clean(key: String, value: String) = SettingsTable[key]!!.clean(value)

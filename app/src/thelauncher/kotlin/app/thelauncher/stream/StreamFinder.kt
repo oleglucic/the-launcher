@@ -85,7 +85,7 @@ class StreamFinder(context: Context, private val torBox: TorBox) {
 	/** Mbit/s and when it was measured. */
 	@Volatile private var measured: Pair<Double, Long>? = null
 	private val prefs = appContext.getSharedPreferences("streams", Context.MODE_PRIVATE)
-	private val memory = StreamMemory(java.io.File(appContext.noBackupFilesDir, "streams"))
+	private val memory = StreamMemory(app.thelauncher.profile.Profiles.file(appContext, "streams"))
 	/** Questions to the sources, still open or just answered: an answer that comes late is kept, not asked for again. */
 	private val asked = LinkedHashMap<String, Asked>()
 	private class Asked(val reply: Deferred<List<Candidate>>, val at: Long)

@@ -1,5 +1,6 @@
 package app.thelauncher.weather
 
+import app.thelauncher.profile.Profiles
 import android.content.Context
 import androidx.compose.runtime.Immutable
 import androidx.core.content.edit
@@ -52,7 +53,7 @@ data class Weather(
  * A value older than 6 h is hidden rather than shown stale.
  */
 class WeatherRepository(context: Context) {
-	private val prefs = context.getSharedPreferences("weather", Context.MODE_PRIVATE)
+	private val prefs = Profiles.prefs(context, "weather")
 	val location = LocationRepository(context)
 	private val mutex = Mutex()
 
@@ -162,7 +163,7 @@ class WeatherRepository(context: Context) {
 		 * to later days, it changes only minutes per day); 21:00–06:00 when never fetched.
 		 */
 		fun isDark(context: Context, now: java.time.ZonedDateTime = java.time.ZonedDateTime.now()): Boolean {
-			val prefs = context.getSharedPreferences("weather", Context.MODE_PRIVATE)
+			val prefs = Profiles.prefs(context, "weather")
 			val rise = prefs.getLong(KEY_SUNRISE, 0L)
 			val set = prefs.getLong(KEY_SUNSET, 0L)
 			if (rise == 0L || set == 0L) return now.hour >= 21 || now.hour < 6
@@ -223,7 +224,7 @@ class WeatherRepository(context: Context) {
 
 		/** How far the evening has come: 0 by day, 1 at night, half an hour from one to the other. 0 when the sun's times aren't known. */
 		fun dusk(context: Context, at: Long): Float {
-			val prefs = context.getSharedPreferences("weather", Context.MODE_PRIVATE)
+			val prefs = Profiles.prefs(context, "weather")
 			val rise = prefs.getLong(KEY_SUNRISE, 0L)
 			val set = prefs.getLong(KEY_SUNSET, 0L)
 			if (rise == 0L || set == 0L) return 0f

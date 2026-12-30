@@ -1,5 +1,6 @@
 package app.thelauncher.apps
 
+import app.thelauncher.profile.Profiles
 import android.content.Context
 import androidx.core.content.edit
 
@@ -13,7 +14,7 @@ object HiddenApps {
 	private const val KEY = "keys"
 
 	fun keys(context: Context): Set<String> =
-		context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(KEY, emptySet()).orEmpty()
+		Profiles.prefs(context, PREFS).getStringSet(KEY, emptySet()).orEmpty()
 
 	fun canHide(key: String) = key != AppCatalog.SETTINGS_KEY && key != AppCatalog.QUICK_KEY
 
@@ -24,7 +25,7 @@ object HiddenApps {
 	 */
 	fun applyDefaults(context: Context, items: List<LauncherItem>) {
 		applyLaterRules(context, items)
-		val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+		val prefs = Profiles.prefs(context, PREFS)
 		val seen = prefs.getStringSet("defaults_seen", emptySet()).orEmpty()
 		val fresh = items.filter { it.isSystemApp && !it.isInput && it.key !in seen }
 		if (fresh.isEmpty()) return
@@ -46,7 +47,7 @@ object HiddenApps {
 	private val LATER_TOOLS = Regex("""(^|[_ ])ota($|[_ ])|_ota_|firmware|bt_data""", RegexOption.IGNORE_CASE)
 
 	private fun applyLaterRules(context: Context, items: List<LauncherItem>) {
-		val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+		val prefs = Profiles.prefs(context, PREFS)
 		if (!prefs.getBoolean("defaults_v3", false)) {
 			// The stock Clock app: no use on a TV (it shows the time itself). Hidden once, can be shown again.
 			val clock = items.filter { it.isSystemApp && it.key == "com.android.deskclock" }.map { it.key }
@@ -73,7 +74,7 @@ object HiddenApps {
 	fun show(context: Context, key: String) = edit(context) { it - key }
 
 	private fun edit(context: Context, change: (Set<String>) -> Set<String>) {
-		val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+		val prefs = Profiles.prefs(context, PREFS)
 		prefs.edit { putStringSet(KEY, change(keys(context)).toSet()) }
 	}
 

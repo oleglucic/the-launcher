@@ -1,5 +1,6 @@
 package app.thelauncher.net
 
+import app.thelauncher.profile.Profiles
 import android.content.Context
 import app.thelauncher.config.LauncherConfig
 import app.thelauncher.designsystem.L10n
@@ -17,7 +18,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import timber.log.Timber
-import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -34,7 +34,7 @@ import java.net.URL
  */
 class Translator(context: Context) {
 	private val config = LauncherConfig(context)
-	private val file = File(context.filesDir, "translations.json")
+	private val file = Profiles.file(context, "translations.json")
 	private val mutex = Mutex()
 	private var cache: MutableMap<String, String>? = null
 	private val serializer = MapSerializer(String.serializer(), String.serializer())

@@ -1,5 +1,6 @@
 package app.thelauncher.hero
 
+import app.thelauncher.profile.Profiles
 import kotlinx.coroutines.delay
 import app.thelauncher.images.Images
 import android.content.Context
@@ -29,7 +30,7 @@ object HomeBadges {
 	internal fun pick(all: List<String>): List<String> = listOfNotNull(PICTURE.firstOrNull { it in all }, SOUND.takeIf { it in all })
 
 	private fun on(context: Context) = LauncherConfig(context).homeBadges && Playback.ready(context)
-	private fun prefs(context: Context) = context.getSharedPreferences("home_badges", Context.MODE_PRIVATE)
+	private fun prefs(context: Context) = Profiles.prefs(context, "home_badges")
 
 	/** Known now. Oldest answers count too: they say more than nothing. */
 	fun of(context: Context, id: String): List<InkBadge> {

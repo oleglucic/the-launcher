@@ -46,6 +46,25 @@ class ProfilesTest {
 		assertEquals(emptyList<String>(), left.swept("0000000a").gone)
 	}
 
+	@Test fun aGuestIsNobodyInTheListAndIsRemovedAfterwards() {
+		val guest = two.use(ProfileList.GUEST)!!
+		assertTrue(guest.isGuest)
+		assertEquals(two.all, guest.all)
+		assertTrue(Profiles.read(app.thelauncher.net.Http.json.encodeToString(ProfileList.serializer(), guest)).isGuest)
+		val after = guest.use("0000000a")!!
+		assertEquals(listOf(ProfileList.GUEST), after.gone)
+		// Back as a guest before that was done: the guest in use must not be swept away.
+		assertEquals(emptyList<String>(), after.use(ProfileList.GUEST)!!.gone)
+	}
+
+	@Test fun sourcesAndSignInsAreThePersons() {
+		listOf("torbox_token", "torbox_added", "streams", "badges.json", "watch_history.json").forEach { assertTrue(it, it in Profiles.PERSON_FILES) }
+		listOf("config", "simkl", "spotify", "dock", "hidden_apps", "location").forEach { assertTrue(it, it in Profiles.PERSON_PREFS) }
+		assertTrue((Profiles.PERSON_PREFS intersect Profiles.TV_PREFS).isEmpty())
+		// Never into Android's cloud backup.
+		listOf("torbox_token", "streams", "watch_history.json").forEach { assertEquals(it, false, Profiles.PERSON_FILES[it]) }
+	}
+
 	@Test fun whatWasReadIsRepaired() {
 		assertEquals(ProfileList(), Profiles.read("{not json"))
 		assertEquals("", Profiles.read("""{"all":[{"id":""}],"now":"0000000a"}""").now)
@@ -64,7 +83,7 @@ class ProfilesTest {
 				(if (name.startsWith("\"")) name.trim('"') else prefs.takeIf { name == "PREFS" } ?: name) to file
 			}.toList()
 		}
-		assertTrue("the search finds hardly any", found.size > 20)
+		assertTrue("the search finds hardly any", found.size > 10)
 		val wrong = found.filter { (name, _) -> name !in Profiles.TV_PREFS && name != "config" }.distinct()
 		assertTrue("Not in TV_PREFS, and a person's must ask Profiles: $wrong", wrong.isEmpty())
 		val config = found.filter { it.first == "config" }.map { it.second }.toSet()
@@ -73,8 +92,9 @@ class ProfilesTest {
 	}
 
 	private val tvFiles = setOf(
-		"diagnostics", "diagnostics/pending-crash.txt", "tmdb_cache.json", "translations.json", "simkl_calendar.json",
-		"screensaver_photos_v3.json", "screensaver_photos_v2.json", "badges.json", "streams",
+		"diagnostics", "diagnostics/pending-crash.txt",
+		// Simkl's calendar of all series, the same for everyone; and an old one that is only deleted.
+		"simkl_calendar.json", "screensaver_photos_v2.json",
 	)
 
 	@Test fun everyFileHasAnOwner() {

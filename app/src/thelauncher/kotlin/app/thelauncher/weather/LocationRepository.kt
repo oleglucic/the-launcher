@@ -1,5 +1,6 @@
 package app.thelauncher.weather
 
+import app.thelauncher.profile.Profiles
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -35,7 +36,7 @@ data class Place(val lat: Double, val lon: Double, val name: String, val source:
  * place-name services.
  */
 class LocationRepository(private val context: Context) {
-	private val prefs = context.getSharedPreferences("location", Context.MODE_PRIVATE)
+	private val prefs = Profiles.prefs(context, "location")
 
 	fun current(): Place? = manual() ?: auto()
 	fun manual(): Place? = read(KEY_MANUAL)

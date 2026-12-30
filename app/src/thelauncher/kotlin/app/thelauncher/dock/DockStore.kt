@@ -1,5 +1,6 @@
 package app.thelauncher.dock
 
+import app.thelauncher.profile.Profiles
 import android.content.Context
 import androidx.core.content.edit
 
@@ -8,7 +9,7 @@ import androidx.core.content.edit
  * no DataStore dependency needed). Survives app updates. Null until first saved.
  */
 class DockStore(context: Context) {
-	private val prefs = context.getSharedPreferences("dock", Context.MODE_PRIVATE)
+	private val prefs = Profiles.prefs(context, "dock")
 
 	/** Docks that had the old Launcher settings tile get the Settings (Quick settings) tile. */
 	fun load(): List<String>? = prefs.getString(KEY, null)?.split(SEPARATOR)?.filter { it.isNotBlank() }

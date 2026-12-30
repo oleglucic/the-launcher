@@ -25,7 +25,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import timber.log.Timber
-import java.io.File
 import java.net.URLEncoder
 
 /** One hero carousel slide. */
@@ -70,7 +69,7 @@ class HeroRepository(context: Context) {
 	private val config = LauncherConfig(context)
 	private val prefs = Profiles.prefs(context, "hero")
 	private val catalogFile = Profiles.file(context, "hero_catalog.json")
-	private val tmdbFile = File(context.filesDir, "tmdb_cache.json")
+	private val tmdbFile = Profiles.file(context, "tmdb_cache.json")
 	private val mutex = Mutex()
 	private val tmdbMutex = Mutex() // guards tmdb_cache.json read-modify-write
 

@@ -1,5 +1,6 @@
 package app.thelauncher.screensaver
 
+import app.thelauncher.profile.Profiles
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -97,7 +98,7 @@ object NextPhoto {
 		waiting.cancel()
 		if (slide == null) return
 		synchronized(slides) { slides.addFirst(slide) }
-		context?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit { putString(NEXT, runCatching { Http.json.encodeToString(Slide.serializer(), slide) }.getOrNull()) }
+		context?.let { Profiles.prefs(it, PREFS) }?.edit { putString(NEXT, runCatching { Http.json.encodeToString(Slide.serializer(), slide) }.getOrNull()) }
 	}
 
 	private suspend fun next(context: Context): ReadySlide? {
@@ -131,7 +132,7 @@ object NextPhoto {
 		val config = LauncherConfig(context)
 		val wanted = config.screensaverMix + config.screensaverSources
 		synchronized(slides) { if (chosen == wanted) slides.removeFirstOrNull()?.let { return it } }
-		val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+		val prefs = Profiles.prefs(context, PREFS)
 		val first = if (chosen.isEmpty()) prefs.getString(NEXT, null)?.let { runCatching { Http.json.decodeFromString(Slide.serializer(), it) }.getOrNull() } else null
 		val list = playlist(context, config.screensaverMix)
 		val fits = first?.takeIf { f -> list.any { it.url == f.url } }

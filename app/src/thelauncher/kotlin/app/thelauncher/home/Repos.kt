@@ -113,7 +113,7 @@ object Repos {
 	}
 
 	/**
-	 * "Sign out and clear": the account, what was watched, and the stream addons, whose addresses can
+	 * "Sign out and clear", for the person whose turn it is: the account, what was watched, and the stream addons, whose addresses can
 	 * hold the same account's key.
 	 */
 	fun clearPlayer(context: Context) {

@@ -1,5 +1,7 @@
 package app.thelauncher.config
 
+import app.thelauncher.profile.ProfileList
+import app.thelauncher.profile.Profile
 import kotlinx.coroutines.launch
 import app.thelauncher.profile.Profiles
 import android.content.SharedPreferences
@@ -15,7 +17,7 @@ import timber.log.Timber
  * Stored only on the TV, set over adb (see [ConfigReceiver]).
  */
 class LauncherConfig(context: Context, profile: String = Profiles.now(context)) {
-	/** This TV's and the shared settings. */
+	/** This TV's own settings. */
 	private val prefs = context.getSharedPreferences("config", Context.MODE_PRIVATE)
 	/** Those of the person whose turn it is; for the first one it's the same file. */
 	private val own = Profiles.prefs(context, "config", profile)
@@ -264,15 +266,15 @@ class ConfigReceiver : BroadcastReceiver() {
 
 	/**
 	 * Profiles over adb, by their place in the list, for trying them before there is a screen:
-	 * --es profile list | new:<name> | use:<place> | remove:<place>. The answer has no names in it.
+	 * --es profile list | new:<name> | use:<place> | use:guest | remove:<place>. The answer has no names in it.
 	 */
 	private fun profile(context: Context, command: String) {
 		val list = Profiles.list(context)
 		val what = command.substringBefore(':')
 		val rest = command.substringAfter(':', "")
-		val chosen = rest.toIntOrNull()?.let { list.all.getOrNull(it) }
+		val chosen = if (rest == ProfileList.GUEST) Profile(rest) else rest.toIntOrNull()?.let { list.all.getOrNull(it) }
 		when {
-			what == "list" -> resultData = "profiles: ${list.all.size}, now: ${list.all.indexOfFirst { it.id == list.now }}, being removed: ${list.gone.size}"
+			what == "list" -> resultData = "profiles: ${list.all.size}, now: ${if (list.isGuest) "guest" else list.all.indexOfFirst { it.id == list.now }.toString()}, being removed: ${list.gone.size}"
 			what == "new" -> resultData = if (Profiles.add(context, rest) != null) "added at ${list.all.size}" else "not added: no name, one that is taken, or too many"
 			what == "use" && chosen != null && chosen.id != list.now -> { resultData = "changing"; later { Profiles.use(context, chosen.id) } }
 			what == "remove" && chosen != null && list.remove(chosen.id) != null -> { resultData = "removing"; later { Profiles.remove(context, chosen.id) } }
