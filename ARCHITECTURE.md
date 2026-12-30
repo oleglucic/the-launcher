@@ -59,7 +59,7 @@ core/
 feature/
   home/                   HomeScreen, HomeViewModel, hero states, rows
   dock/                   top bar dock, wordmark pill, focus behaviour, reorder mode
-  apps/                   All apps screen (banners grid, long-press menu)
+  apps/                   All apps screen (the dock on its line, everything else as names, long-press menu)
   nowplaying/             music + video-paused hero, Up next panel
   ambient/                optional idle ambient mode
   settings/               launcher settings (addon URL, Simkl, TMDB, toggles, about)
@@ -98,7 +98,7 @@ Dependency rule: `feature → core + integration interfaces`, `integration → c
 | Weather | Open-Meteo | DataStore | every 60 min |
 | PlayStation on/off | TvInputManager input state / CEC | in memory | live callbacks |
 | Settings, tokens | user | DataStore (tokens encrypted with Keystore) | on change |
-| Installed apps + banners | `LauncherApps` / PackageManager | in memory + small banner cache | live callbacks on install/remove/update |
+| Installed apps | `LauncherApps` / PackageManager | in memory | live callbacks on install/remove/update |
 | Dock contents and order | user | DataStore | on change |
 
 **Images:** Coil with a size-limited disk cache (about 150 MB) and memory cache (about 15% of the app's memory class). Always request the display size (TMDB `w780` backdrops for the hero at 720p/1080p, `w300` for cards). Precompute blurred versions of backdrops and album art once, at small size, and cache them.
@@ -289,7 +289,7 @@ If a target is missed, simplify (fewer layers, shorter animations, precomputed b
 2. **Setup + debloat:** `setup.ps1`, permissions, default Home, debloat batches. Measure baseline.
 3. **Design system:** colors, type, glass, focus, motion tokens, marquee, components (screenshot-tested).
 4. **Top bar + dock:** clock/date, weather, icon database, wordmark focus pill, PS input switching and status dot.
-4b. **All apps + dock customization:** slide-up All apps screen, banners grid, long-press menu, add/remove/reorder dock.
+4b. **All apps + dock customization:** All apps below Home, names under the dock's line, long-press menu, add/remove/reorder dock.
 5. **Idle hero + rows:** Stremio catalog, TMDB enrichment, carousel, Continue watching (Simkl → Watch Next fallback).
 6. **Now playing:** media session listener, music hero, Up next, ambient palette; then video-paused hero.
 7. **Self-updater + upstream sync + Renovate.**

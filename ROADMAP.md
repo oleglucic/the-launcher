@@ -539,6 +539,9 @@ Page:
 
 ## One subtitle look, everywhere (asked 2026-12-24)
 
+**Built for 0.8.14:** one drawing for every text subtitle, living subtitles, a sample while the size is chosen.
+Still open from the list below: colour, background and height as settings, signs from ASS files, a calmer white in HDR.
+
 Oleg: our own subtitle styling that all subtitles must follow.
 
 - One look for every source: subtitles inside the file, from OpenSubtitles, from an addon. Files bring their own

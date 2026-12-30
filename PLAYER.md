@@ -33,7 +33,7 @@ Opening an info page already does steps 1-3. Nothing is added to the TorBox acco
 | Sign out | "Sign out and clear" removes the TorBox access, the stream addons (their links can hold the same key) and the watch history, and turns the player off |
 | TorBox cleanup | Setting: remove what the launcher added, 30 days after last watched. Never what the user added |
 | Languages | Audio and subtitle languages in settings. New users: TV language, subtitles only when the audio is in another language |
-| Subtitles | Inside the file first, then Stremio's OpenSubtitles service (no key; check that other apps may use it), then addons. Size and timing adjustable. White letters with a thin dark edge instead of the black box, unless the TV has its own caption style switched on |
+| Subtitles | Inside the file first, then Stremio's OpenSubtitles service (no key; check that other apps may use it), then addons. Size and timing adjustable. One drawing for the file's and the internet's: light letters with a soft shadow, and every voice looks the way it sounds (two people apart, sounds small, songs between two lines). When unsure, an ordinary line. Can be turned off in the player's subtitle list. Picture subtitles, more than four lines at once and a caption style set in Android keep the player's own drawing |
 | 24 fps matching | Automatic only without a black screen; a setting forces it |
 | 4K | Used when the TV says it can decode it and the speed is at least twice what the file needs. Dropped frames in the first minute: 1080p at the same spot, for this film only |
 | Internet drops | Play what's buffered, show "Reconnecting", continue by itself. After 2 min offer Try again, position kept |
