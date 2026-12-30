@@ -21,6 +21,14 @@ Every few releases, one round with no new features:
   permissions still the minimum, nothing personal in the repo.
 - **Cleanup:** remove dead code and unused strings, keep docs (THE-LAUNCHER.md, device logs) true.
 
+## Offline mode (requested 2026-12-30)
+setl stays useful when there is no internet. To be worked out before building:
+- Home, lists, film pages and pictures show what was last loaded, and say calmly that the TV is offline.
+- What can't work without internet isn't offered, or says so at once instead of making people wait.
+- What was watched or changed meanwhile is sent later (watched marks already wait in the outbox).
+- To decide: whether films and episodes can be kept on the TV or on a USB disk. The weakest TVs have
+  very little storage.
+
 ## Custom screensaver (replace Google's Backdrop)
 - Android `DreamService` in The Launcher, set as the TV's screensaver over adb
   (`settings put secure screensaver_components app.thelauncher.tv/<DreamService>`).
