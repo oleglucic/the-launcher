@@ -58,6 +58,7 @@ internal object LinePictures {
 	private const val LESS = 0.76f
 	private const val LINE = 1.24f
 	private const val APART = 55f
+	private const val APART_SEEN = 20f
 	private const val SONG_LINE = 35f
 	private const val SONG_GAP = 17f
 	private const val SONG_THICK = 2f
@@ -110,7 +111,11 @@ internal object LinePictures {
 				val fits = widths.all { it <= room }
 				if (s.voice == Voice.TWO) {
 					// Two people stand apart, as far as the margins let both.
-					val apart = if (fits) min(APART * dp, (room - widths.max()) / 2) else 0f
+					val can = if (fits) min(APART * dp, (room - widths.max()) / 2) else 0f
+					// Too little of that to be seen: the dashes come back, or nobody could tell who says what.
+					val seen = can >= APART_SEEN * dp
+					val apart = if (seen) can else 0f
+					if (!seen) rows.forEach { it.insert(0, "- ") }
 					val first = layout(rows[0], paint, room)
 					val second = layout(rows[1], paint, room)
 					listOf(Part(first, middle - room / 2 - apart, 0f), Part(second, middle - room / 2 + apart, first.height + gap(paint)))
