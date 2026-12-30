@@ -1,5 +1,6 @@
 package app.thelauncher.search
 
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -143,8 +144,9 @@ fun SearchScreen(text: String, onSpeak: (() -> Unit)?, onClose: () -> Unit, onTe
 			Column(Modifier.focusRestorer(firstKey).focusGroup()) {
 				// Everything stands on the letters' own grid: six of 40, or three of 80.
 				if (onSpeak != null || phoneUrl != null) Row(Modifier.padding(bottom = 8.dp)) {
-					if (onSpeak != null) NamedKey(LauncherIcons.Mic, L10n.tr(R.string.search_speak), onSpeak)
-					if (phoneUrl != null) NamedKey(LauncherIcons.Phone, L10n.tr(R.string.search_phone_button)) {
+					val each = if (onSpeak != null && phoneUrl != null) 120.dp else 240.dp
+					if (onSpeak != null) NamedKey(LauncherIcons.Mic, L10n.tr(R.string.search_speak), each, onSpeak)
+					if (phoneUrl != null) NamedKey(LauncherIcons.Phone, L10n.tr(R.string.search_phone_button), each) {
 						if (!phone) Diagnostics.count("search_phone")
 						phone = !phone
 					}
@@ -266,13 +268,13 @@ private fun SignKey(sign: ImageVector, name: String, onClick: () -> Unit) {
 	}
 }
 
-/** A sign over the first letter with its name beside it: half of the letters' width. */
+/** A sign over the first letter with its name beside it: half of the letters' width, or all of it when it stands alone. */
 @Composable
-private fun NamedKey(sign: ImageVector, name: String, onClick: () -> Unit) {
+private fun NamedKey(sign: ImageVector, name: String, width: Dp, onClick: () -> Unit) {
 	val source = remember { MutableInteractionSource() }
 	val progress by animateFocus(source)
 	Row(
-		Modifier.size(120.dp, 34.dp)
+		Modifier.size(width, 34.dp)
 			.drawBehind { drawRoundRect(LauncherColors.White.copy(alpha = progress), cornerRadius = CornerRadius(LauncherRadius.Button.toPx())) }
 			.tvClickable(source, onClick = onClick)
 			.padding(start = 11.dp),

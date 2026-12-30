@@ -61,4 +61,9 @@ class HeroLookTest {
 		val halfway = { w: app.thelauncher.player.Watched -> app.thelauncher.progress.KeptAt.halfway(w, now) }
 		assertEquals(listOf(true, false, false, false, false), listOf(stopped(41_000), stopped(0), stopped(95_000), stopped(41_000, finished = true), stopped(41_000, ago = 8 * 86_400_000L)).map(halfway))
 	}
+
+	@Test fun `words on a white picture stand on dark grey`() {
+		assertEquals(0f, BackdropTone.behindWords(0.2f), 0f)
+		for (spot in listOf(0.4f, 0.7f, 1f)) assertTrue(spot * (1 - BackdropTone.behindWords(spot)) < 0.25f)
+	}
 }

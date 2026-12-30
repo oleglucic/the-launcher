@@ -28,6 +28,12 @@ object BackdropTone {
 		return maxOf((average - 0.25f) * 1.5f, forSpot).coerceIn(0f, MAX)
 	}
 
+	/** Strength of the shade behind a page's own words, for the brightest word-sized [spot] there; 0 where it's dark anyway. */
+	fun behindWords(spot: Float): Float = if (spot <= WORDS) 0f else (1f - WORDS / spot).coerceAtMost(0.8f)
+
+	/** Small grey words stand on it, so darker than behind the clock. */
+	private const val WORDS = 0.24f
+
 	/** Average brightness (0..1) of the lower-left area behind the hero buttons, apps and cards. */
 	suspend fun lowerBrightness(context: Context, url: String): Float = withContext(Dispatchers.Default) {
 		val request = ImageRequest.Builder(context).data(url).size(48, 27).allowHardware(false).build()

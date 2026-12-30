@@ -35,9 +35,14 @@ class TitleActivity : ComponentActivity() {
 	/** Smoothness readings, kept alive with the screen. */
 	private var frames: Any? = null
 
+	private var dusk: app.thelauncher.screensaver.Dusk? = null
+
+	override fun onUserInteraction() { super.onUserInteraction(); dusk?.touched() }
+
 	override fun onCreate(savedInstanceState: Bundle?) {
 		L10n.init(this)
 		super.onCreate(savedInstanceState)
+		dusk = app.thelauncher.screensaver.Dusk(this)
 		Diagnostics.init(applicationContext)
 		val given = item(intent) ?: return finish()
 		Diagnostics.count("title_open")

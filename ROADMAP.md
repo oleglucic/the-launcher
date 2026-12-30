@@ -559,6 +559,13 @@ system tiles (Settings, inputs, HDMI, PlayStation), weather. One consistent styl
 corner radius matching the small-corners rule), drawn as vectors, light and dark. Today: Material
 Design paths (Quick settings) and Simple Icons brand glyphs (dock).
 
+## Trailers inside the app (asked 2026-12-30, after New Year)
+Possible, the official way: YouTube's own player (IFrame) in a WebView. TMDB and Cinemeta only know YouTube trailers,
+so there is no direct film file to give to our player, and pulling one out of YouTube breaks its rules. To know:
+- the app must say who it is (Referer with our app id), nothing may be drawn over the player, and its buttons stay YouTube's
+- some owners forbid playing elsewhere (errors 101/150): then the YouTube app opens, as today
+- a WebView is heavy for the ~900 MB TVs: measure memory and start time first; those may keep opening YouTube
+
 ## Other open items
 - Baseline profiles in CI; All apps slide (~43 fps) to 60 fps (hero now holds still underneath; measure per screen in the reports, then next maintenance).
 - Tests for Simkl/Spotify parsing and Nuvio links.

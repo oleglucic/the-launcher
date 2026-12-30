@@ -32,9 +32,14 @@ class SearchActivity : ComponentActivity() {
 	/** Smoothness readings, kept alive with the screen. */
 	private var frames: Any? = null
 
+	private var dusk: app.thelauncher.screensaver.Dusk? = null
+
+	override fun onUserInteraction() { super.onUserInteraction(); dusk?.touched() }
+
 	override fun onCreate(savedInstanceState: Bundle?) {
 		L10n.init(this)
 		super.onCreate(savedInstanceState)
+		dusk = app.thelauncher.screensaver.Dusk(this)
 		Diagnostics.init(applicationContext)
 		if (savedInstanceState == null) Diagnostics.count("search_open")
 		text = savedInstanceState?.getString(STATE_TEXT).orEmpty()

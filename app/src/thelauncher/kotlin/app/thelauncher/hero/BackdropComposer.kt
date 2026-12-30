@@ -29,10 +29,11 @@ import kotlinx.coroutines.withContext
 object BackdropComposer {
 	private val cache = LruCache<String, ImageBitmap>(2) // current + next
 
-	fun cached(url: String, w: Int, h: Int): ImageBitmap? = cache.get(key(url, w, h))
+	fun cached(url: String, w: Int, h: Int, page: Boolean = false): ImageBitmap? = cache.get(key(url, w, h, page))
 
-	suspend fun compose(context: Context, url: String, w: Int, h: Int): ImageBitmap? {
-		cache.get(key(url, w, h))?.let { return it }
+	/** [page]: for a title's own page, where the words stand higher than on Home and on the left. */
+	suspend fun compose(context: Context, url: String, w: Int, h: Int, page: Boolean = false): ImageBitmap? {
+		cache.get(key(url, w, h, page))?.let { return it }
 		val source = withContext(Dispatchers.IO) {
 			// Source at the composite's size, which is the screen's.
 			val request = ImageRequest.Builder(context).data(Images.backdrop(context, url))
@@ -66,6 +67,21 @@ object BackdropComposer {
 			// From below, behind the title, its story and the apps.
 			paint.shader = LinearGradient(0f, h * (285f / 540f), 0f, h.toFloat(), intArrayOf(0, a(0.72f), a(0.92f)), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
 			canvas.drawRect(0f, h * (285f / 540f), w.toFloat(), h.toFloat(), paint)
+			if (page) {
+				val p = BackdropTone.behindWords(brightestBehindWords(source))
+				if (p > 0f) {
+					// Full strength along the left edge, gone 760 from it; from 90 to 610 high.
+					val cx = w * (200f / 960f)
+					val cy = h * (350f / 540f)
+					fun side(rx: Float) = RadialGradient(0f, 0f, 1f, intArrayOf(a(p), a(p * 0.97f), a(p * 0.86f), a(p * 0.38f), 0), floatArrayOf(0f, 0.35f, 0.55f, 0.8f, 1f), Shader.TileMode.CLAMP).apply {
+						setLocalMatrix(Matrix().apply { setScale(rx, h * (260f / 540f)); postTranslate(cx, cy) })
+					}
+					paint.shader = side(w * (560f / 960f))
+					canvas.drawRect(cx, 0f, w.toFloat(), h.toFloat(), paint)
+					paint.shader = side(w * 40f) // straight on, to the left edge
+					canvas.drawRect(0f, 0f, cx, h.toFloat(), paint)
+				}
+			}
 			// A soft dark corner behind the weather: 330 wide, 150 high.
 			val cornerW = w * (330f / 960f)
 			val cornerH = h * (150f / 540f)
@@ -88,10 +104,11 @@ object BackdropComposer {
 			}
 			// Frosted glass and its light/dark tint come from this finished image, so the glass shows
 			// exactly what's behind it (black where the picture fades to black).
-			app.thelauncher.designsystem.Frost.storeFromComposed(url, out)
+			// A page's picture serves only when Home hasn't made one: Home's is lighter.
+			if (!page || app.thelauncher.designsystem.Frost.tone(url) == null) app.thelauncher.designsystem.Frost.storeFromComposed(url, out)
 			(out.copy(Bitmap.Config.HARDWARE, false)?.also { out.recycle() } ?: out).asImageBitmap()
 		}
-		cache.put(key(url, w, h), composed)
+		cache.put(key(url, w, h, page), composed)
 		return composed
 	}
 
@@ -130,5 +147,21 @@ object BackdropComposer {
 	/** A short word, in columns of the small copy. */
 	private const val SPOT = 4
 
-	private fun key(url: String, w: Int, h: Int) = "$url@${w}x$h"
+	/** The lightest word-sized place where a page's name, facts and story stand: 4 to 56 % across, 45 to 76 % down. */
+	private fun brightestBehindWords(bitmap: Bitmap): Float {
+		val small = Bitmap.createScaledBitmap(bitmap, 48, 27, true)
+		var spot = 0f
+		for (y in 12..19) for (x in 2..27 - SPOT) {
+			var sum = 0f
+			for (i in 0 until SPOT) for (row in y..y + 1) {
+				val c = small.getPixel(x + i, row)
+				sum += 0.2126f * (c shr 16 and 0xFF) / 255f + 0.7152f * (c shr 8 and 0xFF) / 255f + 0.0722f * (c and 0xFF) / 255f
+			}
+			spot = maxOf(spot, sum / (SPOT * 2))
+		}
+		if (small !== bitmap) small.recycle()
+		return spot
+	}
+
+	private fun key(url: String, w: Int, h: Int, page: Boolean) = "$url@${w}x$h" + if (page) "p" else ""
 }

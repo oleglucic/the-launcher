@@ -168,7 +168,7 @@ fun TitleScreen(details: TitleDetails, loaded: Boolean, visit: Int, openVersions
 
 	CompositionLocalProvider(LocalFrost provides frost, LocalGlassTone provides tone) {
 		Box(Modifier.fillMaxSize().background(LauncherColors.Black)) {
-			HeroBackdrop(item, Modifier.fillMaxSize())
+			HeroBackdrop(item, Modifier.fillMaxSize(), page = true)
 			Box(Modifier.fillMaxSize().graphicsLayer { alpha = dim.value }.background(LauncherColors.Black))
 			Column(
 				Modifier

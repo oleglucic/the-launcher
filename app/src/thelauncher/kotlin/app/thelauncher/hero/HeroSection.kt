@@ -75,7 +75,7 @@ class Idle {
  * (~600 ms) between slides, with its shade already in it.
  */
 @Composable
-fun HeroBackdrop(item: HeroItem?, modifier: Modifier = Modifier, dusk: Float = 0f) {
+fun HeroBackdrop(item: HeroItem?, modifier: Modifier = Modifier, dusk: Float = 0f, page: Boolean = false) {
 	val context = LocalContext.current
 	val url = item?.backdropUrl
 	// One pre-composed image per slide (backdrop + all scrims baked in) at the screen's own size;
@@ -87,10 +87,13 @@ fun HeroBackdrop(item: HeroItem?, modifier: Modifier = Modifier, dusk: Float = 0
 	LaunchedEffect(w, h) { if (w > 0 && h > 0) HomeTitle.sized(w, h) }
 	LaunchedEffect(url, w, h) {
 		if (url == null || w <= 0 || h <= 0) { composed = null; return@LaunchedEffect }
-		composed = HomeTitle.picture(url, w, h) ?: BackdropComposer.cached(url, w, h) ?: runCatching { BackdropComposer.compose(context, url, w, h) }.getOrNull()
+		// A page opened from Home begins with Home's picture and gets its own shade within the crossfade.
+		if (page) composed = BackdropComposer.cached(url, w, h, page = true) ?: HomeTitle.picture(url, w, h) ?: BackdropComposer.cached(url, w, h)
+		val own = if (page) null else HomeTitle.picture(url, w, h)
+		composed = own ?: BackdropComposer.cached(url, w, h, page) ?: runCatching { BackdropComposer.compose(context, url, w, h, page) }.getOrNull() ?: composed.takeIf { page }
 	}
 	// Loaded while Home was out of sight: there from the first frame.
-	val ready = if (url != null && w > 0) HomeTitle.picture(url, w, h) else null
+	val ready = if (url != null && w > 0 && !page) HomeTitle.picture(url, w, h) else null
 	LaunchedEffect(HomeTitle.shown) { delay(1_000); HomeTitle.settled() }
 	// Evening light: multiplied, so black stays black.
 	val light = remember(dusk) { if (dusk <= 0f) null else androidx.compose.ui.graphics.ColorFilter.tint(androidx.compose.ui.graphics.lerp(Color.White, EVENING, dusk), androidx.compose.ui.graphics.BlendMode.Modulate) }

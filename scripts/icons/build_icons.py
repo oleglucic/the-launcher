@@ -109,6 +109,8 @@ def main(src: Path):
     for brand in ("spotify", "youtube", "playstation"):
         write_vector(f"dock_glyph_{brand}", src / f"si-{brand}.svg", wordmark=False, height_dp=24)
         write_vector(f"dock_wordmark_{brand}", src / f"wm-{brand}.svg", wordmark=True, height_dp=16)
+    for brand in ("netflix", "deezer", "mubi", "tidal", "paramountplus", "disneyplus"):
+        write_vector(f"dock_wordmark_{brand}", src / f"wm-{brand}.svg", wordmark=True, height_dp=16)
     # Popular TV apps: glyph only (Simple Icons, CC0); the dock pill shows the app's name.
     for brand in GLYPH_ONLY:
         if (src / f"si-{brand}.svg").exists():

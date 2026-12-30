@@ -103,9 +103,14 @@ class SettingsActivity : ComponentActivity() {
 		super.onPause()
 	}
 
+	private var dusk: app.thelauncher.screensaver.Dusk? = null
+
+	override fun onUserInteraction() { super.onUserInteraction(); dusk?.touched() }
+
 	override fun onCreate(savedInstanceState: Bundle?) {
 		app.thelauncher.designsystem.L10n.init(this) // before anything reads the UI language
 		super.onCreate(savedInstanceState)
+		dusk = app.thelauncher.screensaver.Dusk(this)
 		noWindowAnimation(open = true) // the panel slides in by itself
 		app.thelauncher.diag.Diagnostics.init(applicationContext)
 		app.thelauncher.diag.Diagnostics.count("settings_open")
