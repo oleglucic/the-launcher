@@ -129,6 +129,30 @@ class AccountTest {
 		assertEquals("new", one["lang"])
 	}
 
+	@Test fun changedAndChangedBackWithoutInternet() = runBlocking {
+		val one = first("lang" to "sr")
+		one.set("lang", "en"); one.set("lang", "sr")
+		one.sync()
+		assertEquals("sr", one["lang"])
+	}
+
+	@Test fun changedTwiceBeforeTheFirstLook() = runBlocking {
+		val one = Tv("one", "lang" to "sr")
+		one.account.start("one")
+		one.account.note()
+		one.set("lang", "en"); one.set("lang", "de")
+		one.sync()
+		assertEquals("de", one["lang"])
+		assertEquals("de", Tv("two").joins(one)["lang"])
+	}
+
+	@Test fun whatWasHereBeforeJoiningGivesWay() = runBlocking {
+		val one = first("lang" to "sr")
+		val two = Tv("two", "lang" to "en", "more" to "1").joins(one)
+		assertEquals(mapOf("lang" to "sr", "more" to "1"), two.things.toMap())
+		assertEquals(two.things, one.things)
+	}
+
 	@Test fun twoAtTheSameMomentLoseNothing() = runBlocking {
 		val one = first("a" to "1", "b" to "1"); val two = Tv("two").joins(one)
 		one.set("a", "2"); two.set("b", "2")

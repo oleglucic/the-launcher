@@ -133,15 +133,20 @@ class Account(
 	private fun noted(state: AccountState, local: Map<String, String>): AccountState {
 		val travels = travels(state.setup)
 		var setup = state.setup
+		val known = HashMap(state.known)
+		// Before the first look nobody knows what the account has: what was here already gives way to it.
+		val time = if (state.syncedAt == 0L) { key: String -> if (key in state.known) now() else 1L } else { _: String -> now() }
 		(local.keys + state.known.keys).filter { here.knows(it) && travels(it) }.forEach { key ->
 			val value = local[key]
 			if (value == null && here.lost(key)) return@forEach
 			val changed = if (key in state.known) !here.same(key, value, state.known[key])
 			// Never met before: what the account has comes first, else what is here joins it.
 			else value != null && setup[key] == null
-			if (changed && !here.same(key, setup[key], value)) setup = setup.with(key, value, now(), state.tv)
+			if (changed && !here.same(key, setup[key], value)) setup = setup.with(key, value, time(key), state.tv)
+			// So that changing it back is a change too.
+			if (changed) known[key] = value
 		}
-		return state.copy(setup = setup)
+		return state.copy(setup = setup, known = known)
 	}
 
 	suspend fun sync(): Result = one.withLock { settleMove(); syncNow() }
