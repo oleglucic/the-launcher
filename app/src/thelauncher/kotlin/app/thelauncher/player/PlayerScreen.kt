@@ -1,5 +1,8 @@
 package app.thelauncher.player
 
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import app.thelauncher.designsystem.component.Sunlight
 import kotlin.math.sin
@@ -185,7 +188,6 @@ fun PlayerScreen(session: PlayerSession?, subtitles: PlayerSubtitles?, ui: Playe
 		if (session != null && subtitles?.shown != null && !subtitles.tvLook) {
 			LaunchedEffect(session, subtitles, subtitles.shown) { while (true) delay(subtitles.follow(session.position)) }
 		}
-		if (session != null && subtitles != null && !subtitles.tvLook) Said(session, subtitles, ui, raise)
 		if (session != null && subtitles?.shown != null && subtitles.tvLook) {
 			AndroidView(
 				factory = { SubtitleView(it).apply { look(); lines = this } },
@@ -247,6 +249,11 @@ fun PlayerScreen(session: PlayerSession?, subtitles: PlayerSubtitles?, ui: Playe
 			Paused(session, ui, Modifier.graphicsLayer { alpha = part(day.value, 550f, DAY_MS) })
 		}
 		AnimatedVisibility(ui.visible || resting || risen, enter = fadeIn(tween(220)), exit = fadeOut(tween(300))) { Controls(session, ui, actions, day) }
+		// Over the dark the controls lie on, so both rows stay as light; with the resting screen it goes dark like the picture.
+		if (subtitles != null && !subtitles.tvLook) Said(session, subtitles, ui, raise, Modifier.graphicsLayer {
+			alpha = 1f - 0.86f * part(day.value, 0f, 900f)
+			compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+		})
 		ContentWarning(session, ui)
 		ui.next?.let { if (ui.menu == null) NextCard(it, ui.countdown, Modifier.align(Alignment.BottomEnd).padding(end = LauncherSpacing.SafeHorizontal, bottom = if (ui.visible) 130.dp else LauncherSpacing.SafeVertical)) }
 		val offer = ui.skip.takeIf { ui.skipOffered && !ui.visible && !session.paused && ui.menu == null && ui.next == null }
@@ -265,7 +272,7 @@ private val SubtitlesUp = 84.dp
 
 /** The line, wherever it comes from. Beside the subtitle panel while that is open, so a change is seen at once. */
 @Composable
-private fun Said(session: PlayerSession, subtitles: PlayerSubtitles, ui: PlayerUi, raise: Float) {
+private fun Said(session: PlayerSession, subtitles: PlayerSubtitles, ui: PlayerUi, raise: Float, modifier: Modifier) {
 	val hdr = remember(session.tracks) {
 		session.tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }?.let { g -> (0 until g.length).firstOrNull(g::isTrackSelected)?.let { g.getTrackFormat(it).colorInfo?.colorTransfer } }
 			.let { it == C.COLOR_TRANSFER_ST2084 || it == C.COLOR_TRANSFER_HLG }
@@ -276,7 +283,7 @@ private fun Said(session: PlayerSession, subtitles: PlayerSubtitles, ui: PlayerU
 		taken = if (ui.menu == TrackMenu.Subtitles) PANEL_TAKES else 0f,
 		aspect = if (lines.any { it.place != null }) session.player?.videoSize?.let { v -> if (v.height > 0) v.width * v.pixelWidthHeightRatio / v.height else 0f } ?: 0f else 0f,
 	)
-	SubtitleLine(look, Modifier.fillMaxSize(), if (ui.visible) raise else 0f, onFail = { subtitles.tvLook = true })
+	SubtitleLine(look, modifier.fillMaxSize(), if (ui.visible) raise else 0f, onFail = { subtitles.tvLook = true })
 }
 
 /** Stands there while the size is chosen and nobody speaks. */
@@ -640,6 +647,9 @@ private fun TrackPanel(session: PlayerSession, subtitles: PlayerSubtitles?, menu
 	Column(
 		Modifier
 			.fillMaxSize()
+			// Below the last row lie the player's own buttons, unseen: arrows stay in the list, only Back leaves it.
+			.focusProperties { onExit = { if (requestedFocusDirection in ARROWS) cancelFocusChange() } }
+			.focusGroup()
 			.verticalScroll(remember(menu, versions) { ScrollState(0) })
 			.padding(LauncherSpacing.Large),
 		verticalArrangement = Arrangement.spacedBy(LauncherSpacing.XSmall),
@@ -746,6 +756,8 @@ private fun SubtitleVersions(session: PlayerSession, subtitles: PlayerSubtitles,
 		) {}
 	}
 }
+
+private val ARROWS = setOf(FocusDirection.Up, FocusDirection.Down, FocusDirection.Left, FocusDirection.Right)
 
 internal val SIZES = mapOf("small" to R.string.size_small, "normal" to R.string.size_normal, "large" to R.string.size_large, "huge" to R.string.size_huge)
 

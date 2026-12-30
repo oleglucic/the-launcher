@@ -223,7 +223,8 @@ class PlayerSubtitles(private val context: Context, private val scope: Coroutine
 	/** The whole file is there: how it is used to write is known before the first line. */
 	private fun learn() { habit = Habit().also { h -> cues.forEach { c -> c.cues.forEach { it.heard()?.let(h::add) } } } }
 
-	val size: String get() = config.raw("subtitle_size")?.takeIf { it in LauncherConfig.SUBTITLE_SIZES } ?: "normal"
+	/** Follows [scale], so the row that says it changes with it. */
+	val size: String get() = scale.let { config.raw("subtitle_size") }?.takeIf { it in LauncherConfig.SUBTITLE_SIZES } ?: "normal"
 
 	/** What to draw at [positionMs]. */
 	fun at(positionMs: Long): List<Cue> {
