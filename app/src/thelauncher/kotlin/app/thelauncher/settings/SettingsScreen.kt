@@ -1,5 +1,7 @@
 package app.thelauncher.settings
 
+import app.thelauncher.update.Updater
+import app.thelauncher.update.UpdateLook
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
@@ -482,7 +484,27 @@ internal class Rows(private val config: LauncherConfig, private val first: Focus
 		SettingRow(word(R.string.settings_send_anonymous_reports), if (!reports.available) word(R.string.settings_not_set_up_in_this) else onOff(sending), hint = word(R.string.settings_crashes_and_a_daily_summary)) {
 			if (reports.available) { reports.setEnabled(context, !sending); changed() }
 		}
-		val waiting = remember { app.thelauncher.update.Updater(context.applicationContext).readyVersion }
+		val updater = remember { Updater.forgetLook(); Updater(context.applicationContext) }
+		val asked by Updater.look.collectAsState()
+		val waiting = remember(asked) { updater.readyVersion }
+		val look = if (asked == UpdateLook.Idle && waiting != null) UpdateLook.Ready(waiting) else asked
+		SettingRow(
+			word(R.string.update_check),
+			when (look) {
+				UpdateLook.Idle -> ""
+				UpdateLook.Asking -> word(R.string.update_looking)
+				is UpdateLook.Getting -> L10n.tr(R.string.update_getting, look.version)
+				is UpdateLook.Ready -> L10n.tr(R.string.update_is_ready, look.version)
+				UpdateLook.UpToDate -> word(R.string.update_up_to_date)
+				UpdateLook.NoInternet -> word(R.string.update_no_internet)
+				UpdateLook.Failed -> word(R.string.update_failed)
+			},
+			hint = word(when (look) {
+				is UpdateLook.Ready -> if (updater.promptNeeded) R.string.update_ready_ask_hint else R.string.update_ready_hint
+				UpdateLook.NoInternet, UpdateLook.Failed -> R.string.update_again_hint
+				else -> R.string.update_check_hint
+			}),
+		) { updater.askNow() }
 		SettingRow(
 			word(R.string.settings_about),
 			"setl ${BuildConfig.VERSION_NAME}",

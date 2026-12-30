@@ -1,5 +1,14 @@
 package app.thelauncher.update
 
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
+import app.thelauncher.diag.Diagnostics
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -16,7 +25,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
 import nl.ndat.tvlauncher.BuildConfig
 import timber.log.Timber
 import java.io.File
@@ -24,10 +32,36 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
+/** How "check for updates" in settings goes. */
+sealed interface UpdateLook {
+	data object Idle : UpdateLook
+	data object Asking : UpdateLook
+	data class Getting(val version: String) : UpdateLook
+	/** Downloaded and checked; installs when nobody is looking. */
+	data class Ready(val version: String) : UpdateLook
+	data object UpToDate : UpdateLook
+	data object NoInternet : UpdateLook
+	data object Failed : UpdateLook
+
+	/** For the diagnostics: a released app has no readable class names. */
+	val name: String get() = when (this) {
+		Idle -> "idle"
+		Asking -> "asking"
+		is Getting -> "getting"
+		is Ready -> "ready"
+		UpToDate -> "up_to_date"
+		NoInternet -> "no_internet"
+		Failed -> "failed"
+	}
+
+	val busy: Boolean get() = this is Asking || this is Getting
+}
+
 /**
  * Self-updater (ARCHITECTURE §8.1). No background job:
  * - [checkIfDue] (on Home resume, at most once a day) reads the latest release's update.json,
  *   downloads a newer APK to the cache and verifies its SHA-256.
+ * - [askNow] (settings) does the same at once and says what happened.
  * - [installIfReady] (via [QuietInstall]: a minute after you opened another app, or when the
  *   TV's screen turns off) installs it via PackageInstaller, so the update never interrupts you. Android only accepts an APK signed
  *   with the same key. Self-updates need no confirmation (USER_ACTION_NOT_REQUIRED); if the
@@ -37,33 +71,65 @@ import java.security.MessageDigest
 class Updater(private val context: Context) {
 	private val prefs = context.getSharedPreferences("updater", Context.MODE_PRIVATE)
 	private val apk = File(context.cacheDir, "update.apk")
-	private val mutex = Mutex()
 
-	suspend fun checkIfDue(now: Long = System.currentTimeMillis()) = mutex.withLock {
+	/** Once a day, from Home. */
+	suspend fun checkIfDue(now: Long = System.currentTimeMillis()) = oneAtATime.withLock {
 		if (now - prefs.getLong(KEY_CHECKED_AT, 0L) < CHECK_EVERY_MS) return@withLock
 		prefs.edit { putLong(KEY_CHECKED_AT, now) }
-		runCatching {
-			val info = Http.json.parseToJsonElement(Http.get(UPDATE_JSON)).jsonObject
-			val code = info.str("versionCode")?.toIntOrNull() ?: return@runCatching
-			if (code <= BuildConfig.VERSION_CODE) {
-				apk.delete()
-				return@runCatching
+		look {}
+	}
+
+	/**
+	 * "Check for updates" in settings. [look] says how it goes. It keeps going when the screen is
+	 * closed; asking twice asks once. Who asks by hand also wants an update that was put off, or that
+	 * once failed to install.
+	 */
+	fun askNow() {
+		if (_look.value.busy) return
+		_look.value = UpdateLook.Asking
+		Diagnostics.count("update_asked")
+		background.launch {
+			val found = oneAtATime.withLock {
+				look { _look.value = UpdateLook.Getting(it) }.also {
+					if (it is UpdateLook.Ready || it == UpdateLook.UpToDate) prefs.edit { putLong(KEY_CHECKED_AT, System.currentTimeMillis()) }
+					if (it is UpdateLook.Ready) prefs.edit { remove(KEY_DECLINED_AT); remove(KEY_FAILED_SHA) }
+				}
 			}
-			val sha = info.str("sha256") ?: return@runCatching
-			val url = info.str("apkUrl")?.takeIf { it.startsWith("https://github.com/oleglucic/the-launcher/") } ?: return@runCatching
-			if (prefs.getString(KEY_READY_SHA, null) == sha && apk.exists()) return@runCatching
-			download(url, apk)
-			check(sha256(apk).equals(sha, ignoreCase = true)) { "SHA-256 mismatch" }
-			prefs.edit {
-				putString(KEY_READY_SHA, sha)
-				putString(KEY_READY_VERSION, info.str("versionName"))
-			}
-			app.thelauncher.diag.Diagnostics.count("update_ready")
-			Timber.i("Update %s downloaded and verified", info.str("versionName"))
-		}.onFailure {
-			apk.delete()
-			Timber.w(it, "Update check failed; will retry tomorrow")
+			Diagnostics.count("update_asked:" + found.name)
+			_look.value = found
 		}
+	}
+
+	private suspend fun look(getting: (String) -> Unit): UpdateLook = try {
+		val release = newer(Http.get(UPDATE_JSON), BuildConfig.VERSION_CODE)
+		when {
+			release == null -> { apk.delete(); UpdateLook.UpToDate }
+			prefs.getString(KEY_READY_SHA, null) == release.sha256 && apk.exists() -> UpdateLook.Ready(release.version)
+			else -> {
+				getting(release.version)
+				// Beside the one that may be waiting: a download that breaks off never costs it.
+				val fresh = File(apk.path + ".new")
+				try {
+					download(release.url, fresh)
+					check(sha256(fresh).equals(release.sha256, ignoreCase = true)) { "SHA-256 mismatch" }
+					check(fresh.renameTo(apk)) { "Update not saved" }
+				} finally {
+					fresh.delete()
+				}
+				prefs.edit {
+					putString(KEY_READY_SHA, release.sha256)
+					putString(KEY_READY_VERSION, release.version)
+				}
+				Diagnostics.count("update_ready")
+				Timber.i("Update %s downloaded and verified", release.version)
+				UpdateLook.Ready(release.version)
+			}
+		}
+	} catch (e: CancellationException) {
+		throw e
+	} catch (e: Exception) {
+		Timber.w(e, "Update check failed; will retry tomorrow")
+		problem(e)
 	}
 
 	/**
@@ -136,7 +202,7 @@ class Updater(private val context: Context) {
 	fun announceIfUpdated() {
 		val previous = prefs.getString(KEY_PREVIOUS_VERSION, null) ?: return
 		if (previous != BuildConfig.VERSION_NAME) {
-			app.thelauncher.diag.Diagnostics.count("update_installed")
+			Diagnostics.count("update_installed")
 			Toast.makeText(context, app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.update_updated_to, BuildConfig.VERSION_NAME), Toast.LENGTH_LONG).show()
 			prefs.edit { remove(KEY_PREVIOUS_VERSION); remove(KEY_READY_SHA); remove(KEY_READY_VERSION) }
 			apk.delete()
@@ -185,9 +251,40 @@ class Updater(private val context: Context) {
 		return digest.digest().joinToString("") { "%02x".format(it) }
 	}
 
-	private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
+	/** What update.json says about a version newer than this one. */
+	internal data class Release(val version: String, val url: String, val sha256: String)
 
 	companion object {
+		/** Home and settings each have an Updater, but there is one file. */
+		private val oneAtATime = Mutex()
+		private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+		private val _look = MutableStateFlow<UpdateLook>(UpdateLook.Idle)
+		/** What [askNow] is doing, or found. */
+		val look: StateFlow<UpdateLook> = _look.asStateFlow()
+
+		/** Settings opened again: an old answer isn't an answer any more. */
+		fun forgetLook() = _look.update { if (it.busy) it else UpdateLook.Idle }
+
+		/** null: this version is the newest. Throws when it isn't an answer to trust. */
+		internal fun newer(json: String, installed: Int): Release? {
+			val info = Http.json.parseToJsonElement(json) as? JsonObject
+			fun str(key: String) = (info?.get(key) as? JsonPrimitive)?.contentOrNull
+			val code = str("versionCode")?.toIntOrNull() ?: error("No version in update.json")
+			if (code <= installed) return null
+			return Release(
+				version = str("versionName") ?: error("No name in update.json"),
+				url = str("apkUrl")?.takeIf { it.startsWith("https://github.com/oleglucic/the-launcher/") } ?: error("Update from elsewhere"),
+				sha256 = str("sha256") ?: error("No SHA-256 in update.json"),
+			)
+		}
+
+		internal fun problem(e: Exception): UpdateLook =
+			when (e) {
+				is java.net.UnknownHostException, is java.net.SocketException, is java.net.SocketTimeoutException,
+				is java.net.ProtocolException, is javax.net.ssl.SSLException -> UpdateLook.NoInternet
+				else -> UpdateLook.Failed // also a TV that is full
+			}
+
 		private const val UPDATE_JSON = "https://github.com/oleglucic/the-launcher/releases/latest/download/update.json"
 		private const val CHECK_EVERY_MS = 24 * 60 * 60 * 1000L
 		private const val KEY_CHECKED_AT = "checked_at"
@@ -225,8 +322,8 @@ class Updater(private val context: Context) {
 /** Install result from PackageInstaller. */
 class UpdateStatusReceiver : BroadcastReceiver() {
 	override fun onReceive(context: Context, intent: Intent) {
-		app.thelauncher.diag.Diagnostics.init(context.applicationContext)
-		app.thelauncher.diag.Diagnostics.count("update_status:" + intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999))
+		Diagnostics.init(context.applicationContext)
+		Diagnostics.count("update_status:" + intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999))
 		when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999)) {
 			PackageInstaller.STATUS_PENDING_USER_ACTION -> {
 				@Suppress("DEPRECATION")

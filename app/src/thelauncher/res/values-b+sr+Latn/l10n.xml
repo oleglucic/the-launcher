@@ -117,6 +117,17 @@
 	<string name="update_card_body">Kad pritisneš instaliraj sada, TV će još jednom tražiti potvrdu.</string>
 	<string name="update_card_install">instaliraj sada</string>
 	<string name="update_card_later">kasnije</string>
+	<string name="update_check">proveri ažuriranja</string>
+	<string name="update_check_hint">setl proverava jednom dnevno sam. OK proverava odmah.</string>
+	<string name="update_looking">proverava se…</string>
+	<string name="update_getting">preuzima se %1$s</string>
+	<string name="update_is_ready">%1$s je spreman</string>
+	<string name="update_ready_hint">Instalira se samo kad otvoriš drugu aplikaciju ili ugasiš TV.</string>
+	<string name="update_ready_ask_hint">Početni ekran će ga ponuditi kad se vratiš. TV će još jednom tražiti potvrdu.</string>
+	<string name="update_up_to_date">najnovija verzija</string>
+	<string name="update_no_internet">nema interneta</string>
+	<string name="update_failed">ovaj put nije uspelo</string>
+	<string name="update_again_hint">Trenutno ne može da se preuzme. setl će pokušati ponovo sam.</string>
 	<string name="allapps_hide">sakrij</string>
 	<string name="settings_hidden_apps">skrivene aplikacije</string>
 	<string name="settings_show_again">prikaži ponovo</string>

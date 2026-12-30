@@ -117,6 +117,17 @@
 	<string name="update_card_body">After you press install now, the TV asks once more to confirm.</string>
 	<string name="update_card_install">install now</string>
 	<string name="update_card_later">later</string>
+	<string name="update_check">check for updates</string>
+	<string name="update_check_hint">setl looks once a day by itself. OK looks now.</string>
+	<string name="update_looking">looking…</string>
+	<string name="update_getting">getting %1$s</string>
+	<string name="update_is_ready">%1$s is ready</string>
+	<string name="update_ready_hint">Installs by itself when you open another app or turn the TV off.</string>
+	<string name="update_ready_ask_hint">Home offers it when you go back. The TV asks once more to confirm.</string>
+	<string name="update_up_to_date">up to date</string>
+	<string name="update_no_internet">no internet</string>
+	<string name="update_failed">not this time</string>
+	<string name="update_again_hint">Couldn\'t get it right now. setl tries again by itself.</string>
 	<string name="allapps_hide">hide</string>
 	<string name="settings_hidden_apps">hidden apps</string>
 	<string name="settings_show_again">show again</string>
