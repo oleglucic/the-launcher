@@ -37,6 +37,12 @@ class PhonePageTest {
 		assertEquals(emptyList<String>(), keys.filter { SettingsTable[it]?.forUser != true || it in SourceList.KEYS })
 	}
 
+	/** Our folders are named one by one in the build: without this line the app has no page. */
+	@Test fun thePageIsPutIntoTheApp() {
+		val build = listOf("thelauncher.gradle", "app/thelauncher.gradle").map(::File).first { it.exists() }.readText()
+		assertTrue("""assets.srcDir("src/thelauncher/assets")""" in build)
+	}
+
 	/** The page's address holds its key: nothing may be loaded from elsewhere with it. */
 	@Test fun nothingComesFromOutside() {
 		assertTrue("""<meta name="referrer" content="no-referrer">""" in page)

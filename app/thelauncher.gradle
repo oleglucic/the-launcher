@@ -71,6 +71,7 @@ android {
 	sourceSets {
 		// Our Kotlin code (package app.thelauncher.*) lives apart from upstream's.
 		getByName("main").kotlin.srcDir("src/thelauncher/kotlin")
+		getByName("main").assets.srcDir("src/thelauncher/assets")
 		["debug", "release"].each { type ->
 			getByName(type).res.srcDir("src/thelauncher/res")
 			getByName(type).manifest.srcFile("src/thelauncher/AndroidManifest.xml")
