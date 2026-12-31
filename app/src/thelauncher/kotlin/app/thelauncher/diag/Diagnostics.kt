@@ -27,7 +27,7 @@ import java.util.concurrent.Executors
 
 /**
  * Local diagnostics and telemetry, private by default: nothing leaves the TV unless someone
- * downloads it (phone setup page → Diagnostics, or adb, see THE-LAUNCHER.md).
+ * downloads it (phone page → this TV → save a health report, or adb, see THE-LAUNCHER.md).
  *
  * - A rolling log (warnings, errors and the launcher's own info lines), at most ~1 MB, that
  *   survives restarts (logcat doesn't).

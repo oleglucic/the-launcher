@@ -1,5 +1,12 @@
 package app.thelauncher.update
 
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -72,11 +79,49 @@ class Updater(private val context: Context) {
 	private val prefs = context.getSharedPreferences("updater", Context.MODE_PRIVATE)
 	private val apk = File(context.cacheDir, "update.apk")
 
-	/** Once a day, from Home. */
-	suspend fun checkIfDue(now: Long = System.currentTimeMillis()) = oneAtATime.withLock {
-		if (now - prefs.getLong(KEY_CHECKED_AT, 0L) < CHECK_EVERY_MS) return@withLock
-		prefs.edit { putLong(KEY_CHECKED_AT, now) }
-		look {}
+	/**
+	 * Once a day, from Home. Only an answer counts as checked: without internet it waits for it, since
+	 * Home is there before the Wi-Fi is, and a new TV gets its Wi-Fi long after setl.
+	 */
+	suspend fun checkIfDue() {
+		if (!dueNow()) return
+		if (!online() && !waitForInternet()) return
+		oneAtATime.withLock { if (dueNow()) look {}.also(::remember) }
+	}
+
+	private fun dueNow() = due(System.currentTimeMillis(), prefs.getLong(KEY_CHECKED_AT, 0L), prefs.getLong(KEY_RETRY_AT, 0L))
+
+	private fun remember(found: UpdateLook) {
+		val now = System.currentTimeMillis()
+		val pause = pause(found)
+		if (pause != null) Diagnostics.count("update_retry:" + found.name)
+		prefs.edit { if (pause == null) { putLong(KEY_CHECKED_AT, now); remove(KEY_RETRY_AT) } else putLong(KEY_RETRY_AT, now + pause) }
+	}
+
+	private fun online(): Boolean = connectivity.getNetworkCapabilities(connectivity.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+
+	private val connectivity get() = context.getSystemService(ConnectivityManager::class.java)
+
+	/** false: someone else is waiting already, or it took too long; the next time Home opens it's asked again. */
+	private suspend fun waitForInternet(): Boolean {
+		if (!waiting.compareAndSet(false, true)) return false
+		val here = CompletableDeferred<Unit>()
+		val callback = object : ConnectivityManager.NetworkCallback() {
+			override fun onAvailable(network: Network) { here.complete(Unit) }
+		}
+		var listening = false
+		return try {
+			connectivity.registerDefaultNetworkCallback(callback)
+			listening = true
+			withTimeoutOrNull(WAIT_MS) { here.await(); delay(SETTLE_MS); true } ?: false
+		} catch (e: CancellationException) {
+			throw e
+		} catch (e: RuntimeException) {
+			false // too many callbacks, or the service is gone
+		} finally {
+			if (listening) runCatching { connectivity.unregisterNetworkCallback(callback) }
+			waiting.set(false)
+		}
 	}
 
 	/**
@@ -91,7 +136,7 @@ class Updater(private val context: Context) {
 		background.launch {
 			val found = oneAtATime.withLock {
 				look { _look.value = UpdateLook.Getting(it) }.also {
-					if (it is UpdateLook.Ready || it == UpdateLook.UpToDate) prefs.edit { putLong(KEY_CHECKED_AT, System.currentTimeMillis()) }
+					if (pause(it) == null) remember(it)
 					if (it is UpdateLook.Ready) prefs.edit { remove(KEY_DECLINED_AT); remove(KEY_FAILED_SHA) }
 				}
 			}
@@ -128,7 +173,7 @@ class Updater(private val context: Context) {
 	} catch (e: CancellationException) {
 		throw e
 	} catch (e: Exception) {
-		Timber.w(e, "Update check failed; will retry tomorrow")
+		Timber.w(e, "Update check failed; will retry later")
 		problem(e)
 	}
 
@@ -209,6 +254,9 @@ class Updater(private val context: Context) {
 		}
 	}
 
+	/** For the phone page: what [askNow] is doing or found, else what is waiting. */
+	fun shown(): UpdateLook = look.value.let { now -> if (now == UpdateLook.Idle) readyVersion?.let { UpdateLook.Ready(it) } ?: now else now }
+
 	val readyVersion: String? get() = prefs.getString(KEY_READY_VERSION, null)?.takeIf { apk.exists() }
 
 	private suspend fun download(url: String, to: File) = withContext(Dispatchers.IO) {
@@ -257,6 +305,7 @@ class Updater(private val context: Context) {
 	companion object {
 		/** Home and settings each have an Updater, but there is one file. */
 		private val oneAtATime = Mutex()
+		private val waiting = AtomicBoolean()
 		private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 		private val _look = MutableStateFlow<UpdateLook>(UpdateLook.Idle)
 		/** What [askNow] is doing, or found. */
@@ -278,6 +327,17 @@ class Updater(private val context: Context) {
 			)
 		}
 
+		/** A time that is still to come was written by a clock that was wrong. */
+		internal fun due(now: Long, checkedAt: Long, retryAt: Long): Boolean =
+			now - checkedAt !in 0 until CHECK_EVERY_MS && retryAt - now !in 1..CHECK_EVERY_MS
+
+		/** How long until it is tried again; null: that was an answer, tomorrow is soon enough. */
+		internal fun pause(found: UpdateLook): Long? = when (found) {
+			UpdateLook.NoInternet -> 5 * 60 * 1000L
+			UpdateLook.Failed -> 3 * 60 * 60 * 1000L
+			else -> null
+		}
+
 		internal fun problem(e: Exception): UpdateLook =
 			when (e) {
 				is java.net.UnknownHostException, is java.net.SocketException, is java.net.SocketTimeoutException,
@@ -287,7 +347,11 @@ class Updater(private val context: Context) {
 
 		private const val UPDATE_JSON = "https://github.com/oleglucic/the-launcher/releases/latest/download/update.json"
 		private const val CHECK_EVERY_MS = 24 * 60 * 60 * 1000L
+		private const val WAIT_MS = 30 * 60 * 1000L
+		/** Connected isn't yet reachable. */
+		private const val SETTLE_MS = 5_000L
 		private const val KEY_CHECKED_AT = "checked_at"
+		private const val KEY_RETRY_AT = "retry_at"
 		private const val KEY_READY_SHA = "ready_sha"
 		private const val KEY_READY_VERSION = "ready_version"
 		private const val KEY_PREVIOUS_VERSION = "previous_version"

@@ -122,7 +122,11 @@ object Repos {
 		streamFinder(context).forget()
 		history(context).clear()
 		outbox(context).clear()
-		app.thelauncher.config.LauncherConfig(context.applicationContext).set("stream_addons", "")
+		val config = app.thelauncher.config.LauncherConfig(context.applicationContext)
+		config.set("stream_addons", "")
+		// Also those that only rest.
+		val sources = app.thelauncher.settings.SourceList.read(config::text)
+		config.put(sources.copy(resting = sources.resting.filter { app.thelauncher.settings.SourceList.FILMS !in it.gives }).changes(sources))
 	}
 
 	fun hero(context: Context): HeroRepository = hero ?: synchronized(this) {

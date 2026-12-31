@@ -56,6 +56,7 @@ object SetupSnapshot {
 			put("torbox", app.thelauncher.home.Repos.torBox(context).signedIn)
 			put("stream_addons", c.streamAddons.size)
 			put("subtitle_addons", c.subtitleAddons.size)
+			put("resting_addons", c.raw("resting_addons").orEmpty().lines().count { it.isNotBlank() })
 			put("subtitles", c.subtitleMode)
 			put("subtitle_size", c.raw("subtitle_size") ?: "normal")
 			put("living_subtitles", c.livingSubtitles)

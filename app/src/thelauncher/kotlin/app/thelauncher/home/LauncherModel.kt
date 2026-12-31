@@ -43,8 +43,8 @@ class LauncherModel(private val context: Context, private val scope: CoroutineSc
 	/** Without what has since been watched on another device. */
 	private val open = combine(Repos.history(context).items, Repos.library(context).entries) { mine, library -> app.thelauncher.player.Playback.stillOpen(mine, library) }
 
-	/** Android's own rows know nothing of profiles: they are the first person's. */
-	private val ofTheTv = if (app.thelauncher.profile.Profiles.isFirst(context)) continueWatching.items() else kotlinx.coroutines.flow.flowOf(emptyList())
+	/** Android's own rows know nothing of profiles: they are the first person's, or whose the TV is alone. */
+	private val ofTheTv = if (app.thelauncher.profile.Profiles.isFirst(context) || app.thelauncher.profile.Profiles.list(context).let { it.all.size == 1 && !it.isGuest }) continueWatching.items() else kotlinx.coroutines.flow.flowOf(emptyList())
 
 	val progress: StateFlow<List<ProgressItem>> = combine(ofTheTv, simkl.items, simkl.state, open, progressEdits) { watchNext, fromSimkl, simklState, history, _ ->
 		// Simkl connected: Simkl, which hears from every device (Nuvio's rows on this TV can be weeks old).

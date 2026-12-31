@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta name="theme-color" content="#000000">
+<title>setl</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+@supports(-webkit-touch-callout:none){html{font:-apple-system-body}}
+body{margin:0;background:#000;color:#fff;font-family:IS,system-ui,sans-serif;font-size:1rem;line-height:1.45}
+main{max-width:480px;margin:0 auto;min-height:100vh}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.top{display:flex;align-items:center;justify-content:space-between;padding:22px 20px 14px;gap:12px}
+.top svg{height:26px;width:auto;display:block;flex:none}
+.who{text-align:right}.who b,.who small{display:block;line-height:1.3;overflow-wrap:anywhere}.who b{font-weight:600}.who small{font-size:.875rem;color:#a9a9a9}
+.who i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#3ddc84;margin-right:8px;vertical-align:2px}.off .who i{background:#77797e}
+.note{margin:0 20px 12px;padding:14px 16px;background:#1e1f21;border-radius:8px;font-size:.9375rem}
+.tvb{width:100%;aspect-ratio:16/9;overflow:hidden;position:relative;background:#000}
+.scr{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0;transition:transform .5s cubic-bezier(.3,0,.1,1);filter:brightness(1)}
+.scr>*{position:absolute}.scr .bg{left:0;top:0;width:1280px;height:720px;object-fit:cover}.scr .dusk{filter:brightness(.72) sepia(.28)}
+.scr span{white-space:nowrap;line-height:1;text-shadow:0 0 12px #0008}
+.body{padding:0 20px 48px}
+.t{font-size:2.125rem;font-weight:700;letter-spacing:-.035em;line-height:1.1;margin:6px 0 18px;overflow-wrap:anywhere}.t small{display:block;font-size:.9375rem;font-weight:400;letter-spacing:0;color:#b8b8b8;margin-top:6px}
+.back{border:0;background:none;padding:0;min-height:44px;color:#b8b8b8;display:flex;align-items:center;gap:8px}.back svg{width:18px}
+.r{width:calc(100% + 24px);display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px;text-align:left;background:none;border:0;border-radius:8px;padding:13px 12px;margin:0 -12px;min-height:60px;transition:background .45s,color .45s}
+.r>span:first-child{flex:1 1 8rem}.r b{font-weight:600;font-size:1.0625rem;display:block;line-height:1.3;overflow-wrap:anywhere}
+.r small{display:block;font-size:.875rem;color:#a9a9a9;line-height:1.4;transition:color .45s;overflow-wrap:anywhere}
+.v{color:#b8b8b8;font-size:.9375rem;text-align:right;max-width:46%;transition:color .45s;overflow-wrap:anywhere}
+.big{padding-top:12px}.big .r{min-height:76px}.big .r b{font-size:1.5rem;letter-spacing:-.025em;font-weight:700}
+button.r:active,.op:active,.btn:active{background:#fff;color:#000;transition:none}button.r:active small,button.r:active .v{color:#000}
+.sw{width:44px;height:26px;border-radius:6px;background:#2b2c30;flex:none;position:relative}.sw::after{content:"";position:absolute;left:4px;top:4px;width:18px;height:18px;border-radius:3px;background:#77797e;transition:transform .18s,background .18s}
+[aria-checked=true] .sw::after{transform:translateX(18px);background:#fff}button.r:active .sw{background:#c9c9c9}
+.going b,.going .sw,.going .v{opacity:.5}.r .say{color:#fff}button.r:active .say{color:#000}
+.open{background:#101112;border-radius:8px;margin:0 -12px 8px;padding:12px}
+.op{display:flex;width:100%;justify-content:space-between;align-items:center;gap:12px;min-height:48px;border:0;border-radius:6px;background:none;padding:4px;text-align:left}.op svg{width:20px;flex:none}
+.in{width:100%;min-height:50px;border:0;border-radius:6px;background:#1e1f21;padding:0 14px;margin:0 0 14px;font-size:1rem}.in::placeholder{color:#8e9095}
+.lb{display:block;font-weight:600;font-size:.9375rem;margin:0 0 8px}
+.btn{border:0;border-radius:6px;min-height:50px;padding:12px 20px;line-height:1.3;font-weight:600;background:#1e1f21;transition:background .45s,color .45s}.btn.seat{background:#fff;color:#000;width:100%}.btn.w{width:100%}.btn+.btn{margin-top:8px}
+.add{background:#101112;border-radius:8px;padding:16px;margin:0 0 18px}.add p,.hint{margin:0 0 14px;color:#b8b8b8;font-size:.9375rem;overflow-wrap:anywhere}
+.err{color:#fff;font-weight:600;font-size:.9375rem;margin:0 0 14px}
+.hz{height:2px;background:#3a3b3f;margin:18px 0 12px;overflow:hidden}.hz::after{content:"";display:block;height:2px;background:#fff;transform-origin:0;animation:fill 2.6s cubic-bezier(.3,.1,.3,1) infinite}@keyframes fill{from{transform:scaleX(0)}70%,to{transform:none}}
+h3{font-size:.875rem;font-weight:600;color:#a9a9a9;margin:22px 0 2px}
+.cd{padding:14px 0}.cw{display:block;font-size:1.875rem;letter-spacing:-.03em;line-height:1.1;overflow-wrap:anywhere}.ln{height:3px;background:#fff;margin:12px 0 16px}.ln.g{background:#3a3b3f}
+.kinds{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 14px}.kinds div{border-top:2px solid #3a3b3f;padding:9px 0 0;font-size:.875rem;color:#a9a9a9;line-height:1.35}.kinds div.y{border-color:#fff}.kinds b{display:block;font-size:1.0625rem;color:#fff;font-weight:600;overflow-wrap:anywhere}
+.ar{width:18px;height:18px;flex:none;color:#a9a9a9;transform:rotate(180deg);transition:transform .22s}[aria-expanded=true] .ar{transform:rotate(-90deg)}
+.fwd{animation:fwd .24s cubic-bezier(.2,.7,.2,1)}.bck{animation:bck .2s cubic-bezier(.2,.7,.2,1)}@keyframes fwd{from{opacity:0;transform:translateX(20px)}}@keyframes bck{from{opacity:0;transform:translateX(-14px)}}
+a{color:#fff}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition-duration:.01s!important}}
+</style></head><body><main id="M"></main>
+<script type="application/json" id="sr">
+{
+"your TV":"tvoj televizor","connected":"povezano","not answering":"ne javlja se","back":"nazad","not yet":"još ne",
+"open setl settings on the TV again. what you change here waits, and nothing is lost.":"otvori ponovo podešavanja setl-a na televizoru. ono što ovde promeniš čeka i ništa se ne gubi.",
+"this page is too old now. scan the square in setl settings on the TV once more.":"ova stranica je istekla. skeniraj još jednom kod u podešavanjima setl-a na televizoru.",
+"sending":"šalje se","on the TV":"na televizoru","waits for the TV":"čeka televizor","that didn't work. try once more.":"nije uspelo. probaj još jednom.",
+"home":"početni ekran","watching":"gledanje","people":"osobe","sources":"izvori","services":"servisi","look":"izgled","this TV":"ovaj televizor",
+"for {0}":"za: {0}",
+"starts with the picture":"počinje slikom","starts with continue watching":"počinje sa nastavi gledanje",
+"popular on your services":"popularno na tvojim servisima",
+"my list on home":"moja lista na početnom ekranu","hide what you've watched":"sakrij odgledano","fits the time of day":"prema dobu dana","learned on this TV, never sent":"uči samo na ovom televizoru, ništa se ne šalje",
+"badges on home":"oznake na početnom ekranu","4K, HDR, Dolby Vision and Atmos":"4K, HDR, Dolby Vision i Atmos",
+"play opens":"pusti otvara","the app that has it":"aplikaciju koja ga ima","Nuvio first":"prvo Nuvio","only Nuvio":"samo Nuvio",
+"continue watching":"nastavi gledanje","where it stands":"gde stoji","one press down":"jedan pritisak dole","always in sight":"uvek se vidi",
+"episode pictures":"slike epizoda","spoiler-free":"bez spojlera","blurs pictures that give something away":"zamagljuje slike koje nešto otkrivaju","say when the PlayStation is on":"javi kad je PlayStation uključen",
+"no quiet evenings":"bez mirnih večeri","quiet {0}":"mirno {0}","subtitles {0}":"titl {0}",
+"quiet evenings":"mirne večeri","late, the next episode waits for you":"kasno uveče sledeća epizoda čeka tebe","off":"isključeno","from {0}:00":"od {0}:00",
+"play the next episode":"pusti sledeću epizodu","skip intros and recaps":"preskakanje uvoda i podsećanja","show a button":"prikaži dugme","by itself":"samo od sebe","age rating at the start":"oznaka uzrasta na početku",
+"language and subtitles":"jezik i titlovi","audio language":"jezik zvuka","when a film has it":"kad ga film ima","the TV's language":"jezik televizora","original":"originalni",
+"subtitles":"titlovi","when needed":"po potrebi","always":"uvek","subtitle language":"jezik titla","subtitle size":"veličina titla","small":"mala","normal":"obična","large":"velika","huge":"ogromna",
+"living subtitles":"živi titlovi","every voice looks the way it sounds":"svaki glas izgleda onako kako zvuči","online subtitles":"titlovi sa interneta","when the file has none":"kad ih nema u fajlu","fix subtitle timing by itself":"sam uskladi titlove",
+"picture and versions":"slika i verzije","changes to a better one while playing":"prelazi na bolju tokom filma","stays with the first one":"ostaje pri prvoj",
+"switch to a better version while playing":"pređi na bolju verziju tokom filma","which cut of a film":"koja verzija filma","usual":"obična","extended":"duža",
+"match the film's frame rate":"prilagodi ritam slike filmu","the screen can go black for a moment":"ekran može kratko da se zacrni","when seamless":"kad je neprimetno",
+"show the picture while seeking":"slika tokom premotavanja","turn off if your internet is slow":"isključi ako ti je internet spor","check what's inside the files":"proveri šta je u fajlovima",
+"show every stream":"prikaži sve streamove","also what this TV can't play":"i ono što ovaj televizor ne može da pusti","tidy up TorBox":"pospremi TorBox","removes what setl added, after 30 days":"uklanja ono što je setl dodao, posle 30 dana",
+"{0} on this TV":"na ovom televizoru: {0}","only you":"samo ti",
+"each person has their own sources, services, lists and place in films. nobody sees the others' things.":"svaka osoba ima svoje izvore, servise, liste i mesto u filmu. niko ne vidi tuđe.",
+"you":"ti","your name":"tvoje ime","only needed with a second person":"treba tek kad dođe još neko","save the name":"sačuvaj ime","to remove yourself, change the TV to someone else first.":"da ukloniš sebe, prvo prebaci televizor na nekog drugog.",
+"also on this TV":"još na ovom televizoru","ask when the TV wakes":"pitaj kad se televizor uključi","when off, it opens with whoever watched last":"kad je isključeno, otvara se sa onim ko je poslednji gledao",
+"six people is the most one TV can have.":"na jednom televizoru može biti najviše šest osoba.","add someone":"dodaj nekoga",
+"removing {0} deletes everything {0} has on this TV: sources, sign-ins, lists and place in films. it can't be brought back.":"uklanjanje briše sve što {0} ima na ovom televizoru: izvore, prijave, liste i mesto u filmu. to se ne može vratiti.",
+"remove {0}":"ukloni: {0}","waits for the TV, then removed":"čeka televizor, pa se uklanja","{0} is removed.":"uklonjeno: {0}","everything {0} had on this TV is deleted.":"obrisano je sve što je ta osoba imala na ovom televizoru.",
+"their own sources, lists and place in films":"svoji izvori, liste i mesto u filmu","so the TV can tell you apart":"da vas televizor razlikuje","who is coming?":"ko dolazi?","their name":"ime","add":"dodaj",
+"waits for the TV. {0} is added as soon as it answers.":"čeka televizor. {0} se dodaje čim se javi.",
+"added. it starts empty, and nothing of yours is copied.":"dodato. počinje od nule i ništa tvoje se ne kopira.","change the TV, then let them scan the square in settings with their own phone.":"prebaci televizor, pa neka ta osoba svojim telefonom skenira kod u podešavanjima.",
+"change the TV now":"prebaci televizor sada","or later, on the TV: quick settings, who is watching.":"ili kasnije, na televizoru: brza podešavanja, ko gleda.",
+"the TV is changing to {0}. this page opens again when {1} is on the TV.":"televizor se prebacuje: {0}. ova stranica radi ponovo kad je na televizoru {1}.",
+"a name is missing.":"nedostaje ime.","your name is missing.":"nedostaje tvoje ime.","{0} is already here.":"{0} je već tu.","that name belongs to the guest.":"to ime pripada gostu.","two people can't have the same name.":"dve osobe ne mogu imati isto ime.",
+"none yet":"još nijedan","{0} in use":"u upotrebi: {0}","{0} in use, none has films yet":"u upotrebi: {0}, još nijedan nema filmove",
+"films":"filmovi","lists":"liste","to play":"za gledanje","for home":"za početni ekran","1 source":"1 izvor","{0} sources":"izvora: {0}",
+"a source is a link to an addon. it tells setl what there is to watch.":"izvor je link ka dodatku. on kaže setl-u šta ima da se gleda.","link to a source":"link ka izvoru","add a source":"dodaj izvor","asking {0}":"pita se {0}",
+"{0} is on the TV.":"{0} je na televizoru.","it has films to play.":"ima filmove za gledanje.","it has films to play and lists for home.":"ima filmove za gledanje i liste za početni ekran.","it has films to play and subtitles.":"ima filmove za gledanje i titlove.","it has films, lists and subtitles.":"ima filmove, liste i titlove.",
+"it has lists for home, but no films to play.":"ima liste za početni ekran, ali ne i filmove za gledanje.","it has subtitles, but no films to play.":"ima titlove, ali ne i filmove za gledanje.","it has lists and subtitles, but no films to play.":"ima liste i titlove, ali ne i filmove za gledanje.",
+"that isn't a link. it starts with https://":"to nije link. počinje sa https://","the TV can't read that link. look at it once more.":"televizor ne može da pročita taj link. pogledaj ga još jednom.","there is nothing setl can use in it.":"u njemu nema ničeg što setl može da koristi.","there is no room for more. remove one first.":"nema više mesta. prvo ukloni jedan.",
+"{0}. made and run by its own author, not by setl.":"{0}. pravi ga i vodi njegov autor, ne setl.","in use":"u upotrebi","resting":"miruje","not answering right now":"trenutno se ne javlja",
+"which lists stand on home":"koje liste su na početnom ekranu","one has to stay.":"jedna mora da ostane.","let it rest":"neka miruje","use it again":"koristi ga ponovo","ask it earlier":"pitaj ga ranije","remove":"ukloni","sure? remove it":"sigurno? ukloni",
+"look through public addons":"pogledaj javne dodatke","from Stremio's own list":"sa Stremio-ove liste","each one is made and run by its own author, not by setl.":"svaki pravi i vodi njegov autor, ne setl.","set it up on its own page, then paste its link here":"podesi ga na njegovoj stranici, pa ovde nalepi link","subtitles only":"samo titlovi","asking for the list":"traži se lista",
+"{0} connected":"povezano: {0}","needed for films":"treba za filmove","if you want":"ako želiš",
+"plays your films":"pušta tvoje filmove","remembers what you watched":"pamti šta je gledano","shows what plays next":"prikazuje šta sledi","clean pictures and logos":"čiste slike i logotipi","marks what you watched there too":"beleži i tamo šta je gledano","more screensaver photos":"još fotografija za čuvar ekrana","better serbian descriptions":"bolji opisi na srpskom",
+"connect it on the TV, in settings, accounts and sources.":"poveži ga na televizoru: podešavanja, nalozi i izvori.","to sign out, use settings on the TV.":"za odjavu koristi podešavanja na televizoru.",
+"free at themoviedb.org, settings, API":"besplatno na themoviedb.org, settings, API","free at mdblist.com, preferences":"besplatno na mdblist.com, preferences","free at unsplash.com/developers":"besplatno na unsplash.com/developers","a Microsoft Translator key, and its region":"Microsoft Translator ključ i njegov region",
+"the key is on the TV. it is never shown again.":"ključ je na televizoru. više se ne prikazuje.","paste the key":"nalepi ključ","region, like westeurope":"region, npr. westeurope","connect":"poveži","{0} key":"{0} ključ",
+"weather for {0}":"vreme za: {0}","weather for":"vreme za","no town yet":"još nema mesta","found by itself":"nađeno samo","chosen by you":"tvoj izbor","search your town":"potraži svoje mesto","search":"traži","find it by itself":"neka ga samo nađe","no town like that. try another spelling.":"nema takvog mesta. probaj drugačije napisano.",
+"quality badges":"oznake kvaliteta","yours":"tvoje","setl's own":"setl-ove","a link to your own Fusion or Nuvio badge list":"link ka tvojoj Fusion ili Nuvio listi oznaka","use these":"koristi ove","choose a file":"izaberi fajl","back to setl's own":"vrati setl-ove","this file is too big. use a link instead.":"fajl je prevelik. koristi link.",
+"evening light":"večernje svetlo","after sunset the picture on home dims and warms":"posle zalaska sunca slika postaje tamnija i toplija","screensaver":"čuvar ekrana",
+"Bing photo of the day":"Bing fotografija dana","Wikimedia picture of the day":"Wikimedia slika dana","show":"prikaži","photos":"fotografije","photos and film art":"fotografije i filmove","film art":"filmove","each one stays":"svaka ostaje","30 seconds":"30 sekundi","1 minute":"1 minut","2 minutes":"2 minuta","5 minutes":"5 minuta","{0} seconds":"sekundi: {0}","place and credit":"mesto i autor","a few seconds":"nekoliko sekundi","needs your key, in services":"treba tvoj ključ, u servisima",
+"search, PIN, updates":"pretraga, PIN, ažuriranja","press up at the top of home":"pritisni gore na vrhu početnog ekrana","my lists in search":"moje liste u pretrazi","voice search":"glasovna pretraga","the settings button opens":"dugme za podešavanja otvara","quick settings":"brza podešavanja","TV settings":"podešavanja televizora",
+"PIN lock":"PIN zaključavanje","asks before the settings on the TV":"pita pre podešavanja na televizoru","on":"uključeno","four digits":"četiri cifre","turn it on":"uključi","turn it off":"isključi","it has to be four digits.":"moraju biti četiri cifre.",
+"the setup as a file":"podešavanje kao fajl","save this setup":"sačuvaj ovo podešavanje","a file for another TV":"fajl za drugi televizor","with keys and sign-ins":"sa ključevima i prijavama","TorBox, Simkl and the rest. not Spotify":"TorBox, Simkl i ostalo. ne i Spotify","whoever has this file can use your accounts. delete it when the other TV is ready.":"ko ima ovaj fajl može da koristi tvoje naloge. obriši ga kad drugi televizor bude spreman.","your sources are in this file, so keep it to yourself.":"u ovom fajlu su tvoji izvori, zato ga čuvaj za sebe.","save the file":"sačuvaj fajl",
+"load a setup":"učitaj podešavanje","takes the place of what is set now":"zamenjuje ono što je sada podešeno","{0} settings loaded.":"učitano podešavanja: {0}","that isn't a setup from setl.":"to nije podešavanje iz setl-a.",
+"help":"pomoć","send anonymous reports":"šalji anonimne izveštaje","crashes, start time, memory":"padovi, pokretanje, memorija","save a health report":"sačuvaj izveštaj o radu","kept on the TV only":"čuva se samo na televizoru",
+"check for updates":"proveri ažuriranja","setl looks once a day by itself":"setl proverava sam jednom dnevno","looking":"proverava se","getting {0}":"preuzima se {0}","{0} is ready":"{0} je spreman","up to date":"najnovija verzija","no internet":"nema interneta","not this time":"ovaj put nije uspelo",
+"it installs by itself when you open another app or turn the TV off":"instalira se samo kad otvoriš drugu aplikaciju ili ugasiš televizor","go back to home on the TV. it asks there":"vrati se na početni ekran televizora. tamo će pitati","setl tries again by itself":"setl će pokušati ponovo sam",
+"one thing left before films play":"još jedna stvar do prvog filma","two things left before films play":"još dve stvari do prvog filma","connect TorBox":"poveži TorBox","add a source that has films":"dodaj izvor koji ima filmove","play":"pusti"
+}
+</script>
+<script>
+"use strict";
+const K=new URLSearchParams(location.search).get("k")||"",M=document.getElementById("M"),SR=JSON.parse(document.getElementById("sr").textContent);
+new FontFace("IS",`url(/font?k=${encodeURIComponent(K)})`,{weight:"400 700"}).load().then(f=>document.fonts.add(f)).catch(()=>{});
+let D=null,names={},pic={},off=false,old=false,queue=[],sending=false,mark={},at=null,open=null,see=null,F={},asked=0;
+const A={step:"",host:"",name:"",gives:[]};
+const t=(s,...a)=>((D&&D.lang==="sr"&&SR[s])||s).replace(/\{(\d)\}/g,(_,i)=>a[i]);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const I={back:"M7.92,13.4L15.41,20.6L11.47,20.6L2.58,12L11.47,3.4L15.41,3.4L7.92,10.6L21.6,10.6L21.6,13.4L7.92,13.4Z",check:"M7.71,19.6L3.26,11.12L7.35,11.12L9.95,16.38L16.63,4.4L20.72,4.4L12.23,19.6L7.71,19.6Z"};
+const ic=(n,c="")=>`<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${I[n]}" fill="currentColor" fill-rule="evenodd"/></svg>`;
+const LOGO=`<svg role="img" aria-label="setl" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 159.2 73.1"><path d="M25 73Q13.8 73 7.2 68.5Q0.6 64 0 56.1H13.4Q13.9 59.5 16.85 61.25Q19.8 63 25 63Q29.7 63 31.85 61.65Q34 60.3 34 57.8Q34 55.9 32.75 54.85Q31.5 53.8 28.2 53.1L20 51.4Q10.9 49.5 6.6 45.65Q2.3 41.8 2.3 35.7Q2.3 28.3 8 24.15Q13.7 20 23.9 20Q34 20 40 24.05Q46 28.1 46.6 35.3H33.2Q32.8 32.7 30.4 31.35Q28 30 23.6 30Q19.6 30 17.65 31.15Q15.7 32.3 15.7 34.4Q15.7 36.2 17.3 37.25Q18.9 38.3 22.6 39.1L31.8 41Q39.5 42.6 43.45 46.95Q47.4 51.3 47.4 57.2Q47.4 64.7 41.55 68.85Q35.7 73 25 73Z" fill="#FFFFFF"/><path d="M77.1 73Q68.6 73 62.3 69.65Q56 66.3 52.55 60.3Q49.1 54.3 49.1 46.5Q49.1 38.6 52.55 32.65Q56 26.7 62.2 23.35Q68.4 20 76.6 20Q84.5 20 90.3 23.2Q96.1 26.4 99.3 32.1Q102.5 37.8 102.5 45.5Q102.5 47.1 102.4 48.45Q102.3 49.8 102.1 51H57.9V41.1H90L87.4 42.9Q87.4 36.7 84.45 33.75Q81.5 30.8 76.4 30.8Q70.5 30.8 67.25 34.8Q64 38.8 64 46.8Q64 54.6 67.25 58.4Q70.5 62.2 77 62.2Q80.6 62.2 83.2 61Q85.8 59.8 87.1 57.1H101.2Q98.7 64.5 92.65 68.75Q86.6 73 77.1 73Z" fill="#FFFFFF"/><path d="M129.8 73.1Q120 73.1 115.25 68.35Q110.5 63.6 110.5 53.9V9.6L125.5 4V54.4Q125.5 57.8 127.4 59.5Q129.3 61.2 133.3 61.2Q134.8 61.2 136.1 60.9Q137.4 60.6 138.7 60.2V71.6Q137.4 72.3 135.05 72.7Q132.7 73.1 129.8 73.1ZM101 32.4V21H138.7V32.4Z" fill="#FFFFFF"/><path d="M144.2 72V0H159.2V72Z" fill="#FFFFFF"/></svg>`;
+
+// ---- The TV. One request at a time; what can't be sent waits here and goes when the TV is back.
+class No extends Error{constructor(w){super(w);this.why=w}}
+class Away extends Error{}
+async function ask(path,body,ms=30000){
+ const c=new AbortController(),h=setTimeout(()=>c.abort(),ms);let r;
+ try{r=await fetch(path+(path.includes("?")?"&":"?")+"k="+encodeURIComponent(K),{signal:c.signal,...(body===undefined?{}:{method:"POST",body:typeof body==="string"?body:JSON.stringify(body)})});
+  if(r.status===403){old=true;throw new Away()}
+  const text=await r.text();let j;try{j=JSON.parse(text)}catch(e){throw new No("no_answer")}
+  if(!r.ok)throw new No(j.error||"no_answer");return j
+ }catch(e){if(e instanceof No)throw e;throw new Away()}finally{clearTimeout(h)}}
+const V2="/api/v2/";
+function job(id,path,body,{done,fail,again}={}){
+ queue=queue.filter(j=>j===sending||j.id!==id||j.path!==path);queue.push({id,path,body,done,fail,again});mark[id]=off?"wait":"going";draw();pump()}
+async function pump(){
+ if(sending||off||!queue.length)return;const j=sending=queue[0];mark[j.id]="going";
+ try{
+  // Sent once already, and perhaps it did arrive.
+  if(j.tried&&j.again){await load();if(j.again()){finish(j,{});return}}
+  j.tried=true;finish(j,await ask(j.path,j.body))
+ }catch(e){if(e instanceof Away){sending=false;away();return}
+  queue.shift();sending=false;mark[j.id]="no";setTimeout(()=>{if(mark[j.id]==="no"){delete mark[j.id];draw()}},4000);await load().catch(()=>{});if(j.fail)j.fail(e.why);draw();pump()}}
+function finish(j,r){queue=queue.filter(x=>x!==j);sending=false;if(!queue.some(x=>x.id===j.id)){mark[j.id]="done";setTimeout(()=>{if(mark[j.id]==="done"){delete mark[j.id];draw()}},1600)}
+ if(j.done)j.done(r);load().then(()=>draw(),()=>{});draw();pump()}
+let timer=0;const plan=ms=>{clearTimeout(timer);timer=setTimeout(tick,ms)};
+function away(){if(!off){off=true;queue.forEach(j=>mark[j.id]="wait");plan(3000)}draw()}
+let seen="";
+async function load(){const d=await ask(V2+"settings",undefined,8000);asked=Date.now();const s=JSON.stringify(d);const was=off;off=false;old=false;
+ // What is still on its way counts more than what the TV had a moment ago.
+ if(s!==seen||!D){seen=s;D=d;document.documentElement.lang=D.lang==="sr"?"sr-Latn":"en"}
+ queue.forEach(j=>{if(j.path===V2+"setting"&&D.settings[j.body.key]&&"value"in D.settings[j.body.key])D.settings[j.body.key].value=j.body.value});
+ if(was)pump();return d}
+const typing=()=>{const e=document.activeElement;return!!e&&e.tagName==="INPUT"&&M.contains(e)};
+async function tick(){
+ if(!document.hidden&&!sending&&!old){const before=seen,was=off;try{await load();if(before!==seen||was!==off)draw();if(was&&!off)pictures()}catch(e){if(e instanceof Away)away()}}
+ const busy=D&&["asking","getting"].includes(D.update.look);plan(off?3000:busy?1500:7000)}
+async function whoAreThey(){const ids=(D?D.sources:[]).map(s=>s.id);if(!ids.length||ids.every(i=>names[i]))return;try{names={...names,...await ask(V2+"names")};draw()}catch(e){}}
+async function pictures(){try{pic=await ask(V2+"picture");draw()}catch(e){}}
+const val=k=>D.settings[k]?D.settings[k].value:"";
+const set=(k,v,id=k)=>{if(D.settings[k]&&"value"in D.settings[k])D.settings[k].value=v;job(id,V2+"setting",{key:k,value:v},{done:()=>{if(see)setTimeout(pictures,2500)}})};
+
+// ---- What is where
+const me=()=>D.people.find(p=>p.id===D.now)||{id:"",name:""},two=()=>D.people.length>1;
+const feeds=k=>D.sources.filter(s=>!s.resting&&s.gives.includes(k)).length,keyed=k=>!!(D.settings[k]&&D.settings[k].set);
+const sw=(id,b,s,o={})=>({k:"sw",id,b,s,...o}),ch=(id,b,o,s)=>({k:"ch",id,b,o,s}),h=x=>({k:"h",t:x}),go=id=>({k:"go",id});
+const lang=c=>{if(c==="auto")return t("the TV's language");if(c==="original")return t("original");try{return new Intl.DisplayNames([D.lang==="sr"?"sr-Latn":"en"],{type:"language"}).of(c==="sr"?"sr-Latn":c).replace(/ \(.*/,"").toLowerCase()}catch(e){return c}};
+const langs=k=>(D.settings[k].values||[]).map(c=>[c,lang(c)]);
+const quiet=v=>v==="off"?t("off"):t("from {0}:00",v==="24"?"00":v);
+const subs=()=>[["auto",t("when needed")],["always",t("always")],["off",t("off")]];
+const label=(o,v)=>(o.find(x=>x[0]===v)||[v,v])[1];
+const mixes=()=>[["photos",t("photos")],["both",t("photos and film art")],["movies",t("film art")]];
+const stays=()=>{const o=[["30",t("30 seconds")],["60",t("1 minute")],["120",t("2 minutes")],["300",t("5 minutes")]],v=val("screensaver_seconds");return o.some(x=>x[0]===v)?o:[[v,t("{0} seconds",v)],...o]};
+const photo=(n,b,s)=>({k:"photo",id:"ph_"+n,n,b,s});
+const SERVICES=()=>[
+ {n:"TorBox",on:D.services.torbox,s:t("plays your films")},{n:"Simkl",on:D.services.simkl,s:t("remembers what you watched")},
+ ...("spotify"in D.services?[{n:"Spotify",on:D.services.spotify,s:t("shows what plays next")}]:[]),
+ {n:"TMDB",key:"tmdb_key",s:t("clean pictures and logos"),how:t("free at themoviedb.org, settings, API")},
+ {n:"MDBList",key:"mdblist_key",s:t("marks what you watched there too"),how:t("free at mdblist.com, preferences")},
+ {n:"Unsplash",key:"unsplash_key",s:t("more screensaver photos"),how:t("free at unsplash.com/developers")},
+ {n:"Translator",key:"translator_key",s:t("better serbian descriptions"),how:t("a Microsoft Translator key, and its region")}
+].map(x=>({k:"service",id:"sv_"+x.n,...x,on:x.key?keyed(x.key):x.on}));
+const P={
+home:{t:()=>t("home"),mine:1,now:()=>val("hero_layout")==="classic"?t("starts with continue watching"):t("starts with the picture"),r:()=>[
+ sw("service_slides",t("popular on your services"),"Netflix, HBO Max, Disney+, Prime Video, Apple TV"),sw("watchlist_hero",t("my list on home")),sw("hide_seen",t("hide what you've watched")),
+ sw("time_of_day",t("fits the time of day"),t("learned on this TV, never sent")),sw("home_badges",t("badges on home"),t("4K, HDR, Dolby Vision and Atmos")),
+ ch("play_button",t("play opens"),[["service",t("the app that has it")],["nuvio",t("Nuvio first")],["nuvio_only",t("only Nuvio")]]),
+ h(t("continue watching")),ch("hero_layout",t("where it stands"),[["full",t("one press down")],["classic",t("always in sight")]]),
+ sw("episode_pictures",t("episode pictures")),sw("spoiler_free",t("spoiler-free"),t("blurs pictures that give something away")),sw("ps_nudge",t("say when the PlayStation is on"))]},
+watching:{t:()=>t("watching"),now:()=>(val("quiet_evenings")==="off"?t("no quiet evenings"):t("quiet {0}",quiet(val("quiet_evenings"))))+", "+t("subtitles {0}",label(subs(),val("subtitles"))),r:()=>[
+ ch("quiet_evenings",t("quiet evenings"),D.settings.quiet_evenings.values.map(v=>[v,quiet(v)]),t("late, the next episode waits for you")),sw("next_episode",t("play the next episode")),
+ ch("skip_segments",t("skip intros and recaps"),[["ask",t("show a button")],["auto",t("by itself")],["off",t("off")]]),sw("content_warning",t("age rating at the start")),go("words"),go("versions")]},
+words:{up:"watching",mine:1,t:()=>t("language and subtitles"),now:()=>lang(val("audio_language"))+", "+t("subtitles {0}",label(subs(),val("subtitles"))),r:()=>[
+ ch("audio_language",t("audio language"),langs("audio_language"),t("when a film has it")),ch("subtitles",t("subtitles"),subs()),
+ ...(val("subtitles")==="off"?[]:[ch("subtitle_language",t("subtitle language"),langs("subtitle_language")),ch("subtitle_size",t("subtitle size"),[["small",t("small")],["normal",t("normal")],["large",t("large")],["huge",t("huge")]]),
+ sw("living_subtitles",t("living subtitles"),t("every voice looks the way it sounds")),sw("online_subtitles",t("online subtitles"),t("when the file has none")),sw("subtitle_sync",t("fix subtitle timing by itself"))])]},
+versions:{up:"watching",t:()=>t("picture and versions"),now:()=>val("better_stream")==="on"?t("changes to a better one while playing"):t("stays with the first one"),r:()=>[
+ sw("better_stream",t("switch to a better version while playing")),ch("film_cut",t("which cut of a film"),[["usual",t("usual")],["extended",t("extended")]]),
+ ch("frame_rate",t("match the film's frame rate"),[["auto",t("when seamless")],["force",t("always")]],t("the screen can go black for a moment")),sw("seek_preview",t("show the picture while seeking"),t("turn off if your internet is slow")),
+ sw("file_facts",t("check what's inside the files")),sw("show_all_streams",t("show every stream"),t("also what this TV can't play")),sw("torbox_cleanup",t("tidy up TorBox"),t("removes what setl added, after 30 days"))]},
+people:{get up(){return two()?null:"tv"},t:()=>t("people"),now:()=>two()?t("{0} on this TV",D.people.length):t("only you"),r:()=>[{k:"p",t:t("each person has their own sources, services, lists and place in films. nobody sees the others' things.")},
+ h(t("you")),{k:"me",id:"me"},...(two()?[h(t("also on this TV")),{k:"others"},sw("ask_on_wake",t("ask when the TV wakes"),t("when off, it opens with whoever watched last"))]:[]),
+ D.people.length>5?{k:"p",t:t("six people is the most one TV can have.")}:{k:"seat",to:"addp",b:t("add someone")}]},
+removed:{up:"people",t:()=>t("people"),now:()=>"",r:()=>[{k:"big",b:t("{0} is removed.",F.gone),p:t("everything {0} had on this TV is deleted.",F.gone)}]},
+addp:{up:"people",t:()=>t("add someone"),now:()=>t("their own sources, lists and place in films"),r:()=>[{k:"addp"}]},
+sources:{t:()=>t("sources"),now:()=>{const n=D.sources.filter(s=>!s.resting).length;return!n?t("none yet"):feeds("films")?t("{0} in use",n):t("{0} in use, none has films yet",n)},r:()=>[{k:"kinds"},{k:"add"},{k:"sources"}]},
+public:{up:"sources",t:()=>t("look through public addons"),now:()=>t("from Stremio's own list"),r:()=>[{k:"public"}]},
+services:{t:()=>t("services"),now:()=>t("{0} connected",SERVICES().filter(x=>x.on).length),r:()=>{const[a,...b]=SERVICES();return[h(t("needed for films")),a,h(t("if you want")),...b]}},
+look:{t:()=>t("look"),now:()=>D.place?t("weather for {0}",D.place.split(",")[0]):t("no town yet"),r:()=>[{k:"place",id:"place"},{k:"badge",id:"badges_url"},sw("evening_light",t("evening light"),t("after sunset the picture on home dims and warms")),
+ h(t("screensaver")),photo("bing",t("Bing photo of the day")),photo("wikimedia",t("Wikimedia picture of the day")),photo("unsplash","Unsplash",keyed("unsplash_key")?"":t("needs your key, in services")),
+ ch("screensaver_mix",t("show"),mixes()),ch("screensaver_seconds",t("each one stays"),stays()),ch("screensaver_caption",t("place and credit"),[["always",t("always")],["brief",t("a few seconds")]])]},
+tv:{t:()=>t("this TV"),now:()=>t("search, PIN, updates"),r:()=>[...(two()||D.guest?[]:[go("people")]),sw("search",t("search"),t("press up at the top of home")),...(val("search")==="off"?[]:[sw("library",t("my lists in search")),sw("voice_search",t("voice search"))]),
+ ch("settings_button",t("the settings button opens"),[["panel",t("quick settings")],["settings",t("TV settings")]]),{k:"pin",id:"pin"},h("setl "+D.version),{k:"update",id:"update"},
+ h(t("the setup as a file")),{k:"save",id:"save"},{k:"load",id:"load"},h(t("help")),...("reports"in D?[{k:"reports",id:"reports"}]:[]),{k:"health",id:"health"}]}
+};
+const SEE={place:"weather",evening_light:"light",badges_url:"title",screensaver_mix:"rest",screensaver_seconds:"rest",screensaver_caption:"rest",ph_bing:"rest",ph_wikimedia:"rest",ph_unsplash:"rest",service_slides:"title",watchlist_hero:"title",hide_seen:"title",time_of_day:"title",play_button:"title",home_badges:"title"};
+
+// ---- Rows
+const said=(id,s)=>({going:t("sending"),done:t("on the TV"),wait:t("waits for the TV"),no:t("that didn't work. try once more.")}[mark[id]]||s);
+const small=(id,s)=>{const x=said(id,s);return x?`<small${mark[id]?' class="say" role="status"':""}>${esc(x)}</small>`:""};
+const going=id=>mark[id]==="going"?" going":"";
+const head=(id,b,v,s,arrow)=>`<button class="r${going(id)}" aria-expanded="${open===id}" data-a="open" data-i="${esc(id)}"><span><b>${esc(b)}</b>${small(id,s)}</span>${v?`<span class="v">${esc(v)}</span>`:""}${arrow?ic("back","ar"):""}</button>`;
+const box=(id,x)=>open===id?`<div class="open">${x()}</div>`:"";
+const hint=x=>`<p class="hint">${esc(x)}</p>`,err=()=>F.err?`<p class="err" role="alert">${esc(F.err)}</p>`:"";
+const btn=(a,i,b,c="",v="")=>`<button class="btn ${c}" data-a="${a}" data-i="${esc(i)}" data-v="${esc(v)}">${esc(b)}</button>`;
+const toggle=(a,id,on,b,s,v="",mk=id)=>`<button class="r${going(mk)}" role="switch" aria-checked="${!!on}" data-a="${a}" data-i="${esc(id)}" data-v="${esc(v)}"><span><b>${esc(b)}</b>${small(mk,s)}</span><span class="sw"></span></button>`;
+const field=(id,l,o="",v="")=>`<input class="in" id="${id}" aria-label="${esc(l)}" placeholder="${esc(l)}" value="${esc(v)}" ${o}>`;
+const PLAIN='autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"';
+const nav=(id,big)=>`<button class="r" data-a="go" data-i="${id}"><span><b>${esc(P[id].t())}</b><small>${esc(P[id].now())}</small></span>${big?"":ic("back","ar")}</button>`;
+const card=(b,p,g,more="")=>`<div class="cd"><b class="cw">${esc(b)}</b><div class="ln${g?" g":""}"></div>${p.map(hint).join("")}${more}</div>`;
+const R={
+h:x=>`<h3>${esc(x.t)}</h3>`,p:x=>hint(x.t),go:x=>nav(x.id),big:x=>card(x.b,[x.p]),
+seat:x=>`<button class="btn seat" style="margin:12px 0 14px" data-a="go" data-i="${x.to}">${esc(x.b)}</button>`,
+sw:x=>toggle("sw",x.id,val(x.id)==="on",x.b,x.s),
+photo:x=>toggle("photo",x.id,val("screensaver_sources").split(",").includes(x.n),x.b,F.one===x.id?t("one has to stay."):x.s,x.n),
+ch:x=>head(x.id,x.b,label(x.o,val(x.id)),x.s)+box(x.id,()=>`<div role="radiogroup" aria-label="${esc(x.b)}">${x.o.map(([v,l])=>`<button class="op" role="radio" aria-checked="${v===val(x.id)}" data-a="pick" data-i="${x.id}" data-v="${esc(v)}">${esc(l)}${v===val(x.id)?ic("check"):""}</button>`).join("")}</div>`),
+left:()=>{const f=feeds("films"),b=D.services.torbox;if(f&&b)return"";return`<div class="add"><p style="color:#fff;font-weight:600;margin:0 0 4px">${esc(f||b?t("one thing left before films play"):t("two things left before films play"))}</p>${b?"":`<button class="op" data-a="go" data-i="services">${esc(t("connect TorBox"))}${ic("back","ar")}</button>`}${f?"":`<button class="op" data-a="go" data-i="sources">${esc(t("add a source that has films"))}${ic("back","ar")}</button>`}</div>`},
+me:()=>head("me",me().name||t("your name"),"",me().name?t("your name"):t("only needed with a second person"),1)+box("me",()=>field("mn",t("your name"),'maxlength="20" autocomplete="given-name"',me().name)+err()+btn("rename","me",t("save the name"))+(two()?`<p class="hint" style="margin:16px 0 0">${esc(t("to remove yourself, change the TV to someone else first."))}</p>`:"")),
+others:()=>D.people.filter(p=>p.id!==D.now).map(p=>{const id="pp_"+p.id,n=p.name||t("your TV"),w=mark[id]==="wait"||mark[id]==="going";
+ return`<button class="r" aria-expanded="${open===id}" data-a="open" data-i="${id}"><span><b>${esc(n)}</b>${w?`<small class="say">${esc(off?t("waits for the TV, then removed"):t("sending"))}</small>`:small(id,"")}</span>${ic("back","ar")}</button>`+(w?"":box(id,()=>hint(t("removing {0} deletes everything {0} has on this TV: sources, sign-ins, lists and place in films. it can't be brought back.",n))+btn("unperson",id,t("remove {0}",n),"",p.id)))}).join(""),
+addp:()=>{const n=F.new;
+ if(n&&F.turn)return card(n,[t("the TV is changing to {0}. this page opens again when {1} is on the TV.",n,me().name)]);
+ if(n&&!F.id)return card(n,[off?t("waits for the TV. {0} is added as soon as it answers.",n):t("sending")],1);
+ if(n)return card(n,[t("added. it starts empty, and nothing of yours is copied."),t("change the TV, then let them scan the square in settings with their own phone.")],0,btn("turn","addp",t("change the TV now"),"seat")+`<p class="hint" style="margin-top:14px">${esc(t("or later, on the TV: quick settings, who is watching."))}</p>`);
+ return(me().name?"":`<label class="lb" for="mn">${esc(t("your name"))}</label>${field("mn",t("so the TV can tell you apart"),'maxlength="20" autocomplete="given-name"')}`)+`<label class="lb" for="nn">${esc(t("who is coming?"))}</label>${field("nn",t("their name"),'maxlength="20" autocomplete="off"')}${err()}${btn("person","addp",t("add"),"seat")}`},
+kinds:()=>`<div class="kinds">${[["films",t("films"),t("to play")],["lists",t("lists"),t("for home")],["subtitles",t("subtitles"),t("when needed")]].map(([k,a])=>{const n=feeds(k);return`<div class="${n?"y":""}"><b>${esc(a)}</b>${esc(n===1?t("1 source"):n?t("{0} sources",n):t("none yet"))}</div>`}).join("")}</div>`,
+add:()=>{if(A.step==="ask")return`<div class="add"><div class="hz"></div><p style="margin:0" role="status">${esc(off?t("waits for the TV"):t("asking {0}",A.host))}</p></div>`;
+ return`<div class="add">${A.step==="ok"?`<p style="color:#fff" role="status"><b>${esc(t("{0} is on the TV.",A.name))}</b><br>${esc(gives(A.gives))}</p>`:`<p>${esc(t("a source is a link to an addon. it tells setl what there is to watch."))}</p>`}${A.step==="bad"?`<p class="err" role="alert">${esc(A.why)}</p>`:""}<input class="in" id="src" inputmode="url" ${PLAIN} aria-label="${esc(t("link to a source"))}" placeholder="https://…/manifest.json"><button class="btn seat" data-a="add" data-i="add">${esc(t("add a source"))}</button></div>`},
+sources:()=>D.sources.map((s,i)=>{const id="so_"+s.id,n=names[s.id]||{},K1={films:t("films"),lists:t("lists"),subtitles:t("subtitles")},ls=(n.lists||[]).filter((l,j,a)=>l.name&&a.findIndex(x=>x.name===l.name)===j);
+ return head(id,n.name||s.host,s.resting?t("resting"):t("in use"),n.answers===false?t("not answering right now"):s.gives.map(g=>K1[g]).join(", "))+box(id,()=>hint(t("{0}. made and run by its own author, not by setl.",s.host))+
+  (s.gives.includes("lists")&&ls.length>1?`<button class="op" aria-expanded="${!!F.ls}" data-a="lists" data-i="${id}">${esc(t("which lists stand on home"))}${ic("back","ar")}</button>${F.ls?`<div style="padding:0 12px">${F.one===id?hint(t("one has to stay.")):""}${ls.map(l=>toggle("list",id,!s.names.length||s.names.includes(l.name),l.name,l.type,l.name,"-")).join("")}</div>`:""}`:"")+
+  `<button class="op" data-a="${s.resting?"use":"rest"}" data-i="${id}" data-v="${s.id}">${esc(s.resting?t("use it again"):t("let it rest"))}</button>${i&&!s.resting?`<button class="op" data-a="earlier" data-i="${id}" data-v="${s.id}">${esc(t("ask it earlier"))}</button>`:""}<button class="op" data-a="unsource" data-i="${id}" data-v="${s.id}">${esc(F.sure===id?t("sure? remove it"):t("remove"))}</button>`)}).join("")+nav("public"),
+public:()=>F.public===undefined?`<div class="hz"></div>${hint(t("asking for the list"))}`:F.public===null?err():hint(t("each one is made and run by its own author, not by setl."))+F.public.map((a,i)=>{const id="pu_"+i;return head(id,a.name,"",(a.subtitles?t("subtitles only")+" · ":"")+a.host,1)+box(id,()=>hint(a.description)+(a.setup&&!a.url?"":btn("addthis",id,t("add"),"",i))+(a.setup?`<p class="hint" style="margin:14px 0 0"><a href="${esc(a.setup)}" target="_blank" rel="noreferrer noopener">${esc(t("set it up on its own page, then paste its link here"))}</a></p>`:""))}).join(""),
+service:x=>head(x.id,x.n,x.on?t("connected"):t("not yet"),x.s)+box(x.id,()=>!x.key?hint(x.on?t("to sign out, use settings on the TV."):t("connect it on the TV, in settings, accounts and sources.")):x.on?hint(t("the key is on the TV. it is never shown again."))+btn("unkey",x.id,t("remove"),"",x.key):hint(x.how)+`<input class="in" id="key" type="password" ${PLAIN} aria-label="${esc(t("{0} key",x.n))}" placeholder="${esc(t("paste the key"))}">`+(x.n==="Translator"?field("region",t("region, like westeurope"),PLAIN,val("translator_region")):"")+btn("key",x.id,t("connect"),"",x.key)),
+place:()=>head("place",t("weather for"),D.place?D.place.split(",")[0]:t("no town yet"),D.place?(D.place_auto?t("found by itself"):t("chosen by you")):"")+box("place",()=>field("town",t("search your town"),'autocomplete="off"')+err()+btn("town","place",t("search"))+(D.place&&!D.place_auto?" "+btn("auto","place",t("find it by itself")):"")+(F.towns||[]).map((p,i)=>`<button class="op" data-a="there" data-i="place" data-v="${i}">${esc(p.name)}</button>`).join("")),
+badge:()=>{const mine=D.settings.badges_url.items[0];return head("badges_url",t("quality badges"),mine?t("yours"):t("setl's own"),mine?mine.host:"")+box("badges_url",()=>hint(t("a link to your own Fusion or Nuvio badge list"))+`<input class="in" id="bd" inputmode="url" ${PLAIN} aria-label="${esc(t("a link to your own Fusion or Nuvio badge list"))}" placeholder="https://">`+err()+btn("badge","badges_url",t("use these"))+" "+btn("badgefile","badges_url",t("choose a file"))+(mine?" "+btn("unbadge","badges_url",t("back to setl's own")):""))},
+pin:()=>head("pin",t("PIN lock"),D.pin?t("on"):t("off"),t("asks before the settings on the TV"))+box("pin",()=>D.pin?btn("unpin","pin",t("turn it off")):field("pn",t("four digits"),'type="password" inputmode="numeric" maxlength="4" autocomplete="off"')+err()+btn("pin","pin",t("turn it on"))),
+reports:()=>toggle("reports","reports",D.reports,t("send anonymous reports"),t("crashes, start time, memory")),
+update:()=>{const u=D.update,l=u.look,v={asking:t("looking"),getting:t("getting {0}",u.version),ready:t("{0} is ready",u.version),up_to_date:t("up to date"),no_internet:t("no internet"),failed:t("not this time")}[l]||"";
+ const s=l==="ready"?(u.asks?t("go back to home on the TV. it asks there"):t("it installs by itself when you open another app or turn the TV off")):l==="no_internet"||l==="failed"?t("setl tries again by itself"):t("setl looks once a day by itself");
+ return`<button class="r" data-a="update" data-i="update"><span><b>${esc(t("check for updates"))}</b><small>${esc(mark.update==="wait"?t("waits for the TV"):s)}</small></span><span class="v" role="status">${esc(v)}</span></button>`},
+save:()=>head("save",t("save this setup"),"",t("a file for another TV"))+box("save",()=>`<div style="padding:0 12px 8px">${toggle("wk","save",F.keys,t("with keys and sign-ins"),t("TorBox, Simkl and the rest. not Spotify"),"","-")}</div>`+hint(F.keys?t("whoever has this file can use your accounts. delete it when the other TV is ready."):t("your sources are in this file, so keep it to yourself."))+btn("savefile","save",t("save the file"))),
+load:()=>`<button class="r" data-a="loadfile" data-i="load"><span><b>${esc(t("load a setup"))}</b><small${F.loaded?' class="say" role="status"':""}>${esc(F.loaded||said("load",t("takes the place of what is set now")))}</small></span></button>`,
+health:()=>`<button class="r" data-a="health" data-i="health"><span><b>${esc(t("save a health report"))}</b>${small("health",t("kept on the TV only"))}</span></button>`
+};
+function gives(g){const f=g.includes("films"),l=g.includes("lists"),s=g.includes("subtitles");
+ return f&&l&&s?t("it has films, lists and subtitles."):f&&l?t("it has films to play and lists for home."):f&&s?t("it has films to play and subtitles."):f?t("it has films to play."):l&&s?t("it has lists and subtitles, but no films to play."):l?t("it has lists for home, but no films to play."):t("it has subtitles, but no films to play.")}
+
+// ---- The TV in the picture
+const T=(x,y,s,w,v,o=1,r)=>v?`<span style="${r?"right":"left"}:${x}px;top:${y}px;font-size:${s}px;font-weight:${w};opacity:${o};letter-spacing:${s>30?"-.02em":0}">${esc(v)}</span>`:"";
+function screen(){const p=pic,shade="background:linear-gradient(0deg,#000 4%,#000b 26%,transparent 60%,transparent 80%,#0007)";
+ if(see==="rest"){const film=val("screensaver_mix")==="movies",src=film?p.back:p.photo||p.back;return(src?`<img class="bg" alt="" src="${esc(src)}">`:"")+`<i class="bg" style="background:linear-gradient(0deg,#0009,transparent 34%)"></i>`+T(64,604,56,700,clock())+(val("screensaver_caption")==="always"&&!film?T(64,672,19,400,[p.caption,p.credit].filter(Boolean).join(" · ").slice(0,90),.8):"")}
+ return(p.back?`<img class="bg${see==="light"&&val("evening_light")==="on"?" dusk":""}" alt="" src="${esc(p.back)}">`:"")+`<i class="bg" style="${shade}"></i>`+T(64,49,37,700,clock())+T(64,49,37,700,p.degrees,1,1)+T(150,60,19,400,p.sky,.78,1)+
+ (p.logo?`<img alt="" src="${esc(p.logo)}" style="left:64px;top:486px;width:150px;height:94px;object-fit:contain;object-position:0 50%">`:T(64,500,34,700,(p.title||"").slice(0,24)))+(p.logo?T(258,492,18.7,500,p.meta):T(64,552,18.7,500,p.meta))+
+ (p.logo&&p.text?`<p style="left:258px;top:520px;width:650px;margin:0;font-size:18.7px;line-height:1.55;color:#c4c4c4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(p.text)}</p>`:"")+
+ `<b style="right:62px;top:510px;height:48px;width:118px;border-radius:7px;background:#fff;color:#000;font-size:18.7px;font-weight:600;display:grid;place-items:center">${esc(t("play"))}</b>`+
+ `<div style="left:64px;top:652px;width:1152px;display:flex;justify-content:space-between;font-size:22px;font-weight:700;color:#bbb;white-space:nowrap">${(p.apps||[]).map(a=>`<em style="font-style:normal">${esc(a.slice(0,16))}</em>`).join("")}</div>`}
+const clock=()=>new Date().toLocaleTimeString(D.lang==="sr"?"sr-Latn":"en-GB",{hour:"2-digit",minute:"2-digit"});
+const ZOOM={title:[1.5,0,235],weather:[2.3,722,0]};
+
+// ---- Drawing
+let frame=null;
+function draw(anim=""){
+ if(!D){M.innerHTML=`<div class="top">${LOGO}</div><div class="body">${off||old?`<p class="hint">${esc(old?t("this page is too old now. scan the square in setl settings on the TV once more."):t("not answering"))}</p>`:'<div class="hz"></div>'}</div>`;return}
+ const page=P[at],y=scrollY,ae=document.activeElement,mine=ae&&M.contains(ae)?[ae.id,ae.dataset.a,ae.dataset.i,ae.dataset.v,ae.selectionStart,ae.selectionEnd]:null,typed={};
+ if(!anim)M.querySelectorAll("input").forEach(i=>typed[i.id]=i.value);
+ M.className=off||old?"off":"";
+ let x=`<div class="top">${LOGO}<div class="who"><b><i></i>${esc(D.tv||t("your TV"))}</b><small>${esc(off||old?t("not answering"):t("connected"))}</small></div></div>`+(old||off?`<div class="note" role="status">${esc(old?t("this page is too old now. scan the square in setl settings on the TV once more."):t("open setl settings on the TV again. what you change here waits, and nothing is lost."))}</div>`:"");
+ const withPic=at==="home"||at==="look";if(withPic)x+=`<div class="tvb" aria-hidden="true"><div class="scr"></div></div>`;
+ x+=`<div class="body"><div class="${anim}">`+(page?`<button class="back" data-a="back">${ic("back")}${esc(page.up?P[page.up].t():t("back"))}</button><div class="t">${esc(page.t())}${page.mine&&two()&&me().name?`<small>${esc(t("for {0}",me().name))}</small>`:""}</div>${page.r().map(r=>R[r.k](r)).join("")}`:`<div class="big">${R.left()}${["home","watching",...(two()&&!D.guest?["people"]:[]),"sources","services","look","tv"].map(i=>nav(i,1)).join("")}</div>`)+`</div></div>`;
+ const oldScr=M.querySelector(".scr"),was=oldScr&&oldScr.style.transform,kind=see==="rest"?"rest":"home";
+ M.innerHTML=x;
+ if(withPic){const n=M.querySelector(".scr"),w=n.parentElement.clientWidth/1280,z=ZOOM[see],to=z?`scale(${w*z[0]}) translate(${-z[1]}px,${-z[2]}px)`:`scale(${w})`;n.innerHTML=screen();
+  n.style.transform=was&&frame===kind?was:to;n.getBoundingClientRect();n.style.transform=to;frame=kind}
+ for(const id in typed){const i=document.getElementById(id);if(i)i.value=typed[id]}
+ if(!anim)scrollTo(0,y);
+ if(mine&&!anim){const c=mine[0]?document.getElementById(mine[0]):[...M.querySelectorAll("button")].find(e=>e.dataset.a===mine[1]&&e.dataset.i===mine[2]&&e.dataset.v===mine[3]);if(c){c.focus({preventScroll:true});if(mine[0]&&mine[4]!=null)try{c.setSelectionRange(mine[4],mine[5])}catch(e){}}}
+}
+// The phone's own Back goes back here too.
+function show(to,anim){at=to;open=null;F={keys:F.keys};if(to!=="sources"){A.step=""}see=null;frame=null;draw(anim);scrollTo(0,0);
+ if(to==="sources")whoAreThey();if(to==="home"||to==="look")pictures();if(to==="public")publics()}
+function gone(to){history.pushState({at:to,deep:(history.state&&history.state.deep||0)+1},"");show(to,"fwd")}
+addEventListener("popstate",e=>show(e.state&&e.state.at||null,"bck"));
+history.replaceState({at:null,deep:0},"");
+async function publics(){try{F.public=(await ask("/api/addons")).addons}catch(e){if(at!=="public")return;F.public=null;F.err=t("that didn't work. try once more.")}if(at==="public")draw()}
+
+// ---- What a touch does
+const inp=id=>{const e=document.getElementById(id);return e?e.value.replace(/\s+/g," ").trim():""};
+const same=(a,b)=>a.toLowerCase()===b.toLowerCase();
+const wrong=(n,own)=>!n?(own?t("your name is missing."):t("a name is missing.")):same(n,"guest")||same(n,"gost")?t("that name belongs to the guest."):D.people.some(p=>p.name&&same(p.name,n)&&!(own&&p.id===D.now))?t("{0} is already here.",n):"";
+const WHY=()=>({not_an_address:t("that isn't a link. it starts with https://"),cant_be_read:t("the TV can't read that link. look at it once more."),gives_nothing:t("there is nothing setl can use in it."),too_many:t("there is no room for more. remove one first.")});
+function addSource(link){link=link.trim().replace(/^stremio:\/\//i,"https://");let u;try{u=new URL(link)}catch(e){}
+ if(!u||u.protocol!=="https:"){A.step="bad";A.why=WHY().not_an_address;draw();return}
+ A.step="ask";A.host=u.host;const s=document.getElementById("src");if(s)s.blur();
+ job("add",V2+"source",{add:link},{done:r=>{A.step="ok";A.name=r.name||A.host;A.gives=r.gives||[];const i=document.getElementById("src");if(i)i.value="";setTimeout(whoAreThey,300)},fail:w=>{A.step="bad";A.why=WHY()[w]||t("that didn't work. try once more.");setTimeout(()=>{const i=document.getElementById("src");if(i&&!i.value)i.value=link})}})}
+const src=(id,what)=>job(id,V2+"source",what);
+function pickFile(type,then){const i=document.createElement("input");i.type="file";i.accept=type;i.onchange=async()=>{if(i.files[0])then((await i.files[0].text()).replace(/^\uFEFF/,"").trim())};i.click()}
+async function keep(path,name){const r=await fetch(path+(path.includes("?")?"&":"?")+"k="+encodeURIComponent(K));if(!r.ok)throw 0;const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([await r.text()],{type:"application/json"}));a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+const badges=v=>{F.err="";job("badges_url",V2+"setting",{key:"badges_url",value:v},{done:()=>{open=null},fail:w=>{open="badges_url";F.err=WHY()[w]||t("that didn't work. try once more.")}})};
+const away1=id=>{mark[id]="no";draw();setTimeout(()=>{delete mark[id];draw()},4000)};
+const DO={
+go:i=>gone(i),
+back:()=>{if(history.state&&history.state.deep>0)history.back();else show(P[at].up||null,"bck")},
+open:i=>{open=open===i?null:i;F.err="";F.sure=F.ls=F.one=null;F.towns=null;draw()},
+sw:i=>set(i,val(i)==="on"?"off":"on"),
+pick:(i,v)=>{open=null;set(i,v)},
+photo:(i,v)=>{const s=val("screensaver_sources").split(",").filter(Boolean),n=s.includes(v)?s.filter(x=>x!==v):[...s,v];F.one=n.length?null:i;if(!n.length){draw();return}set("screensaver_sources",n.join(","),i)},
+rename:()=>{const n=inp("mn");F.err=wrong(n,1);if(F.err){draw();return}open=null;job("me",V2+"person",{rename:n},{fail:()=>{open="me";F.err=t("that didn't work. try once more.")}})},
+person:()=>{const own=me().name||inp("mn"),n=inp("nn");F.err=(me().name?"":wrong(own,1))||wrong(n)||(same(own,n)?t("two people can't have the same name."):"");if(F.err){draw();return}
+ F.new=n;F.id=null;const f=F,b=me().name?{add:n}:{add:n,me:own};job("addp",V2+"person",b,{done:r=>{f.id=r.id||(D.people.find(p=>p.name===n)||{}).id},again:()=>D.people.some(p=>p.name===n),fail:w=>{f.new=null;f.err=w==="too_many"?t("six people is the most one TV can have."):t("that didn't work. try once more.")}});scrollTo(0,0)},
+turn:()=>{F.turn=1;const f=F;job("turn",V2+"person",{use:F.id},{fail:()=>{f.turn=0}})},
+unperson:(i,v)=>{const n=(D.people.find(p=>p.id===v)||{}).name||t("your TV");open=null;job(i,V2+"person",{remove:v},{again:()=>!D.people.some(p=>p.id===v),done:()=>{if(at==="people"){gone("removed");F.gone=n;draw()}}})},
+add:()=>addSource(document.getElementById("src").value),
+addthis:(i,v)=>{const u=F.public[v].url;history.back();setTimeout(()=>addSource(u),350)},
+rest:(i,v)=>{open=null;src(i,{rest:v})},use:(i,v)=>{open=null;src(i,{use:v})},earlier:(i,v)=>{open=null;src(i,{earlier:v})},
+unsource:(i,v)=>{if(F.sure!==i){F.sure=i;draw();return}open=null;src(i,{remove:v})},
+lists:()=>{F.ls=!F.ls;draw()},
+list:(i,v)=>{const s=D.sources.find(x=>"so_"+x.id===i),all=[...new Set(names[s.id].lists.map(l=>l.name).filter(Boolean))],on=s.names.length?all.filter(n=>s.names.includes(n)):all,n=on.includes(v)?on.filter(x=>x!==v):[...on,v];F.one=n.length?null:i;if(!n.length){draw();return}s.names=n.length===all.length?[]:n;src(i,{choose:s.id,names:s.names.join("|")})},
+key:(i,v)=>{const k=document.getElementById("key").value.trim(),g=document.getElementById("region");if(!k){draw();return}if(g&&g.value.trim())set("translator_region",g.value.trim(),"region");open=null;job(i,V2+"setting",{key:v,value:k})},
+unkey:(i,v)=>{open=null;job(i,V2+"setting",{key:v,value:""})},
+town:async()=>{const q=inp("town");F.err="";if(q.length<2)return;const f=F;try{f.towns=(await ask("/api/places",{q})).places;if(!f.towns.length)f.err=t("no town like that. try another spelling.")}catch(e){if(e instanceof Away)away();f.err=t("that didn't work. try once more.")}draw()},
+there:(i,v)=>{const p=F.towns[v];open=null;F.towns=null;job("place","/api/location",{lat:String(p.lat),lon:String(p.lon),name:p.name},{done:()=>setTimeout(pictures,500)})},
+auto:()=>{open=null;job("place","/api/location",{auto:"true"},{done:()=>setTimeout(pictures,500)})},
+badge:()=>{const v=inp("bd");if(!v){draw();return}badges(v)},unbadge:()=>badges(""),
+badgefile:()=>pickFile(".json,.txt,application/json,text/plain",x=>{if(x.length>45000){F.err=t("this file is too big. use a link instead.");draw()}else badges(x)}),
+pin:()=>{const v=inp("pn");F.err=/^\d{4}$/.test(v)?"":t("it has to be four digits.");if(F.err){draw();return}open=null;job("pin",V2+"tv",{pin:v})},
+unpin:()=>{open=null;job("pin",V2+"tv",{pin:""})},
+reports:()=>{D.reports=!D.reports;job("reports",V2+"tv",{reports:D.reports?"on":"off"})},
+update:()=>{if(["asking","getting"].includes(D.update.look))return;D.update={...D.update,look:"asking"};job("update",V2+"tv",{update:"look"});const till=Date.now()+90000,again=()=>{if(Date.now()>till||off)return;load().then(()=>{draw();if(["asking","getting"].includes(D.update.look))setTimeout(again,1200)},()=>{})};setTimeout(again,900)},
+wk:()=>{F.keys=!F.keys;draw()},
+savefile:()=>keep("/api/setup"+(F.keys?"?all=1":""),F.keys?"setl-setup-with-accounts.json":"setl-setup.json").then(()=>{open=null;draw()},()=>away1("save")),
+loadfile:()=>pickFile(".json,application/json",x=>{const f=F;f.loaded="";if(off){away1("load");return}mark.load="going";draw();ask("/api/setup",x).then(r=>{f.loaded=t("{0} settings loaded.",r.count)},e=>{f.loaded=e instanceof No?t("that isn't a setup from setl."):t("that didn't work. try once more.")}).then(()=>{delete mark.load;return load().catch(()=>{})}).then(()=>draw())}),
+health:()=>keep("/api/diagnostics","setl-health.json").catch(()=>away1("health"))
+};
+M.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b||!D)return;const{a,i,v}=b.dataset;if((at==="home"||at==="look")&&a!=="go"&&a!=="back")see=SEE[i]||null;DO[a](i,v)});
+M.addEventListener("keydown",e=>{if(e.key!=="Enter"||e.target.tagName!=="INPUT")return;e.preventDefault();const b=(e.target.closest(".open")||e.target.closest(".add")||e.target.closest(".body")).querySelector(".btn.seat,.btn");if(b)b.click()});
+let told=0;const trouble=()=>{if(told++<3)ask(V2+"trouble",{}).catch(()=>{})};addEventListener("error",trouble);addEventListener("unhandledrejection",trouble);
+addEventListener("resize",()=>{if(!typing())draw()});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&D&&!old&&Date.now()-asked>3000)load().then(()=>draw(),()=>away())});
+draw();load().then(()=>{draw();whoAreThey()},()=>away()).then(()=>plan(off?3000:5000));
+</script></body></html>

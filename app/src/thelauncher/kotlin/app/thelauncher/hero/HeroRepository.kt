@@ -202,7 +202,7 @@ class HeroRepository(context: Context) {
 		val extra = config.extraAddons.map { line ->
 			async {
 				val url = line.substringBefore('|').trim()
-				val names = line.substringAfter('|', "").split(',').map { it.trim() }.filter { it.isNotEmpty() }
+				val names = app.thelauncher.settings.SourceList.names(line.substringAfter('|', ""))
 				runCatching { fetchCatalogs(url, names) }.onFailure { app.thelauncher.diag.Diagnostics.count("hero_src_fail:addon"); Timber.w(it, "Extra addon failed") }.getOrDefault(emptyList())
 			}
 		}

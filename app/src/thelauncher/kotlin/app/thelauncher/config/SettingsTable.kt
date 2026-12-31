@@ -91,6 +91,8 @@ object SettingsTable {
 		key("unsplash_key", Owner.PERSON),
 		addons("stream_addons", Owner.PERSON),
 		addons("subtitle_addons", Owner.PERSON),
+		// Not asked for now: "address|what it gives|names of its lists".
+		addons("resting_addons", Owner.PERSON),
 		// A link, or the pack itself.
 		Setting("badges_url", Owner.PERSON, Secrecy.ADDRESS) { if (it.startsWith("{")) it.takeIf { v -> v.length < LONGEST } else address(it) },
 		// Also cinema recordings, 3D, upscales and what this TV can't play.

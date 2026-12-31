@@ -221,7 +221,7 @@ screensaver captions needs tuning. Known issues and ideas:
 - Microsoft Translator (official, Serbian Latin output) as the main engine once a key is set;
   compare against the free fallback; maybe an on-device option later.
 - Move UI strings from code (`L10n.tr`) to string resources so more languages can be added.
-- Translate the phone setup page; let the user pick the UI language independent of the TV's.
+- ~~Translate the phone setup page~~ (built for 0.8.15); let the user pick the UI language independent of the TV's.
 
 ## Hotel / guest mode (requested 2026-12-17, for the rented-house TV)
 A locked-down, host-customised experience for guests:
@@ -520,6 +520,9 @@ Oleg: knowing what a stream really is comes first, and never just take the addon
 - Reports count (no names) how often the first pick plays, falls back, or is changed by hand: that is the score to improve.
 
 ## Phone setup page: new page and new logic (asked 2026-12-23)
+
+**Built for 0.8.15:** the new page (`ACCOUNTS.md`, part 5), with people and "check for updates". Still open: what needs the account (one setup for all TVs, working while settings are closed).
+
 Oleg couldn't find where to add sources. Rework the page together with the account id above, because then
 the setup is managed in one central place instead of on each TV. Same round as the settings overhaul.
 Logic:

@@ -11,7 +11,7 @@ What each screen must show, and what the designer is working on: `branding/guide
 3. Profiles on the TV
 4. The account: locking, merging, joining
 5. The server
-6. The phone page's API, then the page when its design is decided
+6. The phone page's API, then the page
 
 ## 1. One list of settings (`config/SettingsTable.kt`)
 One table: key, whose it is, secret or not, allowed values. `SetupBackup`, adb, the phone page and the account read it. A test fails when the code uses a setting that isn't in it, and when a secret isn't the person's.
@@ -56,7 +56,10 @@ One account is **one person's**, not one TV's. `Locks` (locking), `Setup` (mergi
 ## 4. The server (`account-worker/`, not deployed)
 A second Cloudflare Worker with its own database, apart from the reports, so anonymous reports can never be linked to an account. It keeps only: address, hash of the proof, locked setup, version, date. Limits on size and tries, and accounts unused for a year are deleted. **Creating the database and deploying need Oleg's yes.**
 
-## 5. The phone page (`settings/PhoneApi.kt`; the page itself waits for its design)
+## 5. The phone page (`assets/phone.html` and `settings/PhoneApi.kt`)
+One file without anything from outside: home, watching, people, sources, services, look, this TV. English and Serbian, after the TV's language; a test fails when a sentence has no Serbian one. Not on it yet, because they need step 3 and 4: the lock, "only for you", joining, one setup for all TVs. TorBox, Simkl and Spotify are connected and signed out on the TV only.
+A source can rest: it stays in the list and isn't asked (`resting_addons`). `settings/SourceList.kt` reads and writes all of someone's sources as one list.
+Anybody can be removed, the first person too, but not who is on the TV now and never the last one.
 Only for the person who is on the TV now. Of a source it tells the server's name, never the address.
 Every change is sent by itself, one setting at a time. The page says "sending", "on the TV" or "waits for the TV". Keys are never sent back to the phone, only "connected". `SetupServer` protects it with the key from the QR code; anyone who can open setl settings can read that code, so a PIN matters on a TV for guests.
 

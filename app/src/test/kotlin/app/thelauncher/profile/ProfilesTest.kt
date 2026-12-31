@@ -32,10 +32,25 @@ class ProfilesTest {
 		assertNull(list.add("0000000f", "one more"))
 	}
 
-	@Test fun theFirstAndTheOneInUseStay() {
+	@Test fun theOneInUseAndTheLastOneStay() {
 		assertNull(two.remove(""))
+		assertNull(ProfileList().remove(""))
+		assertNull(two.use(ProfileList.GUEST)!!.remove("0000000a")!!.remove(""))
 		assertNull(two.use("0000000a")!!.remove("0000000a"))
 		assertNull(two.use("0000000b"))
+	}
+
+	/** Who set the TV up can leave it like anybody else, and doesn't come back when the list is read again. */
+	@Test fun theFirstPersonCanBeRemoved() {
+		val left = two.use("0000000a")!!.remove("")!!
+		assertEquals(listOf("0000000a"), left.all.map { it.id })
+		assertEquals(listOf(""), left.gone)
+		val again = Profiles.read(app.thelauncher.net.Http.json.encodeToString(ProfileList.serializer(), left))
+		assertEquals(left, again)
+		assertEquals(listOf("0000000a"), again.swept("").all.map { it.id })
+		assertEquals("0000000a", again.use(ProfileList.GUEST)!!.woken().now)
+		// A list that was cut short must not leave a TV without anybody.
+		assertEquals(listOf(""), Profiles.read("""{"all":[],"withoutFirst":true}""").all.map { it.id })
 	}
 
 	/** Until their things are gone the id is remembered, and it's never given to someone new. */

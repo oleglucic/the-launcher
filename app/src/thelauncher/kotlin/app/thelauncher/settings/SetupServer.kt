@@ -21,14 +21,18 @@ import java.security.SecureRandom
  * QR setup). Runs only while the Launcher settings screen is open.
  *
  * Security: every request must carry `k=<one-time random key>` (it's in the QR code), compared
- * in constant time; the key changes every time the screen opens. Bodies are capped at 256 KB.
+ * in constant time. A new one every time the screen opens, but for someone who was just here: their
+ * page goes on where it was. Bodies are capped at 256 KB.
  * Plain HTTP on the local network only; nothing is exposed to the internet.
  */
 class SetupServer(private val handler: suspend (Request) -> Response) {
 	data class Request(val method: String, val path: String, val query: Map<String, String>, val body: String)
-	data class Response(val status: Int, val contentType: String, val body: String)
+	class Response(val status: Int, val contentType: String, val bytes: ByteArray) {
+		constructor(status: Int, contentType: String, body: String) : this(status, contentType, body.toByteArray())
+	}
 
-	val key: String = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+	val key: String = kept?.takeIf { (_, until) -> android.os.SystemClock.elapsedRealtime() < until }?.first
+		?: ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
 	private var socket: ServerSocket? = null
 	private val slots = java.util.concurrent.Semaphore(MAX_CLIENTS)
 	private var job: Job? = null
@@ -55,6 +59,7 @@ class SetupServer(private val handler: suspend (Request) -> Response) {
 	}
 
 	fun stop() {
+		if (socket != null) kept = key to android.os.SystemClock.elapsedRealtime() + KEEP_MS
 		job?.cancel()
 		runCatching { socket?.close() }
 		socket = null
@@ -83,7 +88,7 @@ class SetupServer(private val handler: suspend (Request) -> Response) {
 				Response(403, "text/plain; charset=utf-8", "Open the link from the QR code on the TV.")
 			else -> handler(Request(parts[0], path, query, String(body)))
 		}
-		val bytes = response.body.toByteArray()
+		val bytes = response.bytes
 		val out = client.getOutputStream()
 		out.write(
 			("HTTP/1.1 ${response.status} ${if (response.status in 200..299) "OK" else "Error"}\r\n" +
@@ -116,6 +121,10 @@ class SetupServer(private val handler: suspend (Request) -> Response) {
 		private val PORTS = listOf(8090, 8091, 8092, 0)
 		private const val MAX_BODY = 256 * 1024
 		private const val MAX_CLIENTS = 6
+		private const val KEEP_MS = 10 * 60 * 1000L
+
+		/** The last key and until when it still counts. Someone else's turn ends the app, and this with it. */
+		@Volatile private var kept: Pair<String, Long>? = null
 
 		/** The TV's address on the local network (Wi-Fi or Ethernet). */
 		fun localAddress(): String? = runCatching {

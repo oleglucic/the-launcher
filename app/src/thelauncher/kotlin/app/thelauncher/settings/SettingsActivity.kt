@@ -52,19 +52,13 @@ import com.google.zxing.common.BitMatrix
 import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
-
-/** On/off switches the phone page can change (validated in /api/save). */
-private val PAGE_SWITCHES = setOf("service_slides", "watchlist_hero", "hide_seen", "time_of_day", "ps_nudge")
-private val PAGE_EXTRAS = PAGE_SWITCHES + setOf("spoiler_free", "hero_layout", "settings_button", "play_button")
 
 /** PIN being set from the PIN lock row: null = not setting, "" = first entry, else the first entry to confirm. */
 private val pinFlow = androidx.compose.runtime.mutableStateOf<String?>(null)
@@ -88,7 +82,6 @@ class SettingsActivity : ComponentActivity() {
 	/** The first start, or once more from the end of settings. */
 	private val first = mutableStateOf(false)
 	private val apps = mutableStateOf(0)
-	@Volatile private var manifestCache: Pair<String, String>? = null
 
 	private var jankStats: androidx.metrics.performance.JankStats? = null
 
@@ -260,7 +253,11 @@ class SettingsActivity : ComponentActivity() {
 		fun err(msg: String) = json(buildJsonObject { put("error", msg) }, 400)
 		phone.answer(req.method, req.path, req.body)?.let { (status, answer) -> return json(answer, status) }
 		return when {
-			req.method == "GET" && req.path == "/" -> SetupServer.Response(200, "text/html; charset=utf-8", SetupPage.html(server?.key.orEmpty()))
+			req.method == "GET" && req.path == "/" -> {
+				app.thelauncher.diag.Diagnostics.count("phone_open")
+				SetupServer.Response(200, "text/html; charset=utf-8", assets.open("phone.html").use { it.readBytes() })
+			}
+			req.method == "GET" && req.path == "/font" -> SetupServer.Response(200, "font/ttf", resources.openRawResource(nl.ndat.tvlauncher.R.font.instrument_sans).use { it.readBytes() })
 			req.method == "GET" && req.path == "/spotify" -> {
 				val ok = req.query["code"]?.let { runCatching { spotify.exchange(it) }.getOrDefault(false) } ?: false
 				kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { if (ok) spotifyLogin.value = null }
@@ -282,53 +279,7 @@ class SettingsActivity : ComponentActivity() {
 				kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { revision.value++ }
 				json(buildJsonObject { put("ok", true); put("count", n) })
 			}
-			req.path == "/api/state" -> json(
-				buildJsonObject {
-					put("catalog_url", config.catalogManifestUrl.orEmpty())
-					put("catalog_names", buildJsonArray { config.catalogNames.forEach { add(JsonPrimitive(it)) } })
-					put("tmdb_set", config.hasOwnTmdbKey)
-					put("screensaver_sources", config.screensaverSources.joinToString(","))
-					put("screensaver_mix", config.screensaverMix)
-					put("screensaver_seconds", config.screensaverSeconds.toString())
-					put("screensaver_caption", config.screensaverCaption)
-					put("translator_set", config.translatorKey != null)
-					put("translator_region", config.translatorRegion.orEmpty())
-					val loc = app.thelauncher.home.Repos.weather(this@SettingsActivity).location
-					loc.auto()?.let { put("location_auto", it.name + (if (it.source == "ip") " (by internet address)" else " (by Wi-Fi)")) }
-					loc.manual()?.let { put("location_manual", it.name) }
-					put("unsplash_set", config.unsplashKey != null)
-					put("extra_addons", config.raw("extra_addons").orEmpty())
-					put("stream_addons", config.raw("stream_addons").orEmpty())
-					put("subtitle_addons", config.raw("subtitle_addons").orEmpty())
-					put("badges_url", config.badges?.takeIf { it.startsWith("https://") }.orEmpty())
-					put("badges_file", config.badges?.startsWith("{") == true)
-					put("mdblist_set", config.raw("mdblist_key") != null)
-					put("extras", buildJsonObject {
-						put("hero_layout", if (config.fullScreenHero) "full" else "classic")
-						put("settings_button", if (config.settingsButtonPanel) "panel" else "settings")
-						put("play_button", config.playButton)
-						put("spoiler_free", if (config.spoilerFree) "on" else "off")
-						PAGE_SWITCHES.forEach { k -> put(k, if (config.raw(k) == "off") "off" else "on") }
-					})
-				},
-			)
-			req.method == "POST" && req.path == "/api/catalogs" -> {
-				val url = runCatching { Http.json.parseToJsonElement(req.body).jsonObject["url"].str() }.getOrNull()
-				if (url == null || !url.startsWith("https://")) return err("Enter an https:// manifest URL")
-				runCatching {
-					val text = manifestCache?.takeIf { it.first == url }?.second ?: Http.get(url, timeoutMs = 8_000).also { manifestCache = url to it }
-					val manifest = Http.json.parseToJsonElement(text).jsonObject
-					val catalogs = manifest["catalogs"]?.jsonArray.orEmpty().mapNotNull { it as? JsonObject }
-						.filter { c -> (c["extraRequired"] as? JsonArray).isNullOrEmpty() && (c["extra"] as? JsonArray).orEmpty().none { ((it as? JsonObject)?.get("isRequired") as? JsonPrimitive)?.contentOrNull == "true" } }
-					json(buildJsonObject {
-						put("catalogs", buildJsonArray {
-							catalogs.forEach { c -> add(buildJsonObject { put("name", c["name"].str().orEmpty()); put("type", c["type"].str().orEmpty()) }) }
-						})
-					})
-				}.getOrElse { err("Couldn't load that addon (${it.message})") }
-			}
 			req.path == "/api/addons" -> runCatching { json(buildJsonObject { put("addons", app.thelauncher.stream.AddonCatalog.list()) }) }.getOrElse { err("Couldn't load the list, try again") }
-			req.path == "/api/sources" -> runCatching { json(buildJsonObject { put("sources", app.thelauncher.stream.SourceCredits.list(config)) }) }.getOrElse { err("Couldn't ask your sources") }
 			req.method == "POST" && req.path == "/api/places" -> {
 				val q = runCatching { Http.json.parseToJsonElement(req.body).jsonObject["q"].str() }.getOrNull()
 				if (q.isNullOrBlank() || q.length < 2) return err("Type a town or city")
@@ -357,55 +308,6 @@ class SettingsActivity : ComponentActivity() {
 				}
 				runCatching { weather.refreshIfStale(force = true) }
 				json(buildJsonObject { put("ok", true); put("name", weather.location.current()?.name.orEmpty()) })
-			}
-			req.method == "POST" && req.path == "/api/save" -> {
-				val body = runCatching { Http.json.parseToJsonElement(req.body).jsonObject }.getOrNull() ?: return err("Bad request")
-				val url = body["catalog_url"].str().orEmpty()
-				if (url.isNotEmpty() && !url.startsWith("https://")) return err("The addon URL must start with https://")
-				if (body.containsKey("badges_url")) {
-					// A link, or the text of a pack.
-					val link = body["badges_url"].str().orEmpty().removePrefix("\uFEFF").trim()
-					if (link.isEmpty() || link == "-") config.set("badges_url", "")
-					else if (link != config.badges) {
-						if (!link.startsWith("https://") && !link.startsWith("{")) return err("The badge link must start with https://")
-						val count = try {
-							app.thelauncher.stream.BadgePack.check(this@SettingsActivity, link)
-						} catch (e: kotlinx.coroutines.CancellationException) {
-							throw e
-						} catch (e: Exception) {
-							return err("These badges can't be read. They must be a badge list (.json)")
-						}
-						if (count == 0) return err("This badge list has no pictures for quality or sound")
-						config.set("badges_url", link)
-					}
-				}
-				config.save(url, body["catalog_names"].str().orEmpty(), body["tmdb_key"].str())
-				body["translator_key"].str()?.let { config.set("translator_key", it) }
-				body["translator_region"].str()?.let { config.set("translator_region", it) }
-				body["extra_addons"].str()?.let { text ->
-					val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
-					if (lines.any { !it.startsWith("https://") }) return err("Addon URLs must start with https://")
-					config.set("extra_addons", lines.take(5).joinToString("\n"))
-				} ?: run { if (body.containsKey("extra_addons")) config.set("extra_addons", "") }
-				for (key in listOf("stream_addons", "subtitle_addons")) if (body.containsKey(key)) {
-					// Stremio's "install" links start with stremio://; it's the same address.
-					val lines = body[key].str().orEmpty().lines().map { it.trim().replace(Regex("^stremio://"), "https://") }.filter { it.isNotEmpty() }
-					if (lines.any { !it.startsWith("https://") }) return err("Addon URLs must start with https://")
-					config.set(key, lines.take(5).joinToString("\n"))
-				}
-				body["mdblist_key"].str()?.let { config.set("mdblist_key", if (it == "-") "" else it) }
-				(body["extras"] as? JsonObject)?.forEach { (k, v) ->
-					val value = (v as? JsonPrimitive)?.contentOrNull ?: return@forEach
-					val fits = if (k in PAGE_EXTRAS) app.thelauncher.config.SettingsTable[k]?.clean(value) else null
-					if (!fits.isNullOrEmpty()) config.set(k, fits)
-				}
-				body["screensaver_sources"].str()?.let { sources ->
-					val picked = sources.split(',').map { it.trim() }.filter { it in app.thelauncher.screensaver.PhotoRepository.ALL }
-					config.saveScreensaver(picked, body["screensaver_mix"].str() ?: "photos", body["unsplash_key"].str(), body["screensaver_seconds"].str(), body["screensaver_caption"].str())
-				}
-				// Show it right away: update this screen. The hero refetches by itself (it watches the config).
-				kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { revision.value++ }
-				json(buildJsonObject { put("ok", true) })
 			}
 			else -> SetupServer.Response(404, "text/plain", "Not found")
 		}

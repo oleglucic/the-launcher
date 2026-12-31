@@ -41,7 +41,7 @@ class PhoneApiTest {
 		assertNull(PhoneApi.checked("no_such_thing", "on"))
 		assertNull(PhoneApi.checked("first_evening", "done"))
 		assertNull(PhoneApi.checked(switch, null))
-		assertNull("one by one, through source", PhoneApi.checked("stream_addons", "https://x.example/manifest.json"))
+		SourceList.KEYS.forEach { assertNull("$it goes through source", PhoneApi.checked(it, "https://x.example/manifest.json")) }
 	}
 
 	@Test fun whatASourceGives() {
@@ -49,6 +49,18 @@ class PhoneApiTest {
 		assertEquals(listOf("lists"), PhoneApi.gives(json("""{"resources":["catalog"],"catalogs":[{"name":"a"}]}""")))
 		assertEquals(emptyList<String>(), PhoneApi.gives(json("""{"resources":["catalog","meta"],"catalogs":[{"name":"a","extra":[{"name":"search","isRequired":true}]}]}""")))
 		assertEquals(emptyList<String>(), PhoneApi.gives(json("{}")))
+	}
+
+	/** A list that must be searched can't stand on Home, so it isn't offered. */
+	@Test fun theListsOfASource() {
+		val lists = PhoneApi.lists(json("""{"catalogs":[{"name":"Popular","type":"movie"},{"name":"Find","type":"movie","extraRequired":["search"]}]}"""))
+		assertEquals(listOf("Popular" to "movie"), lists)
+	}
+
+	/** An address can hold a key: the phone gets a picture only from the places that need none. */
+	@Test fun onlyOpenPicturesGoToThePhone() {
+		assertEquals("https://image.tmdb.org/t/p/w780/a.jpg", PhoneApi.open("https://image.tmdb.org/t/p/w780/a.jpg"))
+		listOf(null, "http://image.tmdb.org/a.jpg", "https://addon.example/KEY/a.jpg", "https://image.tmdb.org.example/a.jpg", "https://image.tmdb.org@addon.example/a.jpg").forEach { assertNull(it, PhoneApi.open(it)) }
 	}
 
 	@Test fun aSourceIsNamedWithoutItsAddress() {

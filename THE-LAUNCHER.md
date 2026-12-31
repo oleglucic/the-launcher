@@ -60,7 +60,7 @@ The launcher keeps a rolling log and daily summaries (start time, memory, smooth
 network failures and answer times, why the app stopped, feature use) and one record per film played
 (quality, streams tried, stalls, sound, what went wrong when; never which film) on the TV for 30 days.
 Nothing is sent anywhere. Get them via the
-phone setup page (Diagnostics → Download), or over adb:
+phone page (this TV → save a health report), or over adb:
 ```
 adb shell am broadcast -a app.thelauncher.tv.CONFIG -n app.thelauncher.tv/app.thelauncher.config.ConfigReceiver --es diagnostics export
 adb pull /sdcard/Android/data/app.thelauncher.tv/files/diagnostics.json

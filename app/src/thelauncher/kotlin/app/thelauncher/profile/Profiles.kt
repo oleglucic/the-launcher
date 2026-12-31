@@ -1,5 +1,7 @@
 package app.thelauncher.profile
 
+import app.thelauncher.config.Owner
+import app.thelauncher.config.SettingsTable
 import nl.ndat.tvlauncher.R
 import app.thelauncher.designsystem.L10n
 import app.thelauncher.config.LauncherConfig
@@ -36,13 +38,24 @@ data class ProfileList(
 	val gone: List<String> = emptyList(),
 	/** Whose turn it was before the guest's: it is theirs again when the TV wakes. */
 	val last: String = FIRST,
+	/** The first person was removed. Nobody gets the empty id again. */
+	val withoutFirst: Boolean = false,
 ) {
 	val isGuest: Boolean get() = now == GUEST
 
 	/** What was read may have been cut short or come from a newer version. */
 	fun repaired(): ProfileList {
-		val people = (if (all.any { it.id == FIRST }) all else listOf(Profile(FIRST)) + all).filter { it.id == FIRST || ID.matches(it.id) }.distinctBy { it.id }
-		return copy(all = people, now = now.takeIf { n -> n == GUEST || people.any { it.id == n } } ?: FIRST, last = last.takeIf { l -> people.any { it.id == l } } ?: FIRST, gone = gone.filter { g -> g == GUEST && now != GUEST || ID.matches(g) && people.none { it.id == g } })
+		val known = all.filter { it.id == FIRST && !withoutFirst || ID.matches(it.id) }.distinctBy { it.id }
+		// Someone has to be there; and only who was removed on purpose stays away.
+		val without = withoutFirst && known.isNotEmpty()
+		val people = if (without || known.any { it.id == FIRST }) known else listOf(Profile(FIRST)) + known
+		val anyone = people.first().id
+		return copy(
+			all = people, withoutFirst = without,
+			now = now.takeIf { n -> n == GUEST || people.any { it.id == n } } ?: anyone,
+			last = last.takeIf { l -> people.any { it.id == l } } ?: anyone,
+			gone = gone.filter { g -> g == GUEST && now != GUEST || g == FIRST && without || ID.matches(g) && people.none { it.id == g } },
+		)
 	}
 
 	fun add(id: String, name: String): ProfileList? {
@@ -64,11 +77,14 @@ data class ProfileList(
 	}
 
 	/** The TV has slept: a guest is gone, and whoever was there before them is back. */
-	fun woken(): ProfileList = if (isGuest) use(last) ?: use(FIRST) ?: this else this
+	fun woken(): ProfileList = if (isGuest) use(last) ?: use(all.first().id) ?: this else this
 
-	/** Not the first, and not the one in use. */
-	fun remove(id: String): ProfileList? =
-		if (id == FIRST || id == now || all.none { it.id == id }) null else copy(all = all.filter { it.id != id }, gone = gone + id, last = if (last == id) FIRST else last)
+	/** Not the one in use, and never the last one. */
+	fun remove(id: String): ProfileList? {
+		val left = all.filter { it.id != id }
+		if (id == now || left.size == all.size || left.isEmpty()) return null
+		return copy(all = left, gone = gone + id, last = if (last == id) left.first().id else last, withoutFirst = withoutFirst || id == FIRST)
+	}
 
 	fun swept(id: String): ProfileList = copy(gone = gone - id)
 
@@ -178,15 +194,23 @@ object Profiles {
 		true
 	}
 
+	private fun newId() = java.security.SecureRandom().let { r -> ByteArray(4).also(r::nextBytes) }.joinToString("") { "%02x".format(it) }
+
 	/** The new person's id, or null: too many, no name, or a name that's taken. */
 	fun add(context: Context, name: String): String? {
-		val id = java.security.SecureRandom().let { r -> ByteArray(4).also(r::nextBytes) }.joinToString("") { "%02x".format(it) }
+		val id = newId()
 		return id.takeIf { change(context) { it.add(id, name) } }?.also { Diagnostics.count("profile_added") }
 	}
 
 	fun rename(context: Context, id: String, name: String): Boolean = change(context) { it.rename(id, name) }
 
-	/** Everything of theirs goes from this TV. Not for the first, or the one in use. */
+	/** Someone new, and with them a name for the one who was alone and had none: both or neither. */
+	fun addBeside(context: Context, me: String, name: String): String? {
+		val id = newId()
+		return id.takeIf { change(context) { it.rename(it.now, me)?.add(id, name) } }?.also { Diagnostics.count("profile_added") }
+	}
+
+	/** Everything of theirs goes from this TV. Not for the one in use. */
 	suspend fun remove(context: Context, id: String): Boolean = withContext(Dispatchers.IO) {
 		if (!change(context) { it.remove(id) }) return@withContext false
 		Diagnostics.count("profile_removed")
@@ -203,9 +227,19 @@ object Profiles {
 	}
 
 	private fun wipe(context: Context, id: String): Boolean {
-		require(id != ProfileList.FIRST) // theirs have no name of their own to delete by
+		if (id == ProfileList.FIRST) return wipeFirst(context)
 		PERSON_PREFS.forEach { context.deleteSharedPreferences(nameFor(it, id)) }
 		return listOf(context.filesDir, context.noBackupFilesDir).map { File(it, "profiles/$id").deleteRecursively() }.all { it }
+	}
+
+	/** Theirs lie where the TV's own and everybody else's folders are too: only what is a person's goes. */
+	private fun wipeFirst(context: Context): Boolean {
+		require(list(context).withoutFirst)
+		(PERSON_PREFS - "config").forEach { context.deleteSharedPreferences(it) }
+		val config = context.getSharedPreferences("config", Context.MODE_PRIVATE)
+		val tv = SettingsTable.ALL.filter { it.owner == Owner.TV }.map { it.key }.toSet()
+		val emptied = config.edit().apply { (config.all.keys - tv).forEach(::remove) }.commit()
+		return PERSON_FILES.map { (name, backedUp) -> File(if (backedUp) context.filesDir else context.noBackupFilesDir, name).deleteRecursively() }.all { it } && emptied
 	}
 
 	/** As they are called on the screen. Someone who is alone has no name. */
