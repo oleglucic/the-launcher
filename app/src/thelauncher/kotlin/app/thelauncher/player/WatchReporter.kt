@@ -49,6 +49,11 @@ class WatchReporter(
 		}
 	}
 
+	/** The film stopped by itself: its place is kept now, not at the next round ten seconds. */
+	fun keep() {
+		if (active) save()
+	}
+
 	/** Leaving the player, or going on to the next episode. */
 	fun stopped() {
 		if (!active) return

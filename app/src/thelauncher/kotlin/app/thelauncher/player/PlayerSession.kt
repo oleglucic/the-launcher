@@ -716,9 +716,7 @@ class PlayerSession(
 					reconnecting = false
 					offlineSince = 0
 					open(p)
-				} else if (now - offlineSince > OFFLINE_MS) {
-					return fail()
-				} else if (connected() && now - openedAt > 10_000) {
+				} else if (connected() && now - openedAt > if (now - offlineSince > OFFLINE_MS) 60_000 else 10_000) {
 					open(p) // Android's check can be wrong: see for ourselves
 				}
 			}
@@ -895,6 +893,7 @@ class PlayerSession(
 		const val MAX_STALLS = 4
 		/** A link can need TorBox to add the release first. */
 		const val LINK_MS = 15_000L
+		/** Without internet for so long: look less often, but never give up while the player is open. */
 		const val OFFLINE_MS = 120_000L
 		const val SAMPLE_MS = 300_000L
 		/** About 2 s of a 24 fps film. */

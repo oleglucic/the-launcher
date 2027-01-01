@@ -404,12 +404,17 @@ class PlayerActivity : ComponentActivity() {
 		return if (TorBox.HASH.matches(hash)) listOf(Stream { torBox.link(hash, null) { Files.pick(it, null, null, null) } }) else emptyList()
 	}
 
+	private var waited = false
+
 	private fun everySecond() {
 		val s = session ?: return
 		if (ui.seekTarget != null) return // looking around isn't watching
 		val position = s.position
 		val duration = s.duration
 		reporter?.second(s.watching, position, duration)
+		val waiting = s.opened && (s.buffering || s.reconnecting)
+		if (waiting && !waited) reporter?.keep()
+		waited = waiting
 		if (duration <= 0) return
 		val parts = Segments.plausible(segments, duration)
 		offerSkip(s, parts.firstOrNull { it.skippable(position, duration) })
