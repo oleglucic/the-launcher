@@ -1,3 +1,7 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
 # setl
 
 A calm, light home screen for Android TV, with search, film pages, its own player and a screensaver.
@@ -9,9 +13,12 @@ This repository is **public**.
 ## Read what your task needs, not everything
 | For | Read |
 |---|---|
+| Why setl is the way it is. Before you design, write or build anything for it | `branding/guides/soul.md` (only on the laptop) |
 | What is being built now | `ACCOUNTS.md` (accounts, profiles, phone page) |
 | What was decided about the player and streams | `PLAYER.md` |
-| How the app is put together | `ARCHITECTURE.md`, then the code. The code wins |
+| How the app is put together | "How it is built" below, then the code |
+| The original plan (modules, Room, WorkManager: never built that way) | `ARCHITECTURE.md`, only for its principles and speed targets |
+| Setting up a TV, recovery, diagnostics over adb | `THE-LAUNCHER.md` |
 | Ideas and what is planned | `ROADMAP.md` |
 | Anything visible | `branding/BRAND.md` and `branding/guides/decisions.md` (only on the laptop) |
 | Test scripts and how to drive a TV | `local/README.md` (only on the laptop) |
@@ -26,6 +33,16 @@ This repository is **public**.
 - Tell him before the next build. Merging to `master` and releasing need his yes, each time.
 - Stop at ✋ checkpoints. Ask before debloating, account actions, deploying to Cloudflare, and anything that can't be undone.
 - Agents only when he asks for them.
+
+## How it is built
+- One Gradle module, `app`, plus `baselineprofile`. **Our code is in `app/src/thelauncher/`** (package `app.thelauncher`), and our build settings are in `app/thelauncher.gradle`. `app/src/main/` (`nl.ndat.tvlauncher`) is upstream's: touch it as little as possible. Its `LauncherActivity` is removed in our manifest. `README.md` is upstream's too.
+- `home/HomeActivity` is Home, and `home/LauncherModel` holds its state as flows. Search, title, player, settings and the picker are activities of their own.
+- `home/Repos` holds one shared instance of each repository per process. Get them there, never make a second one. Koin is only upstream's.
+- Storage is SharedPreferences and JSON files. `net/Http` is the small HTTPS helper.
+- **Playing:** `StreamFinder` asks the addons and `TorBox`, `Ranking` orders the answers, `PlayerSession` tries them in order and moves on when one fails. `ProgressOutbox` sends progress to Simkl and MDBList.
+- **Whose is it?** Anything stored belongs to a person or to the TV. A person's goes through `Profiles.prefs` / `Profiles.file`. Changing the person restarts the process.
+- **A new setting** needs a row in `config/SettingsTable.kt`. Backup, adb, the phone page and the account all read that table.
+- **The phone page** is one file, `assets/phone.html`, served by `SetupServer` and `PhoneApi`. It loads nothing from outside, and every sentence needs its Serbian one in the same file.
 
 ## Rules for the code
 - **Stable first, then fast.** The weakest TV has about 900 MB of memory. Measure on a real TV.
@@ -51,6 +68,13 @@ Nothing heavy on the laptop (8 GB): no Android Studio, no emulator, no local Gra
 - Release: merge to `master`, then push a tag `v0.8.14`. The workflow builds, signs and publishes; write short release notes with `gh release edit`.
 - TVs update by themselves to a **higher version number**. A test build of 0.8.14 does not update to the released 0.8.14.
 - Scripts that run on the laptop need a timeout and must end. Never name one like a Python module (`copy.py` once started 1,600 processes and filled the memory).
+
+## Tests
+- App: `./gradlew :app:testDebugUnitTest`, one class with `--tests "app.thelauncher.profile.ProfilesTest"`. Only on GitHub, and `release.yml` always runs all of them.
+- **A pull request only builds, it runs no tests.** They run with a test build or a tag, beside the build: a red test does not stop a release. Look at the Tests job before tagging.
+- Some tests read the source code: a setting, file or preference without an owner, or an unused setting, fails them.
+- Account server: `node --test` in `account-worker/` runs on the laptop. One test: `--test-name-pattern="code"`.
+- After bigger UI changes, run `baseline-profile.yml` on the branch. It commits the new profile itself.
 
 ## On the TVs
 - Everything must be reversible. Put back every setting you change for a test.
