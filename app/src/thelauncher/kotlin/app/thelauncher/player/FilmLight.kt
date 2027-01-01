@@ -146,16 +146,17 @@ internal fun BoxScope.BeforeFilm(session: PlayerSession?, ui: PlayerUi, calm: Bo
 	var high by remember { mutableFloatStateOf(0f) }
 	val looking = session == null || session.linking
 	val loaded = session?.loaded ?: 0f
-	LaunchedEffect(looking, loaded, calm) { if (calm) high = 1f else if (!looking && loaded > high) high = loaded }
+	val offline = ui.offline || session?.offline == true
+	LaunchedEffect(looking, loaded, calm, offline) { if (calm) high = 1f else if (!looking && !offline && loaded > high) high = loaded }
 	val light = rising(high, null)
-	val begun = calm || !looking || high > 0f
+	// Without internet nothing rises and nothing breathes.
+	val begun = calm || !looking || offline || high > 0f
 	val dim = breath(begun)
 	Box(Modifier.align(Alignment.TopCenter).height(325.dp), contentAlignment = Alignment.BottomCenter) { Logo(ui, { light.value }, { dim.value }, 1f) }
 
 	var late by remember { mutableStateOf(false) }
 	var minute by remember { mutableStateOf(false) }
 	LaunchedEffect(Unit) { delay(10_000); late = true; delay(50_000); minute = true }
-	val offline = ui.offline || session?.offline == true
 	val text = when {
 		calm -> null
 		offline -> L10n.tr(if (ui.series) R.string.offline_episode else R.string.offline_film)
@@ -222,7 +223,7 @@ internal fun BoxScope.FilmStops(session: PlayerSession, ui: PlayerUi, keepPlace:
 			minute = false
 		}
 	}
-	LaunchedEffect(session.loaded, on, waits) { if (waits || on) high = maxOf(high, session.loaded) }
+	LaunchedEffect(session.loaded, session.offline, on, waits) { if ((waits || on) && !session.offline) high = maxOf(high, session.loaded) }
 	if (waits && session.slowLine && !slow) slow = true
 	AnimatedVisibility(on, enter = fadeIn(tween(500, easing = LauncherMotion.EaseOut)), exit = fadeOut(tween(330, easing = LauncherMotion.EaseOut))) {
 		Box(Modifier.fillMaxSize().background(LauncherColors.Black.copy(alpha = 0.6f))) {
