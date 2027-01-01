@@ -37,3 +37,14 @@ jobs:
           cache-read-only: false
       - name: Compile and run tests
         run: ./gradlew :app:testDebugUnitTest --build-cache
+      - name: Draw the screens (trial)
+        run: ./gradlew :app:testDebugUnitTest -Pscreens --build-cache --stacktrace
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: screens
+          retention-days: 7
+          path: |
+            app/build/screens/
+            app/build/reports/tests/
