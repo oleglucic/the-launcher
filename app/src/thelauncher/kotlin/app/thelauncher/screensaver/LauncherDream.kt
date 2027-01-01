@@ -15,7 +15,6 @@ import android.text.TextUtils
 import android.os.SystemClock
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.service.dreams.DreamService
 import android.util.TypedValue
 import android.view.Gravity
@@ -38,7 +37,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import nl.ndat.tvlauncher.R
@@ -70,9 +68,12 @@ class LauncherDream : DreamService() {
 	private lateinit var content: View
 	private lateinit var photo: ImageView
 	private lateinit var music: FrameLayout
-	private lateinit var glows: MusicGlows
+	private lateinit var sky: SongSky
 	/** Everything written; moves together against burn-in. */
 	private lateinit var lines: FrameLayout
+	/** What was taken, left, and the time, right: between two songs only the left one is out of sight. */
+	private lateinit var left: FrameLayout
+	private lateinit var right: FrameLayout
 	private lateinit var caption: TextView
 	private lateinit var credit: TextView
 	private lateinit var clock: View
@@ -125,6 +126,7 @@ class LauncherDream : DreamService() {
 		scope.coroutineContext[Job]?.children?.forEach { it.cancel() }
 		app.thelauncher.update.QuietInstall.dreaming = false
 		NextPhoto.letGo(applicationContext)
+		sky.clear()
 		super.onDreamingStopped()
 	}
 
@@ -187,6 +189,7 @@ class LauncherDream : DreamService() {
 	/** The photo rises. Returns when it's up. */
 	private suspend fun show(next: ReadySlide) {
 		slide = next.slide
+		room(CLOCK_CORNER)
 		photo.scaleX = 1f; photo.scaleY = 1f
 		if (!calm) photo.animate().scaleX(ZOOM).scaleY(ZOOM).setInterpolator(LinearInterpolator()).setDuration(RISE_MS + slideMs + SET_MS).start()
 		caption.text = next.caption
@@ -238,12 +241,15 @@ class LauncherDream : DreamService() {
 
 	/** Against burn-in: everything written moves together, only while nobody sees it. */
 	private fun shift() {
-		lines.translationX = (-10..10).random() * density
-		lines.translationY = (-10..10).random() * density
+		moveX = (-10..10).random() * density
+		moveY = (-10..10).random() * density
+		for (side in listOf(left, right)) { side.animate().cancel(); side.translationX = moveX; side.translationY = moveY }
 		shiftedAt = SystemClock.elapsedRealtime()
 	}
 
 	private var shiftedAt = 0L
+	private var moveX = 0f
+	private var moveY = 0f
 
 	/** Place, credit and date for some seconds, then setl opposite the time. */
 	private suspend fun bringWords(after: Long) {
@@ -279,12 +285,26 @@ class LauncherDream : DreamService() {
 	private var shownTrack: String? = null
 	private var shownQuality = 0
 	private var coverJob: Job? = null
+	/** The colours of [shownTrack], and whose light is on the sky. */
+	private var wears: List<Int>? = null
+	private var onSky: String? = null
+	/** When the last song was skipped, and whether the one on the sky was. */
+	private var skippedAt = 0L
+	private var skipped = false
+
+	/** How far the light has risen, and where in the song it stands. */
+	private var up = 0f
+	private var at = 0.5f
+	private var glideFrom = 0f
+	private var glideSince = 0L
+	private var mixSince = 0L
+	private var skyX = 0f
+	private var skyY = 0f
+	private var placedAt = 0L
 
 	private suspend fun followMusic() {
 		MediaSessions(applicationContext).state()
 			.map { (it as? NowPlaying.Music)?.takeIf { m -> m.playing } }
-			// Also when only the cover changes: Spotify often sends the picture after the title.
-			.distinctUntilChanged { a, b -> a?.title == b?.title && a?.artist == b?.artist && (a?.art == null) == (b?.art == null) && a?.artUri == b?.artUri }
 			.collect { m ->
 				if (m == null) {
 					shownTrack = null
@@ -292,58 +312,207 @@ class LauncherDream : DreamService() {
 					if (!musicOn) return@collect
 					musicOn = false
 					stage?.cancel()
-					stage = scope.launch {
-						sets()
-						music.visibility = View.GONE
-						glows.clear()
-						runSlideshow()
-					}
-				} else {
-					val track = app.thelauncher.media.CoverArt.key(m.title, m.artist)
-					val newTrack = track != shownTrack
-					shownTrack = track
-					if (!musicOn) {
-						musicOn = true
-						stage?.cancel()
-						NextPhoto.letGo(applicationContext)
-						// The photo sets, the music rises.
-						stage = scope.launch {
-							sets()
-							delay(DARK_MS)
-							music.visibility = View.VISIBLE
-							song?.let(::write)
-							listOf(caption to 1f, credit to SOFT, date to SOFT).forEach { (view, alpha) -> view.alpha = alpha }
-							rises()
-						}
-					}
-					// Glows from the best cover we can find; redone if a better one turns up for the same song.
-					coverJob?.cancel()
-					if (newTrack) shownQuality = -1
-					coverJob = scope.launch {
-						val cover = app.thelauncher.media.CoverArt.resolve(applicationContext, m)
-						val quality = if (cover.bitmap == null) 0 else if (cover.source == "session_small") 1 else 2
-						if (quality > shownQuality) {
-							if (shownQuality >= 0) Diagnostics.count("glows_art_late")
-							glows.show(cover.bitmap, seed = track)
-							shownQuality = quality
-						}
-					}
-					song = m
-					// The song text fades over to the new one. Before the light is there, the stage writes it.
-					if (newTrack && music.visibility == View.VISIBLE) {
-						val move = SystemClock.elapsedRealtime() - shiftedAt > 10 * 60_000L
-						val fading = if (move) listOf(lines) else listOf(caption, credit)
-						fading.forEach { it.animate().alpha(0f).setStartDelay(0).setDuration(MUSIC_TEXT_MS).start() }
-						scope.launch {
-							delay(MUSIC_TEXT_MS)
-							// Meanwhile the music may have stopped, and the words be a photo's.
-							if (move) shift()
-							if (musicOn) song?.let(::write)
-							fading.forEach { it.animate().alpha(if (it === credit) SOFT else 1f).setStartDelay(0).setDuration(MUSIC_TEXT_MS).start() }
-						}
-					}
+					stage = scope.launch { musicLeaves(); runSlideshow() }
+					return@collect
 				}
+				val track = app.thelauncher.media.CoverArt.key(m.title, m.artist)
+				val before = song
+				val newTrack = track != shownTrack
+				if (newTrack && shownTrack != null && before != null) {
+					// Long before its end: somebody has skipped it.
+					skipped = before.durationMs > 0 && before.durationMs - before.positionNow() > SET_MS + JUMP_MS
+					if (skipped) { skippedAt = SystemClock.elapsedRealtime(); Diagnostics.count("music_skip") }
+				}
+				shownTrack = track
+				song = m
+				// Spotify often sends the picture after the title.
+				if (newTrack || (before?.art == null) != (m.art == null) || before?.artUri != m.artUri) findColors(m, track, newTrack)
+				if (!musicOn) {
+					musicOn = true
+					skipped = false
+					stage?.cancel()
+					NextPhoto.letGo(applicationContext)
+					stage = scope.launch { musicComes(); days() }
+				} else if (newTrack && music.visibility == View.VISIBLE) words = scope.launch { rename(move = true) }
 			}
+	}
+
+	/** Colours from the best cover there is; better ones may turn up for the same song. */
+	private fun findColors(m: NowPlaying.Music, track: String, newTrack: Boolean) {
+		coverJob?.cancel()
+		if (newTrack) { shownQuality = -1; wears = null }
+		coverJob = scope.launch {
+			val cover = app.thelauncher.media.CoverArt.resolve(applicationContext, m)
+			val quality = if (cover.bitmap == null) 0 else if (cover.source == "session_small") 1 else 2
+			if (quality <= shownQuality) return@launch
+			val picture = cover.bitmap
+			val own = kotlinx.coroutines.withContext(Dispatchers.Default) { picture?.let { runCatching { SongColors.coverColors(it) }.getOrNull() }.orEmpty() }
+			Diagnostics.count(if (own.isNotEmpty()) "music_light_cover" else "music_light_made_up")
+			shownQuality = quality
+			wears = SongPath.wear(own.ifEmpty { SongColors.seeded(track) })
+			// Its light is up already: the new ones take over in the same place.
+			if (onSky == track && sky.wear(wears!!)) { Diagnostics.count("music_cover_late"); mixSince = SystemClock.elapsedRealtime() }
+		}
+	}
+
+	/** The photo sets. Then the sky, still black, is under the words instead of the dark. */
+	private suspend fun musicComes() {
+		sets()
+		up = 0f
+		onSky = null
+		sky.clear()
+		skyX = moveX / density
+		skyY = moveY / density
+		room(SONG_CORNER)
+		music.visibility = View.VISIBLE
+		clock.alpha = 0f
+		song?.let(::write)
+		lift(true)
+		words = scope.launch { listOf(caption to 1f, credit to SOFT, clock to CLOCK, date to SOFT).forEach { (view, alpha) -> view.animate().alpha(alpha).setStartDelay(0).setDuration(MUSIC_TEXT_MS).start() } }
+		Diagnostics.count("music_screensaver")
+	}
+
+	/** The light sets, then the words leave, and the dark is where it was. */
+	private suspend fun musicLeaves() {
+		words = null
+		// Over before it was there: the photo was still setting.
+		if (music.visibility != View.VISIBLE) { sets(); return }
+		val time = scope.launch {
+			if (!calm) delay(SET_MS - MUSIC_TEXT_MS)
+			listOf(caption, credit, clock, date).forEach { it.animate().alpha(0f).setStartDelay(0).setDuration(if (calm) CALM_MS else MUSIC_TEXT_MS).start() }
+		}
+		turn(0f, SET_MS) { true }
+		time.join()
+		delay(MUSIC_TEXT_MS / 6)
+		lift(false)
+		music.visibility = View.GONE
+		sky.clear()
+		onSky = null
+		light = false
+		sets()
+		clock.alpha = CLOCK
+	}
+
+	/** Takes the dark away, or lays it over everything, in one step: only while all is black anyway. */
+	private fun lift(away: Boolean) {
+		dark.animate().cancel()
+		if (calm) dark.alpha = if (away) 0f else 1f else dark.translationY = if (away) -dark.height.toFloat() else 0f
+		light = away
+	}
+
+	private fun remaining(): Long = song?.let { if (it.durationMs > 0) it.durationMs - it.positionNow() else Long.MAX_VALUE } ?: Long.MAX_VALUE
+
+	/** One song after the other: its light rises, goes over the sky and sets. */
+	private suspend fun days() {
+		var memoryAt = 0L
+		while (true) {
+			delay(DARK_MS)
+			// Somebody is still looking for a song: only the one they stay with rises. Nor one that is as good as over.
+			while (SystemClock.elapsedRealtime() - skippedAt < SKIP_MS || remaining() < SET_MS + RISE_MS) delay(STEP_MS)
+			withTimeoutOrNull(COVER_MS) { while (wears == null) delay(50) }
+			val mine = shownTrack ?: return
+			skipped = false
+			sky.clear()
+			sky.wear(wears ?: SongPath.wear(SongColors.seeded(mine)))
+			mixSince = 0
+			onSky = mine
+			glideSince = 0
+			at = live()
+			placedAt = SystemClock.elapsedRealtime()
+			skyX = moveX / density
+			skyY = moveY / density
+			if (song?.durationMs == 0L) Diagnostics.count("music_no_length")
+			fun stays() = shownTrack == mine && remaining() > SET_MS
+			turn(1f, RISE_MS) { stays() }
+			while (stays()) {
+				step()
+				val now = SystemClock.elapsedRealtime()
+				if (now - shiftedAt > MOVE_MS) words = scope.launch { rename(move = true) }
+				if (now > memoryAt) { memoryAt = now + 5 * 60_000; Diagnostics.sample(applicationContext, "music_memory_pss_kb") }
+				if (gliding()) frame() else delay(STEP_MS)
+			}
+			turn(0f, if (skipped) SKIP_MS else SET_MS) { true }
+			onSky = null
+			// It set before its end. The same one again is a new day too, or somebody went back in it.
+			while (shownTrack == mine && remaining() < SET_MS + RISE_MS) delay(STEP_MS)
+		}
+	}
+
+	private fun live(): Float = song?.let { SongPath.share(it.positionNow(), it.durationMs) } ?: 0.5f
+
+	private fun gliding(): Boolean = glideSince > 0 || mixSince > 0 || skyX != moveX / density || skyY != moveY / density
+
+	/** The light to where the song is now. */
+	private fun step() {
+		val now = SystemClock.elapsedRealtime()
+		val to = live()
+		val length = song?.durationMs?.takeIf { it > 0 }
+		if (calm) {
+			// Once a minute, or at once after a jump.
+			if (now - placedAt > 60_000 || length == null || kotlin.math.abs(to - at) * length > 60_000 + JUMP_MS) { at = to; placedAt = now }
+		} else {
+			if (glideSince == 0L && kotlin.math.abs(to - at) * (length ?: 10_000_000L) > JUMP_MS) { glideFrom = at; glideSince = now; Diagnostics.count("music_jump") }
+			if (glideSince > 0) {
+				val t = (now - glideSince) / GLIDE_MS.toFloat()
+				at = glideFrom + (to - glideFrom) * SongPath.ease(t)
+				if (t >= 1f) glideSince = 0
+			} else at = to
+		}
+		if (mixSince > 0) { val t = (now - mixSince) / GLIDE_MS.toFloat(); sky.mix(SongPath.ease(t)); if (t >= 1f) mixSince = 0 }
+		skyX = near(skyX, moveX / density)
+		skyY = near(skyY, moveY / density)
+		sky.move(at, up, skyX, skyY, sinks = !calm)
+	}
+
+	/** At most 5 dp a second: nobody sees it go. */
+	private fun near(from: Float, to: Float): Float = if (calm) to else from + (to - from).coerceIn(-0.1f, 0.1f)
+
+	/** Rises or sets, picture by picture, as long as [while_] holds. It counts for itself: Android's animators only jump without animations. */
+	private suspend fun turn(to: Float, ms: Long, while_: () -> Boolean) {
+		val from = up
+		val length = if (calm) CALM_MS else ms
+		val began = SystemClock.elapsedRealtime()
+		var frames = 0
+		while (up != to && while_()) {
+			frame()
+			frames++
+			val t = (SystemClock.elapsedRealtime() - began) / length.toFloat()
+			up = if (t >= 1f) to else from + (to - from) * SongPath.ease(t)
+			step()
+		}
+		val took = SystemClock.elapsedRealtime() - began
+		if (took > 1_000) Diagnostics.gauge("music_turn_fps", frames * 1_000L / took)
+	}
+
+	private suspend fun frame() = kotlinx.coroutines.suspendCancellableCoroutine<Unit> { c ->
+		val callback = android.view.Choreographer.FrameCallback { if (c.isActive) c.resumeWith(Result.success(Unit)) }
+		android.view.Choreographer.getInstance().postFrameCallback(callback)
+		c.invokeOnCancellation { android.view.Choreographer.getInstance().removeFrameCallback(callback) }
+	}
+
+	/** The song's name leaves and the new one comes. Time and date stay; with [move] they glide to another place. */
+	private suspend fun rename(move: Boolean) {
+		listOf(caption, credit).forEach { it.animate().alpha(0f).setStartDelay(0).setDuration(MUSIC_TEXT_MS).start() }
+		// Skipped again in the meantime: the time and date, too, must be there.
+		clock.animate().alpha(CLOCK).setStartDelay(0).setDuration(MUSIC_TEXT_MS).start()
+		date.animate().alpha(SOFT).setStartDelay(0).setDuration(MUSIC_TEXT_MS).start()
+		delay(MUSIC_TEXT_MS)
+		if (move) {
+			moveX = (-10..10).random() * density
+			moveY = (-10..10).random() * density
+			shiftedAt = SystemClock.elapsedRealtime()
+			left.translationX = moveX
+			left.translationY = moveY
+			right.animate().translationX(moveX).translationY(moveY).setInterpolator(AccelerateDecelerateInterpolator()).setDuration(CLOCK_GLIDE_MS).start()
+		}
+		song?.let(::write)
+		listOf(caption to 1f, credit to SOFT).forEach { (view, alpha) -> view.animate().alpha(alpha).setStartDelay(0).setDuration(MUSIC_TEXT_MS).start() }
+	}
+
+	/** Kept free for the time and date. */
+	private fun room(corner: Float) = listOf(caption, credit).forEach { view ->
+		val wanted = ((MARGIN + corner) * density).toInt()
+		(view.layoutParams as FrameLayout.LayoutParams).let { if (it.rightMargin != wanted) { it.rightMargin = wanted; view.layoutParams = it } }
 	}
 
 	private var song: NowPlaying.Music? = null
@@ -381,25 +550,27 @@ class LauncherDream : DreamService() {
 		photo = ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
 		root.addView(photo, MATCH_PARENT, MATCH_PARENT)
 
-		// Music: the cover's colours as slow glows on black (no cover).
+		// Music: the song's own day, in the colours of its cover (no cover).
 		music = FrameLayout(ctx).apply { setBackgroundColor(Color.BLACK); visibility = View.GONE }
-		glows = MusicGlows(music)
-		// A soft shade behind what's written; the photos have it in them.
-		music.addView(View(ctx).apply { background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, NextPhoto.SHADE) }, MATCH_PARENT, MATCH_PARENT)
+		sky = SongSky(music)
 		root.addView(music, MATCH_PARENT, MATCH_PARENT)
 
 		lines = FrameLayout(ctx)
 		caption = TextView(ctx).written(20f, 0f, true, UPPER).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
 		credit = TextView(ctx).written(13f, 0f, false, LOWER).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
-		clock = TextClock(ctx).apply { format12Hour = "h:mm"; format24Hour = "HH:mm" }.written(30f, 0.9f, true, UPPER)
+		clock = TextClock(ctx).apply { format12Hour = "h:mm"; format24Hour = "HH:mm" }.written(30f, CLOCK, true, UPPER)
 		// Date drawn by us (TextClock always uses the system's script): Serbian TVs get Latin.
 		date = TextView(ctx).written(13f, 0f, false, LOWER).apply { text = dateText() }
 		word = ImageView(ctx).apply { setImageResource(R.drawable.setl_wordmark); adjustViewBounds = true; alpha = 0f }
-		lines.addView(caption, place(Gravity.START, wide = true))
-		lines.addView(credit, place(Gravity.START, wide = true))
-		lines.addView(clock, place(Gravity.END))
-		lines.addView(date, place(Gravity.END))
-		lines.addView(word, place(Gravity.START).apply { height = dp(WORD_HIGH); width = dp(WORD_HIGH * 159.2f / 73.1f); bottomMargin = dp(540f - UPPER - SINK) })
+		left = FrameLayout(ctx)
+		right = FrameLayout(ctx)
+		lines.addView(left, MATCH_PARENT, MATCH_PARENT)
+		lines.addView(right, MATCH_PARENT, MATCH_PARENT)
+		left.addView(caption, place(Gravity.START, wide = true))
+		left.addView(credit, place(Gravity.START, wide = true))
+		right.addView(clock, place(Gravity.END))
+		right.addView(date, place(Gravity.END))
+		left.addView(word, place(Gravity.START).apply { height = dp(WORD_HIGH); width = dp(WORD_HIGH * 159.2f / 73.1f); bottomMargin = dp(540f - UPPER - SINK) })
 		root.addView(lines, MATCH_PARENT, MATCH_PARENT)
 
 		val edge = (screen.height() * EDGE).toInt()
@@ -425,6 +596,18 @@ class LauncherDream : DreamService() {
 		/** So long the first photo may take before the time stands there alone. */
 		const val FIRST_MS = 6_000L
 		const val MUSIC_TEXT_MS = 600L
+		/** A song that was skipped sets quicker, and the next one waits until nobody has skipped for this long. */
+		const val SKIP_MS = 700L
+		const val GLIDE_MS = 1_500L
+		const val CLOCK_GLIDE_MS = 2_000L
+		const val CALM_MS = 400L
+		/** The light is soft and moves 3 to 4 dp a second: ten steps a second are enough. */
+		const val STEP_MS = 100L
+		const val MOVE_MS = 10 * 60_000L
+		/** A jump inside the song, not the small corrections players send. */
+		const val JUMP_MS = 3_000L
+		/** So long the cover may take before the light rises in made-up colours. */
+		const val COVER_MS = 700L
 		const val EXIT_MS = 500L
 
 		// In dp, of a screen 540 high.
@@ -436,6 +619,8 @@ class LauncherDream : DreamService() {
 		const val WORD_HIGH = 21f
 		/** Room kept free for the time and date. */
 		const val CLOCK_CORNER = 200f
+		const val SONG_CORNER = 189f
+		const val CLOCK = 0.9f
 		const val SOFT = 0.75f
 		const val WORD = 0.72f
 	}

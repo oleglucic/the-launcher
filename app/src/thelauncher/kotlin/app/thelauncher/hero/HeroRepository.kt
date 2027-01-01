@@ -473,7 +473,7 @@ class HeroRepository(context: Context) {
 
 	companion object {
 		private const val TMDB = "https://api.themoviedb.org/3"
-		private const val ART_VERSION = 5 // 3: Serbian metadata + translated descriptions; 4: watch providers; 5: PNG-only logos
+		private const val ART_VERSION = 6 // 3: Serbian metadata + translated descriptions; 4: watch providers; 5: PNG-only logos; 6: SVG logos first
 		private const val CATALOG_TTL_MS = 6 * 60 * 60 * 1000L
 		private const val TMDB_TTL_MS = 30L * 24 * 60 * 60 * 1000
 		private const val SHOWN = 10

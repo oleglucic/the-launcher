@@ -141,6 +141,13 @@ class PlayerSession(
 	var lighter by mutableIntStateOf(0)
 		private set
 
+	/** The link is on its way: nothing of this version can play yet. */
+	var linking by mutableStateOf(false)
+		private set
+	/** It waits, and there has been no internet for two seconds. */
+	var offline by mutableStateOf(false)
+		private set
+
 	/** False while another app covers us: a decoder lost then says nothing about the stream. */
 	var inFront = true
 
@@ -150,6 +157,11 @@ class PlayerSession(
 	val abilities = scope.async(Dispatchers.Default) { runCatching { TvAbilities.read(context) }.getOrNull() }
 	private var opening: Job? = null
 	private var offlineSince = 0L
+	private var goneSince = 0L
+	/** How often it looked in vain whether the internet is back: each time it waits longer. */
+	private var looks = 0
+	/** Tries of the same version on a line that hardly carries anything. */
+	private var again = 0
 	/** A film played while Android said "no internet" (its check is blocked on some networks): don't believe it. */
 	private var worksUnchecked = false
 	private var droppedFrames = 0
@@ -168,8 +180,6 @@ class PlayerSession(
 	private val stalls = ArrayDeque<Long>()
 	private val meter = LineMeter()
 	private var load: FilmLoad? = null
-	/** The link is on its way: nothing of this version can play yet. */
-	private var linking = false
 	/** Stops of this version since it began, on a line that is too slow for it. */
 	private var slowStops = 0
 	private var easing = false
@@ -581,6 +591,18 @@ class PlayerSession(
 		if (network && !retried) {
 			retried = true
 			open(p)
+		} else if (network && (slowLine || opened && index + 1 >= streams.size) && again < AGAIN) {
+			// The screen has said that the film goes on by itself: no giving up because of the line.
+			again++
+			Diagnostics.count("player_again")
+			buffering = true
+			linking = true
+			bufferingSince = 0
+			opening?.cancel()
+			opening = scope.launch {
+				kotlinx.coroutines.delay((again * 5_000L).coerceAtMost(LOOK_MS))
+				if (player === p) open(p)
+			}
 		} else {
 			next(reason)
 		}
@@ -711,18 +733,22 @@ class PlayerSession(
 				}
 			}
 			considerHeir(p, now)
+			val gone = (buffering || reconnecting) && !online()
+			if (!gone) goneSince = 0 else if (goneSince == 0L) goneSince = now
+			offline = gone && now - goneSince >= 2_000
 			if (reconnecting) {
 				if (online()) {
 					reconnecting = false
 					offlineSince = 0
+					looks = 0
 					open(p)
-				} else if (connected() && now - openedAt > if (now - offlineSince > OFFLINE_MS) 60_000 else 10_000) {
+				} else if (connected() && now - openedAt > ((looks + 1) * 10_000L).coerceAtMost(LOOK_MS)) {
+					looks++
 					open(p) // Android's check can be wrong: see for ourselves
 				}
 			}
 			if (p.playbackState == Player.STATE_BUFFERING && !linking) {
-				val wanted = load?.let { if (it.startMs > 0) it.startMs else it.patienceMs }?.takeIf { it > 0 } ?: FilmLoad.USUAL_MS
-				loaded = (p.totalBufferedDuration.toFloat() / wanted).coerceIn(0f, 1f)
+				loaded = load?.share(p.totalBufferedDuration, first = !firstFrame) ?: 0f
 				if (now - bufferingSince > 2_000 && SlowLine.tooSlow(need(stream), meter.mbit)) slowLine = true
 			}
 			if (p.playbackState == Player.STATE_BUFFERING && p.playWhenReady && bufferingSince > 0 && !linking) {
@@ -788,12 +814,14 @@ class PlayerSession(
 				jumpedAt = 0
 				slowLine = false
 				load?.startMs = 0
+				loaded = 1f
 			}
 			if (state != Player.STATE_BUFFERING) {
 				bufferingSince = 0
 				return
 			}
 			bufferingSince = now
+			loaded = 0f
 			if (!firstFrame || now - lastSeekAt < 3_000 || tookOverAt > 0 && now - tookOverAt < 3_000) return
 			Diagnostics.count("player_rebuffer")
 			stalls += now
@@ -847,10 +875,13 @@ class PlayerSession(
 			// A clip that says "not ready", not the film: the loading screen stays until the film is there.
 			if (duration in 1 until (streams.getOrNull(index)?.shortestMs ?: 0)) return
 			firstFrame = true
+			again = 0
+			looks = 0
 			// The picture came while it was still loading: from here on the time for a stop counts, not the time since the start.
 			if (bufferingSince > 0) bufferingSince = SystemClock.elapsedRealtime()
+			// Who hasn't seen the better picture doesn't miss it.
+			if (easing) { easing = false; if (opened) lighter = stream?.height ?: 0 }
 			opened = true
-			if (easing) { easing = false; lighter = stream?.height ?: 0 }
 			if (firstOpenedAt == 0L) firstOpenedAt = SystemClock.elapsedRealtime()
 			if (!online()) worksUnchecked = true
 			reconnecting = false
@@ -893,8 +924,9 @@ class PlayerSession(
 		const val MAX_STALLS = 4
 		/** A link can need TorBox to add the release first. */
 		const val LINK_MS = 15_000L
-		/** Without internet for so long: look less often, but never give up while the player is open. */
-		const val OFFLINE_MS = 120_000L
+		/** It looks for the internet less and less often, at least this often, and never gives up while the player is open. */
+		const val LOOK_MS = 60_000L
+		const val AGAIN = 20
 		const val SAMPLE_MS = 300_000L
 		/** About 2 s of a 24 fps film. */
 		const val MAX_DROPPED = 48

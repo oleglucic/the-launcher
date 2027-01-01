@@ -48,17 +48,26 @@ internal class Heir(val player: ExoPlayer, val stream: Stream, val address: Stri
  */
 @OptIn(UnstableApi::class)
 internal class FilmLoad private constructor(private val store: DefaultAllocator, private val bytes: Int, private val besideBytes: Int, maxMs: Int, @Volatile var beside: Boolean) : DefaultLoadControl(
-	store, maxMs / 2, maxMs / 2, maxMs, maxMs, 1_500, 1_500, USUAL_MS.toInt(), USUAL_MS.toInt(), bytes, false, false, 0, false,
+	store, maxMs / 2, maxMs / 2, maxMs, maxMs, FIRST_MS.toInt(), FIRST_MS.toInt(), USUAL_MS.toInt(), USUAL_MS.toInt(), bytes, false, false, 0, false,
 ) {
 	/** On a slow line: this much film, in ms, before it goes on after a stop. 0: the usual. */
 	@Volatile var patienceMs = 0L
 	/** The same before its first picture, for a version that was changed to because of the line. */
 	@Volatile var startMs = 0L
 
+	private val enough = bytes / 10 * 8
+
+	/** How much of what it needs before it goes on is there, 0 to 1. [first]: before its first picture. */
+	fun share(bufferedMs: Long, first: Boolean): Float {
+		val own = if (first) startMs else patienceMs
+		val wanted = if (own > 0) own else if (first) FIRST_MS else USUAL_MS
+		return maxOf(bufferedMs.toFloat() / wanted, if (own > 0) store.totalBytesAllocated.toFloat() / enough else 0f).coerceIn(0f, 1f)
+	}
+
 	override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean {
 		val wanted = if (parameters.rebuffering) patienceMs else startMs
 		// Never more than fits: then it would wait for ever.
-		if (wanted > 0 && parameters.bufferedDurationUs < wanted * 1_000 && store.totalBytesAllocated < bytes / 10 * 8) return false
+		if (wanted > 0 && parameters.bufferedDurationUs < wanted * 1_000 && store.totalBytesAllocated < enough) return false
 		return super.shouldStartPlayback(parameters)
 	}
 
@@ -71,6 +80,8 @@ internal class FilmLoad private constructor(private val store: DefaultAllocator,
 		private const val BESIDE_US = 8_000_000L
 		/** Before it goes on after a stop, on a line that is fast enough. */
 		const val USUAL_MS = 4_000L
+		/** Before the first picture. */
+		const val FIRST_MS = 1_500L
 		fun of(bytes: Int, maxMs: Int, beside: Boolean) = FilmLoad(DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE), bytes, bytes / 3, maxMs, beside)
 	}
 }

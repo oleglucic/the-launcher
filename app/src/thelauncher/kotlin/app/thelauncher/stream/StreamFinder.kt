@@ -295,6 +295,9 @@ class StreamFinder(context: Context, private val torBox: TorBox) {
 		return Found(if (torBox.signedIn) all.sortedBy { if (it.url != null) 1 else 0 } else all, found.unprepared, found.addonsAnswered, found.tv, found.complete)
 	}
 
+	/** What is known about the line by now, in Mbit/s. */
+	val line: Double? get() = knownSpeed()
+
 	/** The last reading, also from before a restart: good enough to choose by, so nobody waits for a new one. */
 	private fun knownSpeed(): Double? = measured?.first
 		?: prefs.getFloat(KEY_SPEED, 0f).toDouble().takeIf { it > 0 && System.currentTimeMillis() - prefs.getLong(KEY_SPEED_AT, 0) < SPEED_KEEP_MS }

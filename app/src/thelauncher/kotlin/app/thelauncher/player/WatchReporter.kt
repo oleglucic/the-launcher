@@ -54,6 +54,11 @@ class WatchReporter(
 		if (active) save()
 	}
 
+	/** The screen is about to say that the place is kept: then it is, also after a short look. */
+	fun promise() {
+		if (duration > 0 && position > 0) save()
+	}
+
 	/** Leaving the player, or going on to the next episode. */
 	fun stopped() {
 		if (!active) return

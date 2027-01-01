@@ -24,7 +24,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import android.graphics.Typeface
@@ -34,9 +33,6 @@ import android.view.accessibility.CaptioningManager
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -134,6 +130,8 @@ interface PlayerActions {
 	fun next()
 	fun skip()
 	fun goodNight()
+	/** The screen is about to say that the place is kept. */
+	fun keepPlace()
 }
 
 @OptIn(UnstableApi::class)
@@ -185,6 +183,9 @@ fun PlayerScreen(session: PlayerSession?, subtitles: PlayerSubtitles?, ui: Playe
 			val surface = (view?.videoSurfaceView as? android.view.SurfaceView)?.holder?.surface ?: return@LaunchedEffect
 			runCatching { surface.setFrameRate(rate, android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE, android.view.Surface.CHANGE_FRAME_RATE_ALWAYS) }
 		}
+		FindLogo(ui)
+		// Over the picture, under the subtitles and the controls.
+		if (session != null && message == null) FilmStops(session, ui, actions::keepPlace)
 		if (session != null && subtitles?.shown != null && !subtitles.tvLook) {
 			LaunchedEffect(session, subtitles, subtitles.shown) { while (true) delay(subtitles.follow(session.position)) }
 		}
@@ -213,7 +214,7 @@ fun PlayerScreen(session: PlayerSession?, subtitles: PlayerSubtitles?, ui: Playe
 		val problem = message ?: if (session?.failed == true) L10n.tr(R.string.player_failed_retry) else null
 		// The film's picture and logo until the film itself is there; both stay behind a message.
 		AnimatedVisibility(session?.opened != true || problem != null, enter = fadeIn(tween(200)), exit = fadeOut(tween(700))) {
-			Loading(ui, calm = problem != null)
+			Loading(session, ui, calm = problem != null)
 		}
 		val getting = ui.getting
 		if (problem != null && getting != null) { GettingReady(getting, problem); return@Box }
@@ -226,12 +227,6 @@ fun PlayerScreen(session: PlayerSession?, subtitles: PlayerSubtitles?, ui: Playe
 			return@Box
 		}
 		if (session == null) return@Box
-		if (session.opened && ui.seekTarget == null && session.buffering || session.reconnecting) {
-			Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-				Spinner(Modifier)
-				if (session.reconnecting) BasicText(L10n.tr(R.string.player_reconnecting), Modifier.padding(top = 14.dp), style = LauncherType.Button, color = { LauncherColors.TextPrimary })
-			}
-		}
 		if (!session.opened) return@Box
 		ui.evening?.let { EveningOver(it, actions); return@Box }
 		// Paused for a while, the line bends into the path of the sun. All of it follows from [day].
@@ -255,6 +250,7 @@ fun PlayerScreen(session: PlayerSession?, subtitles: PlayerSubtitles?, ui: Playe
 			compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
 		})
 		ContentWarning(session, ui)
+		SimplerPicture(session, ui)
 		ui.next?.let { if (ui.menu == null) NextCard(it, ui.countdown, Modifier.align(Alignment.BottomEnd).padding(end = LauncherSpacing.SafeHorizontal, bottom = if (ui.visible) 130.dp else LauncherSpacing.SafeVertical)) }
 		val offer = ui.skip.takeIf { ui.skipOffered && !ui.visible && !session.paused && ui.menu == null && ui.next == null }
 		var part by remember { mutableStateOf(offer) }
@@ -310,12 +306,12 @@ private fun SubtitleView.size(scale: Float) {
 	if (scale == 1f) setUserDefaultTextSize() else setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * scale)
 }
 
-/** The film's own picture, dark, with its logo breathing in the middle. Still when [calm]. */
+/** The film's own picture, dark, and its logo. */
 @Composable
-private fun Loading(ui: PlayerUi, calm: Boolean) {
+private fun Loading(session: PlayerSession?, ui: PlayerUi, calm: Boolean) {
 	val context = LocalContext.current
 	val item = ui.details?.item
-	Box(Modifier.fillMaxSize().background(LauncherColors.Black), contentAlignment = Alignment.Center) {
+	Box(Modifier.fillMaxSize().background(LauncherColors.Black)) {
 		if (item?.backdropUrl != null) AsyncImage(
 			model = ImageRequest.Builder(context).data(item.backdropUrl).size(960, 540).crossfade(300).build(),
 			imageLoader = Images.loader(context),
@@ -323,35 +319,7 @@ private fun Loading(ui: PlayerUi, calm: Boolean) {
 			contentScale = ContentScale.Crop,
 			modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.38f },
 		)
-		val breath = if (calm) null else rememberInfiniteTransition(label = "loading").animateFloat(
-			0f, 0f,
-			// In for four seconds, out for six: the pace of someone at rest.
-			infiniteRepeatable(keyframes {
-				durationMillis = 10_000
-				0f at 0 using LauncherMotion.EaseInOut
-				1f at 4_000 using LauncherMotion.EaseInOut
-				0f at 10_000
-			}),
-			label = "breath",
-		)
-		var noLogo by remember(item?.logoUrl) { mutableStateOf(item?.logoUrl == null) }
-		Box(
-			Modifier.graphicsLayer {
-				val b = breath?.value ?: 1f
-				alpha = 0.45f + 0.55f * b
-				scaleX = 1f + 0.03f * b
-				scaleY = scaleX
-			},
-		) {
-			if (!noLogo) AsyncImage(
-				model = ImageRequest.Builder(context).data(item?.logoUrl).size(500, 200).build(),
-				imageLoader = Images.loader(context),
-				contentDescription = item?.title,
-				contentScale = ContentScale.Fit,
-				onError = { noLogo = true },
-				modifier = Modifier.size(340.dp, 130.dp),
-			) else BasicText(ui.heading, Modifier.widthIn(max = 640.dp), style = LauncherType.HeroTitle.copy(textAlign = TextAlign.Center), maxLines = 2, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextPrimary })
-		}
+		BeforeFilm(session, ui, calm)
 	}
 }
 
@@ -499,12 +467,15 @@ private fun ContentWarning(session: PlayerSession, ui: PlayerUi) {
 	LaunchedEffect(session) {
 		delay(1_200) // the loading screen has gone
 		on = true
+		ui.ageNote = true
 		delay(7_000)
 		on = false
 		delay(600)
+		ui.ageNote = false
 		ui.warningsShown = true
 	}
 	AnimatedVisibility(on && !ui.visible, enter = fadeIn(tween(500)), exit = fadeOut(tween(500))) {
+		TopShade()
 		Row(Modifier.padding(start = LauncherSpacing.SafeHorizontal, top = LauncherSpacing.SafeVertical).height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
 			Box(Modifier.width(3.dp).fillMaxHeight().background(LauncherColors.White))
 			Column(Modifier.padding(start = 10.dp, top = 2.dp, bottom = 2.dp).widthIn(max = 420.dp)) {
@@ -811,17 +782,7 @@ private fun TrackRow(name: String, selected: Boolean, modifier: Modifier, badges
 	}
 }
 
-@Composable
-private fun Spinner(modifier: Modifier) {
-	val angle by rememberInfiniteTransition(label = "buffering").animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "angle")
-	Box(
-		modifier.size(40.dp).drawBehind {
-			drawArc(LauncherColors.White, angle, 270f, false, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
-		},
-	)
-}
-
-private fun clock(ms: Long): String {
+internal fun clock(ms: Long): String {
 	val s = ms / 1000
 	return if (s >= 3600) String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) else String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60)
 }

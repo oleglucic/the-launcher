@@ -76,6 +76,21 @@ class PlayerUi {
 	var countdown by mutableIntStateOf(0)
 	/** How far TorBox is with getting it ready, 0 to 1. */
 	var getting by mutableStateOf<Float?>(null)
+	/** An episode, not a film. */
+	var series by mutableStateOf(false)
+	/** The film's logo in white ([logoOf]: of which title); [noLogo]: there is none, its name stands there. */
+	var logo by mutableStateOf<app.thelauncher.images.WhiteLogo?>(null)
+	var noLogo by mutableStateOf(false)
+	var logoOf: String? = null
+	/** Nobody can be asked for the film: there's no internet. */
+	var offline by mutableStateOf(false)
+	/** The film has stopped by itself, and the screen shows it. */
+	var waits by mutableStateOf(false)
+	/** Said once in each film: why it stops, and why the picture is simpler. */
+	var reasonSaid by mutableStateOf(false)
+	var simplerSaid by mutableStateOf(false)
+	/** The age rating is on the picture. */
+	var ageNote by mutableStateOf(false)
 	/** A quiet evening's episode is over. */
 	var evening by mutableStateOf<Evening?>(null)
 }
@@ -153,6 +168,9 @@ class PlayerActivity : ComponentActivity() {
 		app.thelauncher.images.Images.trim()
 		app.thelauncher.hero.BackdropComposer.clear()
 		readIntent(savedInstanceState)
+		androidx.core.content.ContextCompat.registerReceiver(
+			this, dreams, android.content.IntentFilter(Intent.ACTION_DREAMING_STARTED).apply { addAction(Intent.ACTION_DREAMING_STOPPED) }, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+		)
 		onBackPressedDispatcher.addCallback(this) {
 			when {
 				ui.evening != null -> finish()
@@ -176,8 +194,9 @@ class PlayerActivity : ComponentActivity() {
 		setContent {
 			val now = session
 			// Screen stays on only while something plays or loads; paused, the screensaver may start.
-			LaunchedEffect(now, now?.playing, message) {
-				if (message == null && (now == null || now.playing)) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+			LaunchedEffect(now, now?.playing, now?.offline, message, ui.offline) {
+				val waitsForever = ui.offline || now?.offline == true
+				if (message == null && !waitsForever && (now == null || now.playing)) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 				else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 				keepVisible()
 				tellSystem()
@@ -209,6 +228,7 @@ class PlayerActivity : ComponentActivity() {
 		}
 		override fun goodNight() = this@PlayerActivity.goodNight()
 		override fun skip() = this@PlayerActivity.skip()
+		override fun keepPlace() { reporter?.promise() }
 	}
 
 	/** Late in the evening nothing starts by itself. */
@@ -244,6 +264,32 @@ class PlayerActivity : ComponentActivity() {
 			?: intent.getStringExtra(EXTRA_IMDB)?.takeIf { IMDB.matches(it) }?.let { HeroItem(id = it, type = if (season == null) "movie" else "series", title = intent.getStringExtra(EXTRA_TITLE).orEmpty()) }
 		ui.heading = item?.title ?: intent.getStringExtra(EXTRA_TITLE).orEmpty()
 		ui.details = item?.let { TitleDetails(it) }
+		ui.series = season != null || item?.type == "series"
+	}
+
+	/** The screensaver is over us. What played or was about to waits for someone to be back. */
+	private var dreaming = false
+	private var heldBack = false
+	private val dreams = object : android.content.BroadcastReceiver() {
+		override fun onReceive(context: Context, intent: Intent) {
+			dreaming = intent.action == Intent.ACTION_DREAMING_STARTED
+			if (dreaming) holdBack() else goOn()
+		}
+	}
+
+	private fun holdBack() {
+		val s = session ?: return
+		if (s.player == null || s.paused || s.ended) return
+		heldBack = true
+		Diagnostics.count("player_held_back")
+		s.setPlay(false)
+	}
+
+	private fun goOn() {
+		val s = session ?: return
+		if (!heldBack || dreaming || s.player == null) return
+		heldBack = false
+		s.setPlay(true)
 	}
 
 	/** Finds the streams and starts playing. */
@@ -268,7 +314,7 @@ class PlayerActivity : ComponentActivity() {
 						delay(5_000)
 						session?.offer(listOf(Stream(key = "better", release = Release.parse("Test.2020.1080p.DDP5.1.mkv")) { url }), whilePlaying = true)
 					}
-				} else open(positionMs, fraction)
+				} else openOnline(positionMs, fraction)
 			} catch (e: CancellationException) {
 				throw e
 			} catch (e: Exception) {
@@ -276,6 +322,26 @@ class PlayerActivity : ComponentActivity() {
 				Diagnostics.count("player_find_failed:" + ((e as? TorBoxException)?.code ?: e.javaClass.simpleName))
 				message = L10n.tr(R.string.player_failed)
 			}
+		}
+	}
+
+	/** Without internet nobody can be asked. The screen says that the film comes when it's back, so it does. */
+	private suspend fun openOnline(positionMs: Long, fraction: Float) {
+		var looks = 0
+		while (true) {
+			try {
+				open(positionMs, fraction)
+				// Only "nobody answered" has to do with the internet.
+				if (message != L10n.tr(R.string.player_failed) || Line.online(this)) { ui.offline = false; return }
+				message = null
+			} catch (e: java.io.IOException) {
+				if (Line.online(this)) { ui.offline = false; throw e }
+			}
+			if (!ui.offline) Diagnostics.count("player_find_offline")
+			ui.offline = true
+			// Android's check can be wrong: after a while it's tried all the same, less and less often.
+			val pause = (++looks * 10).coerceAtMost(60)
+			for (s in 1..pause) { delay(1_000); if (Line.online(this)) break }
 		}
 	}
 
@@ -372,6 +438,7 @@ class PlayerActivity : ComponentActivity() {
 		subtitles = texts
 		session = made
 		if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) made.start()
+		if (dreaming) holdBack()
 	}
 
 	/** Nothing can play at once: TorBox gets the best release ready, and this screen says how far it is. */
@@ -471,6 +538,12 @@ class PlayerActivity : ComponentActivity() {
 		subtitleChoice = subtitles?.choice
 		subtitles = null
 		title = null
+		ui.reasonSaid = false
+		ui.simplerSaid = false
+		ui.waits = false
+		ui.ageNote = false
+		ui.offline = false
+		ui.series = next.episode != null
 		season = next.episode?.season
 		episode = next.episode?.number
 		next.film?.let { film ->
@@ -531,12 +604,14 @@ class PlayerActivity : ComponentActivity() {
 		super.onStart()
 		if (session != null && !FilmLog.going) FilmLog.begin("back")
 		session?.start()
+		goOn()
 	}
 
 	override fun onResume() {
 		super.onResume()
 		Diagnostics.panel = "player"
 		session?.let { it.inFront = true; it.start() }
+		goOn()
 	}
 
 	override fun onPause() {
@@ -558,6 +633,7 @@ class PlayerActivity : ComponentActivity() {
 	}
 
 	override fun onDestroy() {
+		runCatching { unregisterReceiver(dreams) }
 		session?.release()
 		super.onDestroy()
 	}

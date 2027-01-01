@@ -66,6 +66,14 @@ internal class LineMeter : TransferListener {
 	}
 }
 
+internal object Line {
+	/** Android has checked that the internet answers. */
+	fun online(context: android.content.Context): Boolean {
+		val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+		return cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+	}
+}
+
 /** What to do when a film stops because it doesn't arrive fast enough. All speeds in Mbit/s. */
 internal object SlowLine {
 	/** Less than this is nothing at all: then it's the version's server, not the line. */
