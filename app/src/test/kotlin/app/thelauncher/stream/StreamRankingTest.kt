@@ -130,6 +130,15 @@ class StreamRankingTest {
 		assertTrue(found(link, candidate("Film.2021.1080p.WEB-DL.mkv", gb)).sure(checked = true))
 	}
 
+	@Test fun sortsAgainOnlyForAnotherLine() {
+		val found = Found(emptyList(), emptyList(), 1, atmos, mbit = 50.0)
+		assertFalse(found.outdated(45.0))
+		assertFalse(found.outdated(60.0))
+		assertTrue(found.outdated(5.0))
+		assertTrue(found.outdated(90.0))
+		assertTrue(Found(emptyList(), emptyList(), 1, atmos).outdated(50.0))
+	}
+
 	@Test fun whoMadeItCounts() {
 		assertEquals(1, Release.parse("Film.2021.1080p.WEB-DL.DDP5.1.H.264-FLUX.mkv").repute)
 		assertEquals(1, Release.parse("Film.2021.1080p.BluRay.x264-D-Z0N3.mkv").repute)

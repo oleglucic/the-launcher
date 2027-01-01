@@ -18,7 +18,9 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -63,7 +65,10 @@ data class Candidate(
 }
 
 /** [ready] best first. [unprepared]: releases TorBox would have to download first, best first. */
-class Found(val ready: List<Candidate>, val unprepared: List<Candidate>, val addonsAnswered: Int, val tv: TvAbilities, /** Every source has answered or given up. */ val complete: Boolean = true) {
+class Found(val ready: List<Candidate>, val unprepared: List<Candidate>, val addonsAnswered: Int, val tv: TvAbilities, /** Every source has answered or given up. */ val complete: Boolean = true, /** The line it was sorted for, in Mbit/s. */ val mbit: Double? = null) {
+	/** The line is clearly faster or slower than the one this order was made for. */
+	internal fun outdated(line: Double): Boolean = mbit == null || line < mbit * 0.8 || line > mbit * 1.25
+
 	/** Something that will really play. [checked]: TorBox could be asked, so a link it knows nothing about isn't sure. */
 	internal fun sure(checked: Boolean): Boolean = ready.any { !checked || it.hash != null }
 }
@@ -111,9 +116,11 @@ class StreamFinder(context: Context, private val torBox: TorBox) {
 
 	/** Started when an info page has loaded or an episode nears its end, so Play has its answer waiting. */
 	fun lookAhead(title: Title, measure: Boolean = true) {
-		val going = follow(search(title, measure))
+		val search = search(title, measure)
+		val going = follow(search)
 		background.launch {
 			var warmed: String? = null
+			fit(search, title)
 			going.collect { found ->
 				val best = found.ready.firstOrNull() ?: return@collect
 				if (best.hash == null || best.key == warmed) return@collect
@@ -128,8 +135,10 @@ class StreamFinder(context: Context, private val torBox: TorBox) {
 	 * is often a short "not ready yet" clip, so with TorBox it counts only when nobody has anything better.
 	 */
 	suspend fun find(title: Title): Found {
-		val state = search(title, measure = true).state
+		val search = search(title, measure = true)
+		val state = search.state
 		withTimeoutOrNull(PATIENCE_MS) { state.first { it.done || it.found?.sure(torBox.signedIn) == true } }
+		fit(search, title)
 		val now = state.value
 		return now.found ?: throw (now.error ?: java.io.IOException("No source has answered"))
 	}
@@ -142,7 +151,22 @@ class StreamFinder(context: Context, private val torBox: TorBox) {
 	}
 
 	/** What's known now, and again each time a source adds to it, until all have answered. */
-	fun updates(title: Title): Flow<Found> = follow(search(title, measure = true))
+	fun updates(title: Title): Flow<Found> = flow {
+		val search = search(title, measure = true)
+		fit(search, title)
+		emitAll(follow(search))
+	}
+
+	/** A film has shown another speed since this was found: the same versions in the order for the line as it is now. */
+	private suspend fun fit(search: Search, title: Title) {
+		val now = search.state.value
+		val found = now.found ?: return
+		val line = knownSpeed() ?: return
+		if (!found.outdated(line)) return
+		val better = withContext(Dispatchers.Default) { sorted(found, title, line) }
+		// If a source answered meanwhile, that was sorted for this line already.
+		if (search.state.compareAndSet(now, Progress(better, now.done, now.error))) Diagnostics.count("streams_sorted_again")
+	}
 
 	private fun follow(search: Search): Flow<Found> = search.state.transformWhile { p ->
 		p.found?.let { emit(it) }
@@ -292,7 +316,7 @@ class StreamFinder(context: Context, private val torBox: TorBox) {
 	/** The same versions, best first for a line this fast. */
 	fun sorted(found: Found, title: Title, mbit: Double): Found {
 		val all = Ranking.sort(found.ready, found.tv, mbit, title, Lang.audio(config, title.original), config.raw("film_cut") == "extended")
-		return Found(if (torBox.signedIn) all.sortedBy { if (it.url != null) 1 else 0 } else all, found.unprepared, found.addonsAnswered, found.tv, found.complete)
+		return Found(if (torBox.signedIn) all.sortedBy { if (it.url != null) 1 else 0 } else all, found.unprepared, found.addonsAnswered, found.tv, found.complete, mbit)
 	}
 
 	/** What is known about the line by now, in Mbit/s. */
@@ -353,6 +377,7 @@ class StreamFinder(context: Context, private val torBox: TorBox) {
 			addonsAnswered = answered,
 			tv = tv,
 			complete = complete,
+			mbit = mbit,
 		).also { Diagnostics.timing("streams_sort_ms", (sorted + System.nanoTime() - again) / 1_000_000) }
 	}
 

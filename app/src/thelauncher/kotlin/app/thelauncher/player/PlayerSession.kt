@@ -164,6 +164,9 @@ class PlayerSession(
 	private var again = 0
 	/** A film played while Android said "no internet" (its check is blocked on some networks): don't believe it. */
 	private var worksUnchecked = false
+	/** Not even the link's server could be reached, in the middle of a film: as good as no internet, whatever Android says. */
+	private var lost = false
+	private var doubtedAt = 0L
 	private var droppedFrames = 0
 	private var wantPlay = true
 	private var openedAt = 0L
@@ -183,6 +186,8 @@ class PlayerSession(
 	/** Stops of this version since it began, on a line that is too slow for it. */
 	private var slowStops = 0
 	private var easing = false
+	/** Before this version's film goes on for the first time; its first picture can be there already. */
+	private val starting: Boolean get() = !firstFrame || (load?.startMs ?: 0L) > 0
 	private var weighing: Job? = null
 	private var lengthMs = 0L
 	private var lastSeekAt = 0L
@@ -560,8 +565,14 @@ class PlayerSession(
 			} catch (e: CancellationException) {
 				throw e
 			} catch (e: Exception) {
-				return@launch trouble("no_link", network = e is java.io.IOException)
+				val unreachable = e is java.io.IOException
+				if (unreachable) {
+					doubt()
+					if (opened && !lost) { lost = true; Diagnostics.count("player_lost") }
+				}
+				return@launch trouble("no_link", network = unreachable)
 			}
+			lost = false
 			if (player !== p) return@launch
 			watch?.linked()
 			address = url
@@ -584,6 +595,7 @@ class PlayerSession(
 				Diagnostics.count("player_offline")
 			}
 			reconnecting = true
+			lost = false
 			bufferingSince = 0
 			return
 		}
@@ -591,7 +603,7 @@ class PlayerSession(
 		if (network && !retried) {
 			retried = true
 			open(p)
-		} else if (network && (slowLine || opened && index + 1 >= streams.size) && again < AGAIN) {
+		} else if (network && ((slowLine || opened && index + 1 >= streams.size) && again < AGAIN || lost && again < LOST_AGAIN)) {
 			// The screen has said that the film goes on by itself: no giving up because of the line.
 			again++
 			Diagnostics.count("player_again")
@@ -606,6 +618,15 @@ class PlayerSession(
 		} else {
 			next(reason)
 		}
+	}
+
+	/** Android notices a dead line late: let it check now, at most twice a minute. */
+	private fun doubt() {
+		val now = SystemClock.elapsedRealtime()
+		if (doubtedAt > 0 && now - doubtedAt < 30_000) return
+		doubtedAt = now
+		Diagnostics.count("player_line_silent")
+		Line.doubt(context)
 	}
 
 	private fun online(): Boolean {
@@ -628,6 +649,11 @@ class PlayerSession(
 	 * that is clearly lighter, or none, and more in store before it goes on.
 	 */
 	private fun waits(reason: String) {
+		if (meter.silent) {
+			// Nothing comes at all. A fresh link for the same version shows whether it's the line or the server.
+			slowLine = false
+			return trouble("silent", network = true)
+		}
 		val line = meter.mbit
 		val now = need(stream)
 		if (line == null || now == null || line < SlowLine.DEAD || !SlowLine.tooSlow(now, line)) {
@@ -674,14 +700,15 @@ class PlayerSession(
 		tellSpeed()
 		index = target
 		retried = false
-		// Failed right at the start: back to the loading screen, not an empty player.
-		if (playedMs < JUST_OPENED_MS) opened = false
+		lost = false
+		// Failed right at the start: back to the loading screen, not an empty player. Because of the line the film just goes on waiting.
+		if (playedMs < JUST_OPENED_MS && !easing) opened = false
 		open(p)
 	}
 
 	/** What the film itself has shown about the line is worth more than any short test. */
 	private fun tellSpeed() {
-		if (heir != null) return
+		if (heir != null || meter.silent) return
 		meter.sure?.let { onSpeed?.invoke(it, true); Diagnostics.timing("player_line_kbit", (it * 1000).toLong()) }
 			?: meter.best.takeIf { it > 0 }?.let { onSpeed?.invoke(it, false) }
 	}
@@ -702,6 +729,13 @@ class PlayerSession(
 		watching = p != null && (firstFrame || opened) && p.playWhenReady && p.playbackState != Player.STATE_ENDED && (linking || p.playbackState != Player.STATE_IDLE)
 	}
 
+	/** The film itself is on the screen now. */
+	private fun shown() {
+		opened = true
+		if (firstOpenedAt == 0L) firstOpenedAt = SystemClock.elapsedRealtime()
+		updateWatching()
+	}
+
 	private fun remember(p: ExoPlayer) {
 		// Before the first picture the player's own position can still be 0: keep the one we asked for.
 		if (firstFrame) positionMs = p.currentPosition
@@ -713,6 +747,7 @@ class PlayerSession(
 			val now = SystemClock.elapsedRealtime()
 			duration.takeIf { it > 0 && it >= (stream?.shortestMs ?: 0L) }?.let { lengthMs = it }
 			meter.second(now - lastTick, p.isLoading && !linking)
+			if (meter.silent && online()) doubt()
 			if (p.isPlaying) {
 				playedMs += now - lastTick
 				remember(p)
@@ -733,7 +768,7 @@ class PlayerSession(
 				}
 			}
 			considerHeir(p, now)
-			val gone = (buffering || reconnecting) && !online()
+			val gone = (buffering || reconnecting) && (lost || !online())
 			if (!gone) goneSince = 0 else if (goneSince == 0L) goneSince = now
 			offline = gone && now - goneSince >= 2_000
 			if (reconnecting) {
@@ -748,11 +783,11 @@ class PlayerSession(
 				}
 			}
 			if (p.playbackState == Player.STATE_BUFFERING && !linking) {
-				loaded = load?.share(p.totalBufferedDuration, first = !firstFrame) ?: 0f
-				if (now - bufferingSince > 2_000 && SlowLine.tooSlow(need(stream), meter.mbit)) slowLine = true
+				loaded = load?.share(p.totalBufferedDuration, first = starting) ?: 0f
+				if (now - bufferingSince > 2_000 && !meter.silent && SlowLine.tooSlow(need(stream), meter.mbit)) slowLine = true
 			}
 			if (p.playbackState == Player.STATE_BUFFERING && p.playWhenReady && bufferingSince > 0 && !linking) {
-				val limit = if (firstFrame) STALL_MS else START_MS
+				val limit = if (starting) START_MS else STALL_MS
 				if (now - bufferingSince > limit) {
 					if (!online()) trouble("offline", network = true)
 					// Half of it is there already: going on with this one is quicker than any other.
@@ -815,6 +850,7 @@ class PlayerSession(
 				slowLine = false
 				load?.startMs = 0
 				loaded = 1f
+				if (firstFrame) shown()
 			}
 			if (state != Player.STATE_BUFFERING) {
 				bufferingSince = 0
@@ -826,7 +862,7 @@ class PlayerSession(
 			Diagnostics.count("player_rebuffer")
 			stalls += now
 			while (stalls.isNotEmpty() && now - stalls.first() > STALL_WINDOW_MS) stalls.removeFirst()
-			if (SlowLine.tooSlow(need(stream), meter.mbit)) {
+			if (!meter.silent && SlowLine.tooSlow(need(stream), meter.mbit)) {
 				// A short stop every few seconds is worse than one longer one.
 				slowLine = true
 				load?.patienceMs = SlowLine.patience(++slowStops)
@@ -881,8 +917,8 @@ class PlayerSession(
 			if (bufferingSince > 0) bufferingSince = SystemClock.elapsedRealtime()
 			// Who hasn't seen the better picture doesn't miss it.
 			if (easing) { easing = false; if (opened) lighter = stream?.height ?: 0 }
-			opened = true
-			if (firstOpenedAt == 0L) firstOpenedAt = SystemClock.elapsedRealtime()
+			// On a slow line the picture is there long before the film can go on: the loading screen stays until then.
+			if (!starting) shown()
 			if (!online()) worksUnchecked = true
 			reconnecting = false
 			offlineSince = 0
@@ -927,6 +963,8 @@ class PlayerSession(
 		/** It looks for the internet less and less often, at least this often, and never gives up while the player is open. */
 		const val LOOK_MS = 60_000L
 		const val AGAIN = 20
+		/** By then Android has checked the line several times: if it still says all is well, it's the service. */
+		const val LOST_AGAIN = 6
 		const val SAMPLE_MS = 300_000L
 		/** About 2 s of a 24 fps film. */
 		const val MAX_DROPPED = 48

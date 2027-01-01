@@ -18,6 +18,10 @@ internal class LineMeter : TransferListener {
 	private var bytes = 0L
 	private var ms = 0L
 	private var wasLoading = false
+	private var silentMs = 0L
+
+	/** The player wants more and for some seconds nothing at all has come: that's no slow line, something is gone. */
+	val silent: Boolean get() = silentMs >= SILENT_MS
 
 	/** Mbit/s over the last half minute of loading; null until there is enough to judge by. */
 	val mbit: Double? get() = if (ms >= ENOUGH_MS) bytes * 8 / 1_000.0 / ms else null
@@ -37,7 +41,14 @@ internal class LineMeter : TransferListener {
 		// Seconds in which it began or stopped loading would make the line look slower than it is.
 		val whole = loading && wasLoading
 		wasLoading = loading
+		val nothing = n * 8 / 1_000.0 / passed < SlowLine.DEAD
+		silentMs = if (whole && nothing) silentMs + passed else 0
 		if (!whole) return
+		if (silent) {
+			// It says nothing about how fast the line is when it's there.
+			while (parts.isNotEmpty() && parts.last().let { it[0] * 8 / 1_000.0 / it[1] < SlowLine.DEAD }) parts.removeLast().let { bytes -= it[0]; ms -= it[1] }
+			return
+		}
 		parts.addLast(longArrayOf(n, passed))
 		bytes += n
 		ms += passed
@@ -51,6 +62,7 @@ internal class LineMeter : TransferListener {
 		bytes = 0
 		ms = 0
 		wasLoading = false
+		silentMs = 0
 		best = 0.0
 	}
 
@@ -63,10 +75,17 @@ internal class LineMeter : TransferListener {
 		const val ENOUGH_MS = 5_000L
 		const val SURE_MS = 10_000L
 		const val WINDOW_MS = 30_000L
+		const val SILENT_MS = 4_000L
 	}
 }
 
 internal object Line {
+	/** Nothing arrives although Android says the internet is there: ask it to look again. It does so at once, by itself only after minutes. */
+	fun doubt(context: android.content.Context) {
+		val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+		runCatching { cm.activeNetwork?.let { cm.reportNetworkConnectivity(it, false) } }
+	}
+
 	/** Android has checked that the internet answers. */
 	fun online(context: android.content.Context): Boolean {
 		val cm = context.getSystemService(android.net.ConnectivityManager::class.java)

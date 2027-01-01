@@ -44,6 +44,31 @@ class LineTest {
 		assertEquals(0.0, m.best, 0.0)
 	}
 
+	/** The cable is out: the last trickle must not look like a slow line, nor be remembered as one. */
+	@Test fun nothingIsNotSlow() {
+		val m = LineMeter()
+		repeat(20) { m.second(40.0) }
+		repeat(3) { m.second(0.0) }
+		assertFalse(m.silent)
+		m.second(0.0)
+		assertTrue(m.silent)
+		repeat(30) { m.second(0.0) }
+		assertEquals(40.0, m.mbit!!, 0.01)
+		m.second(3.0)
+		assertFalse(m.silent)
+	}
+
+	@Test fun aFullStoreIsNotSilent() {
+		val m = LineMeter()
+		repeat(8) { m.second(20.0) }
+		repeat(60) { m.second(0.0, loading = false) }
+		assertFalse(m.silent)
+		repeat(6) { m.second(0.0) }
+		assertTrue(m.silent)
+		m.fresh()
+		assertFalse(m.silent)
+	}
+
 	/** New Year's Eve: the film began at 6.4 Mbit/s and went on with a heavier one when the line got slow. */
 	@Test fun neverGoesToSomethingHeavier() {
 		assertEquals(3, SlowLine.pick(6.4, listOf(8.6, 6.2, null, 1.9), 3.7))
