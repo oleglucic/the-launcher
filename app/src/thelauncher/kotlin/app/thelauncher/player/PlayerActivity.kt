@@ -341,25 +341,28 @@ class PlayerActivity : ComponentActivity() {
 		val pick = intent.getStringExtra(EXTRA_PICK)
 		// How long the version was that was watched last time: another cut would go on in another scene.
 		val length = if (at > 60_000 && share > 0.01f) (at / share / 60_000).toInt() else null
-		play(finder.streams(found, title, pick, length), title, at, share)
+		var latest = found
+		play(finder.streams(found, title, pick, length), title, at, share) { mbit -> finder.streams(finder.sorted(latest, title, mbit), title, length = length) }
 		// Not when it was chosen by hand: then it stays.
 		if (pick != null || found.complete) return
 		val whilePlaying = LauncherConfig(this).raw("better_stream") != "off"
 		listening = lifecycleScope.launch {
 			try {
 				finder.updates(title).collect { more ->
+					latest = more
 					if (this@PlayerActivity.title === title) session?.offer(finder.streams(more, title, length = length), whilePlaying)
 				}
 			} catch (e: CancellationException) { throw e } catch (e: Exception) { Diagnostics.count("streams_listen_failed") }
 		}
 	}
 
-	private fun play(streams: List<Stream>, title: Title?, positionMs: Long, fraction: Float) {
+	private fun play(streams: List<Stream>, title: Title?, positionMs: Long, fraction: Float, resort: ((Double) -> List<Stream>)? = null) {
 		if (streams.isEmpty()) { message = L10n.tr(R.string.player_nothing_ready); return }
 		val config = LauncherConfig(this)
 		val made = PlayerSession(
 			applicationContext, streams, positionMs, if (positionMs > 0) 0f else fraction,
 			audioLanguages = Lang.audio(config, title?.original), forceFrameRate = config.raw("frame_rate") == "force",
+			usualMs = (title?.minutes ?: 0) * 60_000L, resort = resort, onSpeed = { mbit, sure -> Repos.streamFinder(applicationContext).saw(mbit, sure) },
 		)
 		val texts = PlayerSubtitles(applicationContext, lifecycleScope, title, subtitleChoice)
 		made.onTracks = { texts.tracksChanged(made, it) }

@@ -24,7 +24,7 @@ class Gate(@Volatile var sound: Boolean, @Volatile var video: Boolean)
 
 /** A better version of the running film, made ready beside it at the picture where it will take over. */
 @OptIn(UnstableApi::class)
-internal class Heir(val player: ExoPlayer, val stream: Stream, val address: String, val gate: Gate, private val load: BesideLoad, val since: Long) {
+internal class Heir(val player: ExoPlayer, val stream: Stream, val address: String, val gate: Gate, val load: FilmLoad, val since: Long) {
 	/** The change is asked for at this very place in the film. */
 	var message: PlayerMessage? = null
 	/** It has opened and fits; from here on only the right moment is missing. */
@@ -42,12 +42,25 @@ internal class Heir(val player: ExoPlayer, val stream: Stream, val address: Stri
 	}
 }
 
-/** Holds only a few seconds as long as another player has the memory. */
+/**
+ * How much film is kept in store. [beside]: only a few seconds, as long as another player has the memory.
+ * Fills up again at half: a line that goes slow for a minute then finds more in store.
+ */
 @OptIn(UnstableApi::class)
-internal class BesideLoad private constructor(private val store: DefaultAllocator, bytes: Int, private val besideBytes: Int, maxMs: Int) : DefaultLoadControl(
-	store, 20_000, 20_000, maxMs, maxMs, 1_500, 1_500, 4_000, 4_000, bytes, false, false, 0, false,
+internal class FilmLoad private constructor(private val store: DefaultAllocator, private val bytes: Int, private val besideBytes: Int, maxMs: Int, @Volatile var beside: Boolean) : DefaultLoadControl(
+	store, maxMs / 2, maxMs / 2, maxMs, maxMs, 1_500, 1_500, USUAL_MS.toInt(), USUAL_MS.toInt(), bytes, false, false, 0, false,
 ) {
-	@Volatile var beside = true
+	/** On a slow line: this much film, in ms, before it goes on after a stop. 0: the usual. */
+	@Volatile var patienceMs = 0L
+	/** The same before its first picture, for a version that was changed to because of the line. */
+	@Volatile var startMs = 0L
+
+	override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean {
+		val wanted = if (parameters.rebuffering) patienceMs else startMs
+		// Never more than fits: then it would wait for ever.
+		if (wanted > 0 && parameters.bufferedDurationUs < wanted * 1_000 && store.totalBytesAllocated < bytes / 10 * 8) return false
+		return super.shouldStartPlayback(parameters)
+	}
 
 	override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean {
 		if (beside && (parameters.bufferedDurationUs > BESIDE_US || store.totalBytesAllocated >= besideBytes)) return false
@@ -56,7 +69,9 @@ internal class BesideLoad private constructor(private val store: DefaultAllocato
 
 	companion object {
 		private const val BESIDE_US = 8_000_000L
-		fun of(bytes: Int, maxMs: Int) = BesideLoad(DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE), bytes, bytes / 3, maxMs)
+		/** Before it goes on after a stop, on a line that is fast enough. */
+		const val USUAL_MS = 4_000L
+		fun of(bytes: Int, maxMs: Int, beside: Boolean) = FilmLoad(DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE), bytes, bytes / 3, maxMs, beside)
 	}
 }
 
