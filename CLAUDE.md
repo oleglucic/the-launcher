@@ -70,8 +70,9 @@ Nothing heavy on the laptop (8 GB): no Android Studio, no emulator, no local Gra
 - Scripts that run on the laptop need a timeout and must end. Never name one like a Python module (`copy.py` once started 1,600 processes and filled the memory).
 
 ## Tests
-- App: `./gradlew :app:testDebugUnitTest`, one class with `--tests "app.thelauncher.profile.ProfilesTest"`. Only on GitHub, and `release.yml` always runs all of them.
-- **A pull request only builds, it runs no tests.** They run with a test build or a tag, beside the build: a red test does not stop a release. Look at the Tests job before tagging.
+- App: `./gradlew :app:testDebugUnitTest`, one class with `--tests "app.thelauncher.profile.ProfilesTest"`. Only on GitHub, which always runs all of them.
+- **Quick check:** `check.yml` compiles and tests every push that changes more than documents. Push and wait for it before asking for a test build.
+- **A red test does not stop a release:** in `release.yml` the tests run beside the build. Look at the Tests job before tagging.
 - Some tests read the source code: a setting, file or preference without an owner, or an unused setting, fails them.
 - Account server: `node --test` in `account-worker/` runs on the laptop. One test: `--test-name-pattern="code"`.
 - After bigger UI changes, run `baseline-profile.yml` on the branch. It commits the new profile itself.

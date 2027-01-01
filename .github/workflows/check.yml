@@ -1,0 +1,39 @@
+name: The Launcher / Check
+
+# The quick answer after every push: does it compile, and do the tests pass? No APK, no signing.
+# Shows on a pull request too, because it belongs to the pushed commit.
+on:
+  push:
+    branches:
+      - "**"
+    paths-ignore:
+      - "**.md"
+
+permissions:
+  contents: read
+
+# A newer push makes the older answer worthless.
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Compile and test
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Setup Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: 25
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+        with:
+          # By default only master saves the cache, and the work happens on branches.
+          cache-read-only: false
+      - name: Compile and run tests
+        run: ./gradlew :app:testDebugUnitTest --build-cache
