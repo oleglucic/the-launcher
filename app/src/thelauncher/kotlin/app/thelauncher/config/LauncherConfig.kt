@@ -270,6 +270,13 @@ class ConfigReceiver : BroadcastReceiver() {
 			resultData = "test apps: ${app.thelauncher.apps.TestApps.list.size}"
 			return
 		}
+		// adb: --es white_logo "/a.svg|/b.png" (TMDB paths) → files/white/<n>.in, .out and times.txt, to compare with the drawing
+		intent.getStringExtra("white_logo")?.let { paths ->
+			val ctx = context.applicationContext
+			resultData = "drawing"
+			later { app.thelauncher.images.WhiteLogos.tryOut(ctx, paths.split('|')) }
+			return
+		}
 		intent.getStringExtra("profile")?.let { return profile(context.applicationContext, it) }
 		val (changed, refused) = LauncherConfig(context).apply(intent)
 		Timber.i("Config updated: %s", changed.joinToString())

@@ -161,6 +161,14 @@ fun TitleScreen(details: TitleDetails, loaded: Boolean, visit: Int, openVersions
 		tone = Frost.tone(url) ?: 0f
 	}
 
+	// For Play: made while the page is read, once everything on it stands.
+	LaunchedEffect(loaded, item.logoUrl) {
+		val url = item.logoUrl ?: return@LaunchedEffect
+		if (!loaded) return@LaunchedEffect
+		kotlinx.coroutines.delay(SETTLE_MS)
+		app.thelauncher.images.WhiteLogos.of(context, url, download = false)
+	}
+
 	var settled by remember { mutableStateOf(false) }
 	val complete = waited || loaded && buttonsKnown && (frost != null || item.backdropUrl == null)
 	LaunchedEffect(complete) { if (complete) settled = true }

@@ -34,6 +34,8 @@ internal class LegWatch(private val context: Context, private val p: ExoPlayer, 
 	private val stats = PlaybackStatsListener(false, null)
 	private val startedAt = SystemClock.elapsedRealtime()
 	private var linkMs = 0L
+	/** Mbit/s that really arrived while it loaded. */
+	var line: Double? = null
 	private var firstMs = 0L
 	private var decoder: String? = null
 	private var out: String? = null
@@ -115,7 +117,7 @@ internal class LegWatch(private val context: Context, private val p: ExoPlayer, 
 			aheadMs = if (aheadOf > 0) aheadUs / aheadOf / 1000 else null,
 			soundDry = s.totalAudioUnderruns, clockJumps = jumps, clockOffMs = off, heldUpMs = heldUp,
 			fileMbit = if (size != null && length != null) tenths(size * 8.0 / 1000 / length) else 0f,
-			netMbit = tenths(s.meanBandwidth.coerceAtLeast(0) / 1e6),
+			netMbit = tenths(line ?: (s.meanBandwidth.coerceAtLeast(0) / 1e6)),
 			freeMemoryMb = free.takeIf { it != Long.MAX_VALUE } ?: 0,
 			heat = heat, screenHz = tenths(hz.toDouble()),
 		)

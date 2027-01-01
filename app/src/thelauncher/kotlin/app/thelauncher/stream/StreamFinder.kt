@@ -266,12 +266,37 @@ class StreamFinder(context: Context, private val torBox: TorBox) {
 	/** Not measured while a film plays: that would take its bandwidth. */
 	private suspend fun lineSpeed(measure: Boolean): Double? {
 		val last = measured
+		// A film has shown it not long ago: a test of two seconds knows less.
+		if (System.currentTimeMillis() - prefs.getLong(KEY_SEEN_AT, 0) in 0 until SEEN_MS) return knownSpeed()
 		if (!measure || last != null && SystemClock.elapsedRealtime() - last.second < SPEED_MS) return last?.first
 		return runCatchingUnlessCancelled { torBox.speed() }?.also {
 			measured = it to SystemClock.elapsedRealtime()
 			prefs.edit().putFloat(KEY_SPEED, it.toFloat()).putLong(KEY_SPEED_AT, System.currentTimeMillis()).apply()
 		} ?: last?.first
 	}
+
+	/**
+	 * What the player saw while a film loaded. Not [sure]: only its best moment, which counts when it's far
+	 * above what was seen before, so that one slow evening isn't held against a fast line.
+	 */
+	fun saw(mbit: Double, sure: Boolean) {
+		if (!sure) {
+			if (mbit > 3 * (knownSpeed() ?: return)) prefs.edit().remove(KEY_SEEN_AT).apply()
+			return
+		}
+		val now = System.currentTimeMillis()
+		measured = mbit to SystemClock.elapsedRealtime()
+		prefs.edit().putFloat(KEY_SPEED, mbit.toFloat()).putLong(KEY_SPEED_AT, now).putLong(KEY_SEEN_AT, now).apply()
+	}
+
+	/** The same versions, best first for a line this fast. */
+	fun sorted(found: Found, title: Title, mbit: Double): Found {
+		val all = Ranking.sort(found.ready, found.tv, mbit, title, Lang.audio(config, title.original), config.raw("film_cut") == "extended")
+		return Found(if (torBox.signedIn) all.sortedBy { if (it.url != null) 1 else 0 } else all, found.unprepared, found.addonsAnswered, found.tv, found.complete)
+	}
+
+	/** What is known about the line by now, in Mbit/s. */
+	val line: Double? get() = knownSpeed()
 
 	/** The last reading, also from before a restart: good enough to choose by, so nobody waits for a new one. */
 	private fun knownSpeed(): Double? = measured?.first
@@ -452,6 +477,9 @@ class StreamFinder(context: Context, private val torBox: TorBox) {
 		const val SPEED_KEEP_MS = 7 * 86_400_000L
 		const val KEY_SPEED = "speed"
 		const val KEY_SPEED_AT = "speed_at"
+		/** When a film itself showed the speed. */
+		const val KEY_SEEN_AT = "speed_seen_at"
+		const val SEEN_MS = 3 * 3_600_000L
 		const val MAX_HASHES = 300
 		const val MAX_TRIES = 8
 		const val KEEP_MS = 600_000L

@@ -23,7 +23,6 @@ import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.analytics.AnalyticsListener
@@ -79,6 +78,12 @@ class PlayerSession(
 	private val audioLanguages: List<String> = emptyList(),
 	/** The screen follows the film's frame rate, even with a short black screen (a setting). */
 	val forceFrameRate: Boolean = false,
+	/** The usual length, until the file says it. */
+	private val usualMs: Long = 0L,
+	/** All versions again, best first for a line this fast (Mbit/s). Off the main thread. */
+	private val resort: ((Double) -> List<Stream>)? = null,
+	/** How fast films really arrive here (Mbit/s), and true when watched long enough to rely on. */
+	private val onSpeed: ((Double, Boolean) -> Unit)? = null,
 ) {
 	var player by mutableStateOf<ExoPlayer?>(null)
 		private set
@@ -126,6 +131,23 @@ class PlayerSession(
 	/** Puts a player on the screen at once, without waiting for the next drawing. */
 	var show: ((ExoPlayer) -> Unit)? = null
 
+	/** The film waits because the line is too slow for it, not because of the version. */
+	var slowLine by mutableStateOf(false)
+		private set
+	/** While it waits: how much of what it needs to go on is there, 0 to 1. */
+	var loaded by mutableStateOf(0f)
+		private set
+	/** Height of a lighter version that took over because of the line, once its picture is there; 0: none. */
+	var lighter by mutableIntStateOf(0)
+		private set
+
+	/** The link is on its way: nothing of this version can play yet. */
+	var linking by mutableStateOf(false)
+		private set
+	/** It waits, and there has been no internet for two seconds. */
+	var offline by mutableStateOf(false)
+		private set
+
 	/** False while another app covers us: a decoder lost then says nothing about the stream. */
 	var inFront = true
 
@@ -135,6 +157,11 @@ class PlayerSession(
 	val abilities = scope.async(Dispatchers.Default) { runCatching { TvAbilities.read(context) }.getOrNull() }
 	private var opening: Job? = null
 	private var offlineSince = 0L
+	private var goneSince = 0L
+	/** How often it looked in vain whether the internet is back: each time it waits longer. */
+	private var looks = 0
+	/** Tries of the same version on a line that hardly carries anything. */
+	private var again = 0
 	/** A film played while Android said "no internet" (its check is blocked on some networks): don't believe it. */
 	private var worksUnchecked = false
 	private var droppedFrames = 0
@@ -151,6 +178,13 @@ class PlayerSession(
 	private var jumpedAt = 0L
 	/** When playback ran dry by itself (not after a seek), for "keeps stalling". */
 	private val stalls = ArrayDeque<Long>()
+	private val meter = LineMeter()
+	private var load: FilmLoad? = null
+	/** Stops of this version since it began, on a line that is too slow for it. */
+	private var slowStops = 0
+	private var easing = false
+	private var weighing: Job? = null
+	private var lengthMs = 0L
 	private var lastSeekAt = 0L
 	/** Chosen tracks, kept while the player itself is rebuilt. */
 	private var selection: TrackSelectionParameters? = null
@@ -188,6 +222,9 @@ class PlayerSession(
 	fun stop() {
 		val p = player ?: return
 		dropHeir()
+		weighing?.cancel()
+		linking = false
+		tellSpeed()
 		closeWatch("left")
 		main.removeCallbacks(tick)
 		opening?.cancel()
@@ -273,6 +310,14 @@ class PlayerSession(
 	/** Every second: is this a good moment to make the better version ready? */
 	private fun considerHeir(p: ExoPlayer, now: Long) {
 		val next = better ?: return
+		// More would not arrive in time: what plays now is the better evening.
+		val line = meter.mbit
+		val wants = need(next)
+		if (line != null && wants != null && wants > line * 0.6) {
+			Diagnostics.count("player_better_too_heavy")
+			better = null
+			return dropHeir("line")
+		}
 		if (heir != null || making?.isActive == true) return
 		// Later on a change would only disturb; and what the user chose by hand stays.
 		if (now - firstOpenedAt > HEIR_UNTIL_MS || heirsTried >= 3 || p.trackSelectionParameters.overrides.keys.any { it.type == C.TRACK_TYPE_AUDIO }) {
@@ -301,7 +346,7 @@ class PlayerSession(
 			}
 			if (player !== p || !p.isPlaying) return@launch
 			val gate = Gate(sound = false, video = two)
-			val load = BesideLoad.of(storeBytes, storeMs)
+			val load = FilmLoad.of(storeBytes, storeMs, beside = true)
 			val made = build(gate, load)
 			made.setMediaItem(MediaItem.fromUri(url), p.currentPosition + LEAD_MS)
 			made.prepare()
@@ -378,6 +423,10 @@ class PlayerSession(
 		next.setAudioAttributes(sound, true)
 		next.playWhenReady = true
 		player = next
+		load = h.load
+		linking = false
+		slowStops = 0
+		slowLine = false
 		show?.invoke(next)
 		// If it ever breaks, the one that worked is the next in line.
 		streams = streams.take(index) + h.stream + was + streams.drop(index + 1).filter { it.key != h.stream.key }
@@ -456,21 +505,18 @@ class PlayerSession(
 	private val sound = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
 
 	/** [gate], [beside]: for a version that gets ready while another one plays. */
-	private fun build(gate: Gate? = null, beside: BesideLoad? = null): ExoPlayer {
+	private fun build(gate: Gate? = null, beside: FilmLoad? = null): ExoPlayer {
 		if (gate == null) scrubbing = false
-		val load = beside ?: DefaultLoadControl.Builder()
-			.setBufferDurationsMs(20_000, storeMs, 1_500, 4_000)
-			.setTargetBufferBytes(storeBytes)
-			.setPrioritizeTimeOverSizeThresholds(false)
-			.build()
+		val store = beside ?: FilmLoad.of(storeBytes, storeMs, beside = false).also { load = it }
 		val http = DefaultHttpDataSource.Factory()
 			.setUserAgent("TheLauncher/1.0 (Android TV)")
 			.setConnectTimeoutMs(8_000)
 			.setReadTimeoutMs(10_000)
+			.setTransferListener(meter)
 		return ExoPlayer.Builder(context, PlayerRenderers(context, gate).setEnableDecoderFallback(true))
 			// Steady small steps: sleeping between them leaves the TV's small store of Dolby sound too close to empty.
 			.experimentalSetDynamicSchedulingEnabled(false)
-			.setLoadControl(load)
+			.setLoadControl(store)
 			.setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http)))
 			.setAudioAttributes(sound, /* handleAudioFocus = */ gate == null)
 			.setHandleAudioBecomingNoisy(true)
@@ -488,6 +534,14 @@ class PlayerSession(
 	private fun open(p: ExoPlayer) {
 		val stream = streams.getOrNull(index) ?: return fail()
 		dropHeir()
+		weighing?.cancel()
+		linking = true
+		// The one before must not go on loading, or show a picture that counts as this one's.
+		p.stop()
+		meter.fresh()
+		slowStops = 0
+		loaded = 0f
+		load?.let { it.patienceMs = 0; it.startMs = if (easing) SlowLine.patience(1) else 0L }
 		openedAt = SystemClock.elapsedRealtime()
 		bufferingSince = openedAt
 		firstFrame = false
@@ -512,6 +566,7 @@ class PlayerSession(
 			watch?.linked()
 			address = url
 			bufferingSince = SystemClock.elapsedRealtime()
+			linking = false
 			p.setSeekParameters(SeekParameters.PREVIOUS_SYNC)
 			p.setMediaItem(MediaItem.fromUri(url), positionMs)
 			p.prepare()
@@ -536,6 +591,18 @@ class PlayerSession(
 		if (network && !retried) {
 			retried = true
 			open(p)
+		} else if (network && (slowLine || opened && index + 1 >= streams.size) && again < AGAIN) {
+			// The screen has said that the film goes on by itself: no giving up because of the line.
+			again++
+			Diagnostics.count("player_again")
+			buffering = true
+			linking = true
+			bufferingSince = 0
+			opening?.cancel()
+			opening = scope.launch {
+				kotlinx.coroutines.delay((again * 5_000L).coerceAtMost(LOOK_MS))
+				if (player === p) open(p)
+			}
 		} else {
 			next(reason)
 		}
@@ -549,6 +616,49 @@ class PlayerSession(
 
 	private fun connected(): Boolean = context.getSystemService(ConnectivityManager::class.java).activeNetwork != null
 
+	/** Mbit/s this version needs; null when its size isn't known. */
+	private fun need(s: Stream?): Double? {
+		val ms = duration.takeIf { it > 0 } ?: lengthMs.takeIf { it > 0 } ?: usualMs
+		return s?.release?.size?.takeIf { it > 0 && ms > 0 }?.let { it * 8 / 1_000.0 / ms }
+	}
+
+	/**
+	 * It waits too long or too often. When nothing is wrong with the line the next version may do better.
+	 * When the line is slow another one of the same weight would only start from nothing again: then one
+	 * that is clearly lighter, or none, and more in store before it goes on.
+	 */
+	private fun waits(reason: String) {
+		val line = meter.mbit
+		val now = need(stream)
+		if (line == null || now == null || line < SlowLine.DEAD || !SlowLine.tooSlow(now, line)) {
+			// Only when there's something to switch to: a slow stream beats no stream.
+			if (index + 1 < streams.size) next(reason)
+			return
+		}
+		if (weighing?.isActive == true) return
+		slowLine = true
+		bufferingSince = SystemClock.elapsedRealtime()
+		val from = stream
+		weighing = scope.launch {
+			val all = resort?.let { kotlinx.coroutines.withContext(Dispatchers.Default) { runCatching { it(line) }.getOrNull() } } ?: streams.drop(index + 1)
+			if (player == null || stream !== from || from == null) return@launch
+			val tried = streams.take(index + 1)
+			// Another cut would go on in another scene.
+			val others = all.filter { s -> s.long == from.long && tried.none { it.key == s.key } }
+			val to = SlowLine.pick(now, others.map(::need), line)
+			if (to == null) {
+				Diagnostics.count("player_slow_line:stays")
+				load?.patienceMs = maxOf(load?.patienceMs ?: 0L, SlowLine.patience(slowStops.coerceAtLeast(1)))
+				stalls.clear()
+			} else {
+				Diagnostics.count("player_slow_line:lighter")
+				streams = tried + others[to] + others.filterIndexed { i, _ -> i != to }
+				easing = true
+				next(reason)
+			}
+		}
+	}
+
 	/** Moves to the next stream, or to the next one no taller than [maxHeight]. */
 	private fun next(reason: String, maxHeight: Int = Int.MAX_VALUE) {
 		val p = player ?: return
@@ -561,11 +671,19 @@ class PlayerSession(
 		Diagnostics.count("player_switch:$reason")
 		Timber.i("Player: stream %d of %d dropped (%s)", index + 1, streams.size, reason)
 		if (target == null) return fail()
+		tellSpeed()
 		index = target
 		retried = false
 		// Failed right at the start: back to the loading screen, not an empty player.
 		if (playedMs < JUST_OPENED_MS) opened = false
 		open(p)
+	}
+
+	/** What the film itself has shown about the line is worth more than any short test. */
+	private fun tellSpeed() {
+		if (heir != null) return
+		meter.sure?.let { onSpeed?.invoke(it, true); Diagnostics.timing("player_line_kbit", (it * 1000).toLong()) }
+			?: meter.best.takeIf { it > 0 }?.let { onSpeed?.invoke(it, false) }
 	}
 
 	private fun fail() {
@@ -580,7 +698,8 @@ class PlayerSession(
 	private fun updateWatching() {
 		val p = player
 		paused = p != null && !p.playWhenReady && p.playbackState != Player.STATE_ENDED
-		watching = p != null && firstFrame && p.playWhenReady && p.playbackState != Player.STATE_ENDED && p.playbackState != Player.STATE_IDLE
+		// Through a change of version it's still the same evening with the same film.
+		watching = p != null && (firstFrame || opened) && p.playWhenReady && p.playbackState != Player.STATE_ENDED && (linking || p.playbackState != Player.STATE_IDLE)
 	}
 
 	private fun remember(p: ExoPlayer) {
@@ -592,6 +711,8 @@ class PlayerSession(
 		override fun run() {
 			val p = player ?: return
 			val now = SystemClock.elapsedRealtime()
+			duration.takeIf { it > 0 && it >= (stream?.shortestMs ?: 0L) }?.let { lengthMs = it }
+			meter.second(now - lastTick, p.isLoading && !linking)
 			if (p.isPlaying) {
 				playedMs += now - lastTick
 				remember(p)
@@ -602,31 +723,40 @@ class PlayerSession(
 			}
 			lastTick = now
 			runCatching {
+				meter.mbit?.let { watch?.line = it }
 				watch?.second()
 				if (now > keepAt) {
 					keepAt = now + 60_000
 					watch?.minute()
 					FilmLog.keep(watch?.look("cut_off"))
+					tellSpeed()
 				}
 			}
 			considerHeir(p, now)
+			val gone = (buffering || reconnecting) && !online()
+			if (!gone) goneSince = 0 else if (goneSince == 0L) goneSince = now
+			offline = gone && now - goneSince >= 2_000
 			if (reconnecting) {
 				if (online()) {
 					reconnecting = false
 					offlineSince = 0
+					looks = 0
 					open(p)
-				} else if (now - offlineSince > OFFLINE_MS) {
-					return fail()
-				} else if (connected() && now - openedAt > 10_000) {
+				} else if (connected() && now - openedAt > ((looks + 1) * 10_000L).coerceAtMost(LOOK_MS)) {
+					looks++
 					open(p) // Android's check can be wrong: see for ourselves
 				}
 			}
-			if (p.playbackState == Player.STATE_BUFFERING && p.playWhenReady && bufferingSince > 0) {
+			if (p.playbackState == Player.STATE_BUFFERING && !linking) {
+				loaded = load?.share(p.totalBufferedDuration, first = !firstFrame) ?: 0f
+				if (now - bufferingSince > 2_000 && SlowLine.tooSlow(need(stream), meter.mbit)) slowLine = true
+			}
+			if (p.playbackState == Player.STATE_BUFFERING && p.playWhenReady && bufferingSince > 0 && !linking) {
 				val limit = if (firstFrame) STALL_MS else START_MS
-				// Only when there's something to switch to: a slow stream beats no stream.
 				if (now - bufferingSince > limit) {
 					if (!online()) trouble("offline", network = true)
-					else if (index + 1 < streams.size) next(if (firstFrame) "stalled" else "slow_start")
+					// Half of it is there already: going on with this one is quicker than any other.
+					else if (loaded < 0.5f || now - bufferingSince > limit * if (slowLine) 4 else 2) waits(if (firstFrame) "stalled" else "slow_start")
 				}
 			}
 			main.postDelayed(this, 1_000)
@@ -682,18 +812,27 @@ class PlayerSession(
 				// Only a jump that had to load; one inside the buffer is there at once.
 				if (jumpedAt > 0 && bufferingSince > 0 && bufferingSince - jumpedAt < 1_000) Diagnostics.timing("player_jump_ms", now - jumpedAt)
 				jumpedAt = 0
+				slowLine = false
+				load?.startMs = 0
+				loaded = 1f
 			}
 			if (state != Player.STATE_BUFFERING) {
 				bufferingSince = 0
 				return
 			}
 			bufferingSince = now
+			loaded = 0f
 			if (!firstFrame || now - lastSeekAt < 3_000 || tookOverAt > 0 && now - tookOverAt < 3_000) return
 			Diagnostics.count("player_rebuffer")
 			stalls += now
 			while (stalls.isNotEmpty() && now - stalls.first() > STALL_WINDOW_MS) stalls.removeFirst()
+			if (SlowLine.tooSlow(need(stream), meter.mbit)) {
+				// A short stop every few seconds is worse than one longer one.
+				slowLine = true
+				load?.patienceMs = SlowLine.patience(++slowStops)
+			}
 			// Posted: the player must not be re-prepared from inside its own callback.
-			if (stalls.size >= MAX_STALLS && index + 1 < streams.size) main.post { next("keeps_stalling") }
+			if (stalls.size >= MAX_STALLS) main.post { waits("keeps_stalling") }
 		}
 
 		override fun onPlayerError(error: PlaybackException) {
@@ -732,10 +871,16 @@ class PlayerSession(
 	private val analytics = object : AnalyticsListener {
 		override fun onRenderedFirstFrame(eventTime: AnalyticsListener.EventTime, output: Any, renderTimeMs: Long) {
 			if (awaitingPicture) { awaitingPicture = false; Diagnostics.timing("player_handover_ms", SystemClock.elapsedRealtime() - tookOverAt) }
-			if (firstFrame) return
+			if (firstFrame || linking) return
 			// A clip that says "not ready", not the film: the loading screen stays until the film is there.
 			if (duration in 1 until (streams.getOrNull(index)?.shortestMs ?: 0)) return
 			firstFrame = true
+			again = 0
+			looks = 0
+			// The picture came while it was still loading: from here on the time for a stop counts, not the time since the start.
+			if (bufferingSince > 0) bufferingSince = SystemClock.elapsedRealtime()
+			// Who hasn't seen the better picture doesn't miss it.
+			if (easing) { easing = false; if (opened) lighter = stream?.height ?: 0 }
 			opened = true
 			if (firstOpenedAt == 0L) firstOpenedAt = SystemClock.elapsedRealtime()
 			if (!online()) worksUnchecked = true
@@ -779,7 +924,9 @@ class PlayerSession(
 		const val MAX_STALLS = 4
 		/** A link can need TorBox to add the release first. */
 		const val LINK_MS = 15_000L
-		const val OFFLINE_MS = 120_000L
+		/** It looks for the internet less and less often, at least this often, and never gives up while the player is open. */
+		const val LOOK_MS = 60_000L
+		const val AGAIN = 20
 		const val SAMPLE_MS = 300_000L
 		/** About 2 s of a 24 fps film. */
 		const val MAX_DROPPED = 48

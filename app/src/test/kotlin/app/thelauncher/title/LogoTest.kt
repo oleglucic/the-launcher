@@ -12,9 +12,9 @@ class LogoTest {
 		}).jsonObject,
 	).logo?.substringAfter("/t/p/")
 
-	@Test fun `a picture before a drawing`() = assertEquals("w500/a.png", logo("en" to "b.svg", "en" to "a.png"))
+	@Test fun `a drawing before a picture`() = assertEquals("original/b.svg", logo("en" to "a.png", "en" to "b.svg"))
 
-	@Test fun `an English drawing before one without a language`() = assertEquals("original/b.svg", logo(null to "a.png", "en" to "b.svg"))
+	@Test fun `an English picture before a drawing without a language`() = assertEquals("w500/b.png", logo(null to "a.svg", "en" to "b.png"))
 
 	@Test fun `other languages are left out`() = assertEquals(null, logo("de" to "a.png"))
 }

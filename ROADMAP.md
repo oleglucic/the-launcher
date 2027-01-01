@@ -291,27 +291,10 @@ action), descriptions, search maybe, and the same polish everywhere (motion, foc
 Main point: far fewer rows. Smart defaults stay, rare options move behind "Advanced" or only to the phone page.
 The 0.8.7 round only fixed scrolling (QR reachable), motion and the YouTube rows.
 
-## Music screensaver rework (requested 2026-12-18)
-New look (Oleg 2026-12-18): **no cover.** The background is made of the album
-cover's colours: a few large, soft glows that drift slowly on black. Song + "Album, Artist" stay
-bottom left, clock bottom right (same as today).
-- **Colours:** 3–4 dominant/vibrant colours from the cover (androidx Palette), toned down so white
-  text stays readable; fallback palette when there's no art.
-- **Cover fetching** (only for the colours, so it must be reliable): media session art first, then
-  Spotify's API when connected, then a public lookup (Cover Art Archive / iTunes) by artist + album;
-  cache colours per album.
-- **Glow count = the cover's colours** (Oleg 2026-12-18): one glow per distinct colour the cover
-  really has (Palette swatches above a small share of pixels, near-duplicates merged), so a
-  two-colour cover gets 2 glows and a busy one more (capped for performance, ~6).
-- **Truly random placement:** positions, sizes and drift paths drawn uniformly over the whole
-  screen from SecureRandom (OS entropy), new every track; no presets or hand-picked zones.
-  Readability is handled by a soft dark scrim behind the text corners, not by moving the glows.
-- Glow size/brightness can follow how much of the cover each colour covers.
-- **No progress line** (tried 2026-12-20, Oleg: too much, not needed).
-- **Transitions:** on a new track the old glows fade out while the new set fades in (~1.5 s), and the
-  text fades.
-- **Light on the TV:** glows pre-blurred once into a small bitmap (or drawn as radial gradients),
-  then moved/scaled as layers on the RenderThread; no per-frame blur. Measure redraws on the TV.
+## Music screensaver: a song is a day (built 2027-01-01)
+Three soft lights in the cover's colours rise with the song, go over the sky with it and set when it
+ends (`screensaver/SongSky.kt`). Each is drawn once per song, then only moved and faded. No cover, no
+progress line. It replaced the glows that drifted at random.
 
 ## Hero carousel pill: smooth fill (noted 2026-12-17)
 The active pill's progress fill steps (it updates 4×/s since 0.8.6, to cut idle redraws) and looks

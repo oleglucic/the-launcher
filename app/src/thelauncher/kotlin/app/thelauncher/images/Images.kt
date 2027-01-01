@@ -1,5 +1,8 @@
 package app.thelauncher.images
 
+import coil.decode.DecodeResult
+import coil.decode.Decoder
+import coil.request.Options
 import okhttp3.OkHttpClient
 import app.thelauncher.net.Http
 import android.app.ActivityManager
@@ -61,6 +64,13 @@ object Images {
 	/** For the reports: pictures that don't come, and how long those from the internet take. */
 	private class Arrival : EventListener {
 		private var started = 0L
+		private var drawing = 0L
+
+		override fun decodeStart(request: ImageRequest, decoder: Decoder, options: Options) { drawing = if (decoder is SvgDecoder) System.nanoTime() else 0L }
+
+		override fun decodeEnd(request: ImageRequest, decoder: Decoder, options: Options, result: DecodeResult?) {
+			if (drawing > 0) Diagnostics.timing("image_svg_ms", (System.nanoTime() - drawing) / 1_000_000)
+		}
 
 		override fun onStart(request: ImageRequest) { started = System.nanoTime() }
 

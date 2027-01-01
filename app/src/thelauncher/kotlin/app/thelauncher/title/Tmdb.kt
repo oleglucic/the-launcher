@@ -35,10 +35,10 @@ internal object Tmdb {
 		// Textless and full-HD or bigger first (some top-voted backdrops are only 1280 px, soft on 4K).
 		val backdrop = best("backdrops") { it.str("iso_639_1") == null && it.wide() } ?: best("backdrops") { it.str("iso_639_1") == null }
 			?: best("backdrops") { it.wide() } ?: best("backdrops") { true }
-		// English first, then logos without a language; else the addon's logo. Some titles have only a
-		// drawing (SVG): it's drawn once, at the size it's shown. A picture is lighter where there is one.
+		// English first, then logos without a language; else the addon's logo. A drawing (SVG) before a
+		// picture: it's drawn once, at the size it's shown, and is sharp on every screen.
 		fun logo(language: String?, kind: String) = best("logos") { it.str("iso_639_1") == language && it.str("file_path").orEmpty().endsWith(kind) }
-		val logo = logo("en", ".png") ?: logo("en", ".svg") ?: logo(null, ".png") ?: logo(null, ".svg")
+		val logo = logo("en", ".svg") ?: logo("en", ".png") ?: logo(null, ".svg") ?: logo(null, ".png")
 		return Pictures(backdrop?.let { "$IMG/w780$it" }, logo?.let { if (it.endsWith(".svg")) "$IMG/original$it" else "$IMG/w500$it" })
 	}
 }
