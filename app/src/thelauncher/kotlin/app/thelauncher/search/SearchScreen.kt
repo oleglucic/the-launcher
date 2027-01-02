@@ -71,6 +71,7 @@ import app.thelauncher.hero.HeroItem
 import app.thelauncher.home.Repos
 import app.thelauncher.home.requestWithRetry
 import app.thelauncher.progress.Library
+import app.thelauncher.progress.SimklTrending
 import app.thelauncher.progress.Watchlist
 import app.thelauncher.settings.QrCode
 import app.thelauncher.title.Chip
@@ -98,11 +99,15 @@ fun SearchScreen(text: String, onSpeak: (() -> Unit)?, onClose: () -> Unit, onTe
 	if (library) LaunchedEffect(Unit) {
 		val saves = Watchlist.on(context)
 		combine(Repos.library(context).entries, Repos.history(context).items) { entries, history ->
-			listOf(Library.PLANNED, Library.WATCHING, Library.COMPLETED).associateWith { Library.shelf(it, entries, history) }
+			listOf(Library.PLANNED, Library.WATCHING, Library.HOLD, Library.COMPLETED).associateWith { Library.shelf(it, entries, history) }
 				// My list is there from the start: how else would anyone know about it.
 				.filter { (status, titles) -> titles.isNotEmpty() || status == Library.PLANNED && saves }
 		}.flowOn(Dispatchers.Default).collect { shelves = it }
 	}
+	// Read only when someone opens it. null: not read yet.
+	val trends = remember { LauncherConfig(context).let { it.simklTrending && it.simklClientId != null } }
+	var trending by remember { mutableStateOf<List<HeroItem>?>(null) }
+	if (trends && shelf == TRENDING) LaunchedEffect(Unit) { if (trending.isNullOrEmpty()) trending = SimklTrending.load(context) }
 	/** The poster with the focus, and where it stood. Forgotten with the next arrow key. Not a state: moving along must redraw nothing. */
 	val at = remember { Spot() }
 	var landAt by remember { mutableStateOf(-1) }
@@ -171,22 +176,24 @@ fun SearchScreen(text: String, onSpeak: (() -> Unit)?, onClose: () -> Unit, onTe
 		Spacer(Modifier.width(34.dp))
 		Column(Modifier.weight(1f).fillMaxHeight()) {
 			val typed = query.length >= 2
-			val open = shelf?.takeIf { it in shelves }
-			val shown = if (typed) results.orEmpty() else open?.let { shelves[it] } ?: popular
+			val open = shelf?.takeIf { it in shelves || it == TRENDING && trends }
+			val shown = if (typed) results.orEmpty() else if (open == TRENDING) trending.orEmpty() else open?.let { shelves[it] } ?: popular
 			val note = when {
 				!typed -> L10n.tr(R.string.search_popular)
 				else -> ""
 			}
-			if (!typed && shelves.isNotEmpty()) LazyRow(
+			if (!typed && (trends || shelves.isNotEmpty())) LazyRow(
 				Modifier.focusRequester(chips).focusRestorer().focusGroup(),
 				contentPadding = PaddingValues(horizontal = 14.dp),
 				horizontalArrangement = Arrangement.spacedBy(6.dp),
 			) {
-				items(listOf<String?>(null) + shelves.keys, key = { it ?: "popular" }) { key ->
+				items(listOfNotNull(TRENDING.takeIf { trends }).let { listOf<String?>(null) + it } + shelves.keys, key = { it ?: "popular" }) { key ->
 					val name = when (key) {
 						null -> R.string.search_popular
 						Library.PLANNED -> R.string.my_list
+						TRENDING -> R.string.search_trending
 						Library.WATCHING -> R.string.library_watching
+						Library.HOLD -> R.string.library_hold
 						else -> R.string.title_watched
 					}
 					Chip(L10n.tr(name), selected = key == open) { if (shelf != key) { shelf = key; if (key != null) Diagnostics.count("library_open:$key") } }
@@ -204,6 +211,7 @@ fun SearchScreen(text: String, onSpeak: (() -> Unit)?, onClose: () -> Unit, onTe
 			}
 			when {
 				!typed && open == Library.PLANNED && shown.isEmpty() -> Empty(LauncherIcons.MyList, L10n.tr(R.string.empty_my_list), L10n.tr(R.string.my_list_empty))
+				!typed && open == TRENDING && trending?.isEmpty() == true -> Empty(LauncherIcons.NoInternet, L10n.tr(R.string.search_offline), L10n.tr(R.string.empty_apps_here))
 				typed && offline -> Empty(LauncherIcons.NoInternet, L10n.tr(R.string.search_offline), L10n.tr(R.string.empty_apps_here))
 				typed && results?.isEmpty() == true -> Empty(LauncherIcons.NothingFound, L10n.tr(R.string.search_nothing, query), L10n.tr(R.string.empty_fewer_letters))
 			}
@@ -231,6 +239,8 @@ fun SearchScreen(text: String, onSpeak: (() -> Unit)?, onClose: () -> Unit, onTe
 		}
 	}
 }
+
+private const val TRENDING = "trending"
 
 private val ARROWS = setOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight)
 

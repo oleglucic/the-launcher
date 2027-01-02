@@ -85,7 +85,18 @@ class LauncherModel(private val context: Context, private val scope: CoroutineSc
 		refresh()
 	}
 
-	fun removeProgress(item: ProgressItem) { app.thelauncher.diag.Diagnostics.count("progress_remove"); app.thelauncher.progress.HiddenProgress.remove(context, item); app.thelauncher.profile.Stopped.forget(context); progressEdits.value++ }
+	fun removeProgress(item: ProgressItem) { app.thelauncher.diag.Diagnostics.count("progress_remove"); app.thelauncher.progress.HiddenProgress.remove(context, item); app.thelauncher.profile.Stopped.forget(context); progressEdits.value++
+		// Simkl's list of what was begun is the same row on other devices.
+		scope.launch { kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { app.thelauncher.progress.Marks.remove(context, item) } }
+	}
+	fun asideProgress(item: ProgressItem, to: String) {
+		val card = app.thelauncher.player.Playback.card(item) ?: return
+		scope.launch {
+			kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { app.thelauncher.progress.Marks.move(context, app.thelauncher.hero.HeroItem(id = card.id, type = card.type, title = item.title), to) }
+			app.thelauncher.profile.Stopped.forget(context)
+			progressEdits.value++
+		}
+	}
 	fun hideShow(item: ProgressItem) { app.thelauncher.diag.Diagnostics.count("progress_hide_show"); app.thelauncher.progress.HiddenProgress.hideShow(context, item); app.thelauncher.profile.Stopped.forget(context); progressEdits.value++ }
 	fun markProgress(item: ProgressItem, watched: Boolean) {
 		scope.launch {

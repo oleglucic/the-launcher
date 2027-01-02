@@ -436,4 +436,16 @@
 	<string name="who_guest">guest</string>
 	<string name="who_you">you</string>
 	<string name="who_ask">ask when the TV wakes</string>
+	<string name="progress_finale_mid">mid-season finale: %1$s</string>
+	<string name="progress_finale_season">season finale: %1$s</string>
+	<string name="progress_finale_series">last episode: %1$s</string>
+	<string name="progress_out_series">it has begun: S1 E1</string>
+	<string name="progress_out_film">out now, to watch at home</string>
+	<string name="show_hold">put on hold</string>
+	<string name="show_drop">stop watching</string>
+	<string name="show_resume">keep watching</string>
+	<string name="library_hold">on hold</string>
+	<string name="search_trending">trending on Simkl</string>
+	<string name="title_watch_again">watch again</string>
+	<string name="title_episode_number">episode %1$d</string>
 </resources>

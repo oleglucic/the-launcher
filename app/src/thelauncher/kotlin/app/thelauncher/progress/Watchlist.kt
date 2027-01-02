@@ -29,7 +29,7 @@ object Watchlist {
 		val entry = Repos.library(context).entry(item.id)
 		val listed = entry?.status == Library.PLANNED
 		// Simkl keeps one status per title: adding something already started would undo "watching".
-		val started = Playback.resumePoint(context, item.id) != null || entry?.status == Library.COMPLETED || entry?.status == Library.WATCHING
+		val started = Playback.resumePoint(context, item.id) != null || entry?.status == Library.COMPLETED || entry?.status == Library.WATCHING || entry?.status == Library.HOLD
 		State(
 			available = item.id.startsWith("tt") && on(context) && (listed || !started),
 			listed = listed,

@@ -80,9 +80,9 @@ class TitleActivity : ComponentActivity() {
 	}
 
 	private val actions = object : TitleActions {
-		override fun play(item: HeroItem, season: Int?, episode: Int?, fromStart: Boolean, pick: String?) {
-			Diagnostics.count("title_play")
-			start(Playback.intent(this@TitleActivity, item, season, episode, fromStart, pick))
+		override fun play(item: HeroItem, season: Int?, episode: Int?, fromStart: Boolean, pick: String?, again: Boolean) {
+			Diagnostics.count(if (again) "title_play_again" else "title_play")
+			start(Playback.intent(this@TitleActivity, item, season, episode, fromStart, pick, again = again))
 		}
 		override fun nuvio(item: HeroItem, season: Int?, episode: Int?) = start(NuvioLinks.play(item.type, item.id, item.title, season, episode, item.backdropUrl, item.logoUrl))
 		override fun service(item: HeroItem) { item.watchOn?.let { StreamingServices.open(this@TitleActivity, it, item.title) } }

@@ -17,10 +17,12 @@ class WatchReporter(
 	private val episode: Int?,
 	tmdb: String?,
 	private val next: Pair<Int, Int>?,
+	/** Seen before, and it should count once more. */
+	again: Boolean = false,
 ) {
 	private val history = Repos.history(context)
 	private val outbox = Repos.outbox(context)
-	private val watching = Watching(item.id, tmdb, item.title, item.year?.take(4)?.toIntOrNull(), season, episode)
+	private val watching = Watching(item.id, tmdb, item.title, item.year?.take(4)?.toIntOrNull(), season, episode, again)
 	private var position = 0L
 	private var duration = 0L
 	/** Seconds really played: a quick look at the wrong film is not reported at all. */

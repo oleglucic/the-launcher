@@ -70,6 +70,8 @@ fun ContinueWatchingRow(
 	onHideShow: (ProgressItem) -> Unit,
 	onDetails: (ProgressItem) -> Unit,
 	onMark: (ProgressItem, Boolean) -> Unit,
+	/** The whole show on hold or given up, in [Library]'s words. */
+	onAside: (ProgressItem, String) -> Unit,
 	onRest: (ProgressItem) -> Unit,
 	onConnectSimkl: () -> Unit,
 	onDown: () -> Unit,
@@ -132,7 +134,7 @@ fun ContinueWatchingRow(
 				Card(
 					item, if (index == 0) kept?.let(KeptAt::text) else null,
 					(if (index == 0) Modifier.focusRequester(first) else Modifier).then(if (item.key == heir) Modifier.focusRequester(heirFocus) else Modifier),
-					onOpen, { goes(); onRemove(it) }, { goes(); onHideShow(it) }, onDetails, { which, watched -> goes(); onMark(which, watched) }, onRest,
+					onOpen, { goes(); onRemove(it) }, { goes(); onHideShow(it) }, onDetails, { which, watched -> goes(); onMark(which, watched) }, { which, to -> goes(); onAside(which, to) }, onRest,
 				)
 			}
 			// Offer Simkl after what's already there (Android's own list works without it).
@@ -156,6 +158,7 @@ private fun Card(
 	onHideShow: (ProgressItem) -> Unit,
 	onDetails: (ProgressItem) -> Unit,
 	onMark: (ProgressItem, Boolean) -> Unit,
+	onAside: (ProgressItem, String) -> Unit,
 	onRest: (ProgressItem) -> Unit,
 ) {
 	val context = LocalContext.current
@@ -194,6 +197,10 @@ private fun Card(
 						val undo = Marks.undoes(item, card)?.let { (s, e) -> "S$s E$e" }
 						if (undo != null) entry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.progress_mark_unwatched, undo)) { onMark(item, false) }
 						else if (card.type == "movie" && item.progress != null) entry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.title_mark_unwatched)) { onMark(item, false) }
+						if (card.type != "movie" && card.id.startsWith("tt") && !item.key.startsWith(SimklRepository.OUT) && Marks.canMove(context)) {
+							entry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.show_hold)) { onAside(item, Library.HOLD) }
+							entry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.show_drop)) { onAside(item, Library.DROPPED) }
+						}
 					}
 					add(app.thelauncher.allapps.MenuEntry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.progress_remove_from_row)) { close(); onRemove(item) })
 					add(app.thelauncher.allapps.MenuEntry(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.progress_hide_this_show)) { close(); onHideShow(item) })
@@ -215,7 +222,7 @@ private fun Card(
 		}
 		if (picture != null) {
 			// Spoiler-free: an episode's picture decoded tiny, so it scales up as a soft blur (works on every Android).
-			val spoilerFree = (item.episode || picture != item.artUri) && app.thelauncher.config.LauncherConfig(context).spoilerFree
+			val spoilerFree = (item.episode || picture != item.artUri) && Spoilers.of(context).pictures
 			AsyncImage(
 				onError = { if (picture == still) { withoutStill += picture; noStill = true } },
 				model = ImageRequest.Builder(context).data(picture).size(if (spoilerFree) 20 else 300, if (spoilerFree) 11 else 169).crossfade(200).build(),

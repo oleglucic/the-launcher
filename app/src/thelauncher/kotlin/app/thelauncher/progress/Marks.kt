@@ -22,8 +22,7 @@ object Marks {
 		val any: Boolean get() = !mine?.done.isNullOrEmpty() || !entry?.watched.isNullOrEmpty() || entry?.status == Library.COMPLETED
 
 		/** "season:episode". Specials only when they were really watched. */
-		fun episode(key: String): Boolean = mine?.done?.contains(key) == true || entry?.watched?.contains(key) == true ||
-			entry?.status == Library.COMPLETED && !key.startsWith("0:")
+		fun episode(key: String): Boolean = mine?.done?.contains(key) == true || entry?.has(key) == true
 	}
 
 	fun state(id: String, history: List<Watched>, entries: List<LibraryEntry>) =
@@ -45,7 +44,7 @@ object Marks {
 		Diagnostics.count(if (watched) "mark_episodes" else "mark_episodes_undone")
 		val order = details.order
 		val entry = Repos.library(context).entries.value.firstOrNull { it.id == item.id }
-		val elsewhere = entry?.let { if (it.status == Library.COMPLETED) it.watched + order else it.watched }.orEmpty()
+		val elsewhere = entry?.seen(order).orEmpty()
 		Repos.history(context).markEpisodes(item, episodes, watched, order, elsewhere)
 		Repos.library(context).mark(item, episodes, watched, order)
 		Repos.simkl(context).forget(item.id)
@@ -88,6 +87,35 @@ object Marks {
 		val s = card.season ?: return null
 		val e = card.episode ?: return null
 		return if (progress.progress != null) s to e else (s to e - 1).takeIf { e > 1 }
+	}
+
+	/** Simkl is connected and takes changes: only it has lists for a show that is put aside. */
+	fun canMove(context: Context): Boolean = Repos.simkl(context).let { it.progress.connected && !it.needsReconnect }
+
+	/** A whole show on hold, given up, or being watched again ([Library]'s words). Only ever by hand. */
+	suspend fun move(context: Context, item: HeroItem, to: String) = withContext(Dispatchers.IO) {
+		if (!item.id.startsWith("tt")) return@withContext
+		Diagnostics.count("show_moved:$to")
+		if (to == Library.WATCHING) HiddenProgress.back(context, item.id, Repos.library(context).entries.value.filter { it.id == item.id }.map { it.simkl })
+		else {
+			takeOff(context, item)
+			HiddenProgress.removeTitle(context, item.id)
+		}
+		Repos.library(context).move(item, to)
+		Repos.outbox(context).marked(watching(item), emptyList(), to)
+	}
+
+	/** Continue watching without it, on Simkl too. Its place stays on this TV. */
+	suspend fun remove(context: Context, progress: ProgressItem) = withContext(Dispatchers.IO) {
+		val card = Playback.card(progress)?.takeIf { it.id.startsWith("tt") } ?: return@withContext
+		if (progress.progress != null) takeOff(context, HeroItem(id = card.id, type = card.type, title = progress.title))
+	}
+
+	/** What Simkl keeps of a film or episode that was begun. */
+	private fun takeOff(context: Context, item: HeroItem) {
+		val begun = Playback.resumePoint(context, item.id)?.takeIf { it.started }
+		Repos.simkl(context).forget(item.id)
+		if (begun != null) Repos.outbox(context).marked(watching(item).copy(season = begun.season, episode = begun.episode), emptyList(), ProgressOutbox.RESET)
 	}
 
 	private fun watching(item: HeroItem) = Watching(item.id, name = item.title, year = item.year?.take(4)?.toIntOrNull())

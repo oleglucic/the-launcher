@@ -74,7 +74,7 @@ main button that fits it (Netflix / Google TV pattern). Chosen by Oleg (2026-12-
   only by system launchers).
 
 ## Continue watching: new episodes
-**Done 2026-12-21:** "New episode" on Simkl next-up cards from Simkl's public calendar (last 7 days). Hero still doesn't do new episodes.
+**Done 2026-12-21:** "New episode" on Simkl next-up cards (last 7 days; since 0.8.16 from the library itself, the old calendar file ends on 2027-02-01). Hero still doesn't do new episodes.
 - New episodes of shows Oleg watches (Simkl "watching" list, next episode aired recently) show
   up in Continue watching with a "New episode" label, not in the hero.
 

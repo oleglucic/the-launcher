@@ -72,6 +72,8 @@ interface HomeActions {
 	fun hideShow(item: ProgressItem)
 	fun progressDetails(item: ProgressItem)
 	fun markProgress(item: ProgressItem, watched: Boolean)
+	/** The whole show on hold or given up. */
+	fun asideProgress(item: ProgressItem, to: String)
 	/** The selection stays on this card: get ready to play it. */
 	fun progressRest(item: ProgressItem)
 	fun setDockOrder(keys: List<String>)
@@ -487,6 +489,7 @@ private fun HomeContent(
 					onHideShow = onHideShow,
 					onDetails = actions::progressDetails,
 					onMark = actions::markProgress,
+					onAside = actions::asideProgress,
 					onRest = actions::progressRest,
 					onConnectSimkl = onConnectSimkl,
 					onDown = onOpenAllApps,

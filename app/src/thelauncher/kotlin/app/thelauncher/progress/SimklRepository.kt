@@ -48,7 +48,8 @@ sealed interface SimklState {
  *
  * - Sign-in: Simkl AUTH V2 device flow (enter a code at simkl.com/pin); polls only while the
  *   code is on screen, until it expires. Tokens (7-day access, 180-day refresh) stay on the TV.
- * - Refresh: on resume, at most once a minute (so it's fresh after leaving Nuvio); cached on disk.
+ * - Refresh: on resume, at most once a minute (so it's fresh after leaving Nuvio); cached on disk. Asks what
+ *   changed and reads only that; what comes next is in the [Library].
  */
 class SimklRepository(context: Context, private val hero: HeroRepository) {
 	private val appContext = context.applicationContext
@@ -56,6 +57,7 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 	private val prefs = Profiles.prefs(context, "simkl")
 	private val account = SimklAccount(prefs, config, onLost = ::lost)
 	private val cacheFile = Profiles.file(context, "simkl_progress.json")
+	private val extras = SimklExtras(appContext, account::read)
 	private val mutex = Mutex()
 
 	private val _items = MutableStateFlow(readCache())
@@ -107,7 +109,7 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 					)
 				}.getOrNull() ?: continue
 				if (code == 200) {
-					account.save(Http.json.parseToJsonElement(text).jsonObject)
+					account.signedIn(Http.json.parseToJsonElement(text).jsonObject)
 					_state.value = SimklState.SignedIn
 					refresh(force = true)
 					return
@@ -130,6 +132,11 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 	fun takeOver(json: JsonObject): Boolean {
 		val access = account.readable(json) ?: return false
 		if (access == token) return true
+		// The sign-in we have, renewed on another TV: everything stays, only the newer token counts.
+		if (account.same(json)) {
+			if (account.newer(json)) account.takeOver(json)
+			return true
+		}
 		if (token != null) leave()
 		account.takeOver(json)
 		_state.value = currentState()
@@ -139,7 +146,9 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 
 	fun signOut() {
 		app.thelauncher.account.SignedOut.byHand(appContext, "simkl")
+		val revoke = account.revoking()
 		leave()
+		if (revoke != null) background.launch { runCatching { revoke() }.onFailure { app.thelauncher.diag.Diagnostics.count("simkl_revoke_fail") } }
 	}
 
 	/** Simkl ended it, not the person. */
@@ -150,7 +159,11 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 
 	private fun leave() {
 		account.forget()
-		prefs.edit { remove(KEY_ACTIVITY) }
+		prefs.edit { remove(KEY_PLAYBACK); remove("activity_all") }
+		SimklChoices.forget(prefs)
+		extras.clear()
+		_items.value = emptyList()
+		cacheFile.delete()
 		SimklLists.clear(appContext)
 		background.launch { Repos.library(appContext).clear() }
 		_state.value = currentState()
@@ -207,128 +220,140 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 	suspend fun refresh(force: Boolean = false, now: Long = System.currentTimeMillis()) =
 		kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { refreshImpl(force, now) }
 
-	private suspend fun refreshImpl(force: Boolean, now: Long) = mutex.withLock {
+	private suspend fun refreshImpl(force: Boolean, now: Long): Unit = mutex.withLock {
 		_state.value.let { if (it !is SimklState.Pin) _state.value = currentState() }
-		val clientId = config.simklClientId ?: return@withLock
-		if (token == null) return@withLock
+		if (config.simklClientId == null || token == null) return@withLock
 		if (!force && now - prefs.getLong(KEY_AT, 0L) < MIN_INTERVAL_MS) return@withLock
-		val token = runCatching { account.validToken(clientId) }.getOrNull() ?: return@withLock
-		val headers = mapOf("simkl-api-key" to clientId, "Authorization" to "Bearer $token")
 		runCatching {
+			SimklLists.dropCalendar(appContext)
 			// Simkl's rule: check /sync/activities first, fetch lists only when something changed.
-			val activities = Http.json.parseToJsonElement(Http.get("$API/sync/activities?client_id=$clientId&$APP", headers = headers)).jsonObject
-			val all = activities.str("all")
+			val activities = account.read("sync/activities").jsonObject
+			SimklChoices.follow(config, prefs, activities, account::read)
+			val library = Repos.library(appContext)
+			// Watchlist and watched titles for the hero.
+			if (library.sync(activities, account::read)) hero.simklChanged()
+			val before = _items.value
+			val moved = listOf("playback", Library.HOLD, Library.DROPPED).joinToString("/") { Library.moments(activities, it) }
 			// Cards saved by an older version (old link format) are refetched once.
-			val upToDate = _items.value.all { it.intentUri == null || it.intentUri.contains("launchMode") } &&
-				Repos.library(appContext).upTo(all) // else not fetched yet (new version)
-			if (!force && upToDate && all != null && all == prefs.getString(KEY_ACTIVITY, null) && _items.value.isNotEmpty()) {
-				prefs.edit { putLong(KEY_AT, now) }
-				// Nothing new on Simkl, but fill in TMDB art for cached cards that lack it.
-				if (_items.value.any { it.artUri?.contains("image.tmdb.org") != true || untimed(it) && it.key !in askedTime }) {
-					val filled = _items.value.map { completed(it) }
-					if (filled != _items.value) {
-						keep(filled)
-						_items.value = filled
-					}
+			val outdated = before.any { it.key.startsWith(PAUSED) && it.intentUri?.contains("launchMode") == false }
+			val fetch = force || outdated || moved != prefs.getString(KEY_PLAYBACK, null)
+			val paused = if (fetch) {
+				app.thelauncher.diag.Diagnostics.count("simkl_playback_read")
+				(account.read("sync/playback") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::paused) }
+			} else before.filter { it.key.startsWith(PAUSED) }
+			val cards = row(paused, library, before, now)
+			val kept = before.associateBy { it.key }
+			val withArt = cards.map { item ->
+				val old = kept[item.key]?.takeIf { it.intentUri == item.intentUri && it.artUri?.contains("image.tmdb.org") == true }
+				when {
+					// Only the picture is missing from "next up", and we have it.
+					old != null && item.progress == null -> item.copy(artUri = old.artUri)
+					old === item && (!untimed(item) || item.key in askedTime) -> item
+					else -> completed(item)
 				}
-				return@runCatching
 			}
-			// Watchlist and watched titles for the hero (only when Simkl reports a change).
-			Repos.library(appContext).sync(activities, "client_id=$clientId&$APP", headers)
-			hero.simklChanged()
-			val paused = (Http.json.parseToJsonElement(Http.get("$API/sync/playback?client_id=$clientId&$APP", headers = headers)) as? JsonArray).orEmpty()
-				.mapNotNull { it as? JsonObject }
-				.mapNotNull { paused(it) }
-			val watching = (Http.json.parseToJsonElement(Http.get("$API/sync/all-items/shows/watching?client_id=$clientId&$APP", headers = headers)) as? JsonObject)
-				?.get("shows").let { it as? JsonArray }.orEmpty()
-				.mapNotNull { it as? JsonObject }
-				.mapNotNull { nextUp(it) }
-			// A paused episode beats "next up" for the same show.
-			val pausedShows = paused.map { it.first }.toSet()
-			val merged = (paused + watching.filter { it.first !in pausedShows })
-				.map { it.second }
-				.sortedByDescending { it.lastEngagement }
-				.take(MAX_ITEMS)
-			val withArt = merged.map { item -> completed(item) }
-			keep(withArt)
-			prefs.edit {
-				putLong(KEY_AT, now)
-				all?.let { putString(KEY_ACTIVITY, it) }
+			if (withArt != before) {
+				keep(withArt)
+				_items.value = withArt
 			}
-			_items.value = withArt
+			app.thelauncher.diag.Diagnostics.gauge("progress_new_episodes", withArt.count { it.newEpisode }.toLong())
+			prefs.edit { putLong(KEY_AT, now); putString(KEY_PLAYBACK, moved) }
 		}.onFailure { e ->
-			Timber.w(e, "Simkl refresh failed")
-			if (e.message?.contains("HTTP 401") == true) lost() // revoked: show "Connect Simkl" again
+			if (e is kotlinx.coroutines.CancellationException) throw e
+			// Only the kind: a text could quote an address.
+			Timber.w("Simkl refresh failed: %s", e.javaClass.simpleName)
+			app.thelauncher.diag.Diagnostics.count("simkl_refresh_fail")
 		}
-		// "New episode" from Simkl's public calendar (cached 6 h), also when nothing else changed.
-		runCatching { SimklLists.markNew(appContext, _items.value) }.getOrNull()?.let { if (it != _items.value) _items.value = it }
 	}
 
-	// --- mapping (pair.first = show/movie key, to dedupe paused vs next up)
-
-	private data class Meta(val key: String, val title: String, val type: String, val imdb: String?, val tmdb: String?, val poster: String?) {
-		val contentId: String? get() = imdb ?: tmdb?.let { "tmdb:$it" }
+	/** What was begun, what comes next of everything being watched, and what just came out. */
+	private suspend fun row(paused: List<ProgressItem>, library: Library, before: List<ProgressItem>, now: Long): List<ProgressItem> {
+		fun id(item: ProgressItem) = app.thelauncher.player.Playback.card(item)?.id ?: item.key
+		val entries = library.entries.value
+		val aside = entries.filter { it.aside }.associateBy { it.id }
+		// A begun episode beats "next up" for the same show, and the newest of several the others.
+		val begun = paused.filter { aside[id(it)]?.asideSince(it.lastEngagement) != true }.sortedByDescending { it.lastEngagement }.distinctBy(::id)
+		val shown = begun.map(::id).toSet()
+		extras.again()
+		val next = if (library.ready) {
+			entries.filter { it.status == Library.WATCHING && it.type == "series" && it.next != null && it.id !in shown }
+				.map { maxOf(it.at, it.moved, it.nextAt.takeIf { at -> isNew(at, now) } ?: 0L) to it }
+				.sortedByDescending { it.first }.take(MAX_ITEMS)
+				.map { (rank, entry) -> rank to nextUp(entry, now) }
+		} else before.filter { it.key.startsWith(NEXT) && id(it) !in shown }.map { it.lastEngagement to it }
+		val out = extras.premieres(entries, SimklChoices.of(prefs).premiereDays, now).filter { (entry, _) -> Repos.history(appContext).of(entry.id) == null && entry.id !in shown }.map { (entry, at) -> out(entry, at) }
+		return ((begun.map { it.lastEngagement to it } + next).sortedByDescending { it.first }.take(MAX_ITEMS).map { it.second } + out).sortedByDescending { it.lastEngagement }
 	}
 
-	private fun meta(obj: JsonObject?, type: String): Meta? {
-		obj ?: return null
-		val ids = obj["ids"] as? JsonObject
-		val title = obj.str("title") ?: return null
-		return Meta(
-			key = ids?.str("simkl") ?: title,
-			title = title,
-			type = type,
-			imdb = ids?.str("imdb"),
-			tmdb = ids?.str("tmdb"),
-			poster = obj.str("poster")?.let { "https://simkl.in/posters/${it}_m.webp" },
-		)
-	}
+	// --- mapping
 
 	/** "1 h 20 min left" when it's known how long it is; never guessed. */
 	private fun timeLeft(minutes: Int?, progress: Float): String? = minutes?.takeIf { it > 0 && progress > 0f }?.let { app.thelauncher.player.Playback.timeLeft((it * 60_000L * (1f - progress)).toLong()) }
 
-	private fun paused(o: JsonObject): Pair<String, ProgressItem>? {
+	private fun paused(o: JsonObject): ProgressItem? {
 		val isMovie = o.str("type") == "movie"
-		val m = meta((if (isMovie) o["movie"] else o["show"]) as? JsonObject, if (isMovie) "movie" else "series") ?: return null
+		// Anime has a name of its own there, and its usual season beside Simkl's.
+		val anime = o["anime"] as? JsonObject
+		val title = (if (isMovie) o["movie"] else o["show"]) as? JsonObject ?: anime ?: return null
+		val ids = title["ids"] as? JsonObject
+		val name = title.str("title") ?: return null
 		val episode = o["episode"] as? JsonObject
-		val season = episode?.str("season")?.toIntOrNull()
-		val number = (episode?.str("number") ?: episode?.str("episode"))?.toIntOrNull()
+		val season = (episode?.str("tvdb_season") ?: episode?.str("season"))?.toIntOrNull()
+		val number = (episode?.str("tvdb_number") ?: episode?.str("number") ?: episode?.str("episode"))?.toIntOrNull()
 		val ep = if (season != null && number != null) "S$season E$number" else null
 		val progress = (o.str("progress")?.toFloatOrNull() ?: 0f) / 100f
-		return m.key to ProgressItem(
-			key = "simkl:p:${m.key}",
-			title = m.title,
-			subtitle = listOfNotNull(ep, timeLeft(((if (isMovie) o["movie"] else o["show"]) as? JsonObject)?.str("runtime")?.toIntOrNull(), progress)).joinToString(", ").ifEmpty { null },
+		return ProgressItem(
+			key = PAUSED + (ids?.str("simkl") ?: name),
+			title = name,
+			subtitle = listOfNotNull(ep, timeLeft(title.str("runtime")?.toIntOrNull(), progress)).joinToString(", ").ifEmpty { null },
 			progress = progress.takeIf { it > 0f },
-			artUri = m.poster,
-			intentUri = playIntent(m, season, number),
+			artUri = poster(title.str("poster")),
+			intentUri = playIntent(if (isMovie) "movie" else "series", ids?.str("imdb") ?: ids?.str("tmdb")?.let { "tmdb:$it" }, name, season, number),
 			lastEngagement = o.str("paused_at").toMillis(),
 		)
 	}
 
-	private fun nextUp(o: JsonObject): Pair<String, ProgressItem>? {
-		val next = o.str("next_to_watch") ?: return null // "S02E05"
-		val m = meta(o["show"] as? JsonObject, "series") ?: return null
-		val match = Regex("S(\\d+)E(\\d+)").find(next)
-		val season = match?.groupValues?.get(1)?.toIntOrNull()
-		val number = match?.groupValues?.get(2)?.toIntOrNull()
-		val label = if (season != null && number != null) "S$season E$number" else next
-		return m.key to ProgressItem(
-			key = "simkl:n:${m.key}",
-			title = m.title,
-			subtitle = app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.progress_next_up, label),
+	private suspend fun nextUp(entry: LibraryEntry, now: Long): ProgressItem {
+		val (season, number) = entry.next!!.split(':').map { it.toInt() }
+		val label = when (extras.finale(entry, now)) {
+			SimklExtras.MID_SEASON -> nl.ndat.tvlauncher.R.string.progress_finale_mid
+			SimklExtras.SEASON -> nl.ndat.tvlauncher.R.string.progress_finale_season
+			SimklExtras.SERIES -> nl.ndat.tvlauncher.R.string.progress_finale_series
+			else -> nl.ndat.tvlauncher.R.string.progress_next_up
+		}
+		return ProgressItem(
+			key = NEXT + entry.simkl,
+			title = entry.title,
+			subtitle = app.thelauncher.designsystem.L10n.tr(label, "S$season E$number"),
 			progress = null,
-			artUri = m.poster,
-			intentUri = playIntent(m, season, number),
-			lastEngagement = o.str("last_watched_at").toMillis(),
+			artUri = poster(entry.poster),
+			intentUri = playIntent("series", entry.id, entry.title, season, number),
+			lastEngagement = entry.at,
+			newEpisode = isNew(entry.nextAt, now),
+			airedAt = entry.nextAt,
 		)
 	}
 
-	/** Plays (resumes) the movie or that exact episode in Nuvio, like Nuvio's own Watch Next. */
-	private fun playIntent(m: Meta, season: Int?, episode: Int?): String? {
-		val id = m.contentId ?: return null
-		return NuvioLinks.play(m.type, id, m.title, season, episode).toUri(Intent.URI_INTENT_SCHEME)
+	/** From "plan to watch", and it has just come [at] that time: a first episode, or a film one can see at home. */
+	private fun out(entry: LibraryEntry, at: Long): ProgressItem {
+		val film = entry.type == "movie"
+		return ProgressItem(
+			key = OUT + entry.simkl,
+			title = entry.title,
+			subtitle = app.thelauncher.designsystem.L10n.tr(if (film) nl.ndat.tvlauncher.R.string.progress_out_film else nl.ndat.tvlauncher.R.string.progress_out_series),
+			progress = null,
+			artUri = poster(entry.poster),
+			intentUri = playIntent(entry.type, entry.id, entry.title, 1.takeIf { !film }, 1.takeIf { !film }),
+			lastEngagement = at,
+			airedAt = at,
+		)
 	}
+
+	private fun poster(path: String?): String? = path?.let { "https://simkl.in/posters/${it}_m.webp" }
+
+	/** Plays (resumes) the movie or that exact episode in Nuvio, like Nuvio's own Watch Next. [id]: IMDb or "tmdb:…". */
+	private fun playIntent(type: String, id: String?, title: String, season: Int?, episode: Int?): String? =
+		id?.let { NuvioLinks.play(type, it, title, season, episode).toUri(Intent.URI_INTENT_SCHEME) }
 
 	/** Asked for how long it is since the launcher started; not everything has an answer. */
 	private val askedTime = mutableSetOf<String>()
@@ -367,11 +392,11 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 	@kotlinx.serialization.Serializable
 	private data class Cached(
 		val key: String, val title: String, val subtitle: String?, val progress: Float?,
-		val artUri: String?, val intentUri: String?, val lastEngagement: Long,
+		val artUri: String?, val intentUri: String?, val lastEngagement: Long, val airedAt: Long = 0,
 	) {
-		fun toItem() = ProgressItem(key, title, subtitle, progress, artUri, intentUri, lastEngagement)
+		fun toItem() = ProgressItem(key, title, subtitle, progress, artUri, intentUri, lastEngagement, newEpisode = key.startsWith(NEXT) && isNew(airedAt, System.currentTimeMillis()), airedAt = airedAt)
 		companion object {
-			fun from(i: ProgressItem) = Cached(i.key, i.title, i.subtitle, i.progress, i.artUri, i.intentUri, i.lastEngagement)
+			fun from(i: ProgressItem) = Cached(i.key, i.title, i.subtitle, i.progress, i.artUri, i.intentUri, i.lastEngagement, i.airedAt)
 		}
 	}
 
@@ -385,8 +410,15 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 
 	companion object {
 		private const val API = SimklAccount.API
-		private const val APP = SimklAccount.APP
-		private const val KEY_ACTIVITY = "activity_all"
+		private val APP = SimklAccount.APP
+		/** How the cards' keys begin: begun, next up, and just out from "plan to watch". */
+		const val PAUSED = "simkl:p:"
+		const val NEXT = "simkl:n:"
+		const val OUT = "simkl:w:"
+		private const val KEY_PLAYBACK = "activity_playback"
+		private const val NEW_FOR_MS = 7L * 24 * 60 * 60 * 1000
+
+		internal fun isNew(airedAt: Long, now: Long): Boolean = airedAt > 0 && now - airedAt in 0..NEW_FOR_MS
 		private const val KEY_AT = "fetched_at"
 		private const val MIN_INTERVAL_MS = 60_000L
 		private const val MAX_ITEMS = 10

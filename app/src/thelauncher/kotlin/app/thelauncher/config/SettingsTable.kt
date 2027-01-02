@@ -77,6 +77,14 @@ object SettingsTable {
 		switch("time_of_day", Owner.PERSON, hero = true),
 		switch("library", Owner.PERSON),
 		switch("spoiler_free", Owner.PERSON, OFF),
+		// What the person hides on Simkl is hidden here too.
+		switch("simkl_spoilers", Owner.PERSON),
+		switch("finale_label", Owner.PERSON),
+		// A card when something from My list has just come out.
+		switch("premieres", Owner.PERSON),
+		switch("simkl_trending", Owner.PERSON),
+		// "on": "watch again" counts a second time on Simkl.
+		switch("rewatches", Owner.PERSON, OFF),
 		// "auto", "original" or two letters.
 		Setting("audio_language", Owner.PERSON, values = listOf("auto", "original") + Lang.CHOICES),
 		Setting("subtitles", Owner.PERSON, values = LauncherConfig.SUBTITLE_MODES),

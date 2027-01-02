@@ -436,4 +436,16 @@
 	<string name="who_guest">gost</string>
 	<string name="who_you">ti</string>
 	<string name="who_ask">pitaj kad se televizor uključi</string>
+	<string name="progress_finale_mid">kraj prvog dela sezone: %1$s</string>
+	<string name="progress_finale_season">kraj sezone: %1$s</string>
+	<string name="progress_finale_series">poslednja epizoda: %1$s</string>
+	<string name="progress_out_series">počelo je: S1 E1</string>
+	<string name="progress_out_film">izašlo, može kod kuće</string>
+	<string name="show_hold">stavi na čekanje</string>
+	<string name="show_drop">prestani da gledaš</string>
+	<string name="show_resume">nastavi da gledaš</string>
+	<string name="library_hold">na čekanju</string>
+	<string name="search_trending">u trendu na Simklu</string>
+	<string name="title_watch_again">gledaj ponovo</string>
+	<string name="title_episode_number">epizoda %1$d</string>
 </resources>

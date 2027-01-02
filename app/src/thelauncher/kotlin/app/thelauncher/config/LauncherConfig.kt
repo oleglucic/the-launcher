@@ -79,6 +79,21 @@ class LauncherConfig(context: Context, profile: String = Profiles.now(context)) 
 	/** Continue watching blurs episode pictures (stills can give the episode away). */
 	val spoilerFree: Boolean get() = text(KEY_SPOILER_FREE) == "on"
 
+	/** Hides what the person hides on Simkl (see Spoilers). */
+	val simklSpoilers: Boolean get() = on("simkl_spoilers")
+
+	/** "Season finale" on a card of Continue watching. */
+	val finaleLabel: Boolean get() = on("finale_label")
+
+	/** Something from My list has just come out: a card in Continue watching. */
+	val premieres: Boolean get() = on("premieres")
+
+	/** What is trending on Simkl, beside what's popular in search. */
+	val simklTrending: Boolean get() = on("simkl_trending")
+
+	/** "Watch again" counts a second time on Simkl (only for PRO and VIP there). */
+	val rewatches: Boolean get() = raw("rewatches") == "on"
+
 	// ---- Home extras (each one off = costs nothing) ----
 
 	/** More Stremio addons for the hero, one "manifest URL[|catalog names]" per line. */

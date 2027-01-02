@@ -72,19 +72,19 @@ object Playback {
 	fun merge(history: List<Watched>, others: List<ProgressItem>): List<ProgressItem> {
 		if (history.isEmpty()) return others
 		val ids = others.associateWith { card(it)?.id }
-		// A minute's grace: what we sent to Simkl ourselves comes back slightly newer.
-		val mine = history.filter { w -> others.none { ids[it] == w.item.id && it.lastEngagement > w.at + 60_000 } }
+		// A minute's grace: what we sent to Simkl ourselves comes back slightly newer. And what was watched to the end can go on.
+		val mine = history.filter { w -> others.none { ids[it] == w.item.id && (it.lastEngagement > w.at + 60_000 || w.finished && it.airedAt > w.at) } }
 		val covered = mine.map { it.item.id }.toSet()
 		return (mine.filter { !it.finished }.map(::row) + others.filter { ids[it] !in covered }).sortedByDescending { it.lastEngagement }
 	}
 
-	/** [history] without started films and episodes that Simkl says were watched later, somewhere else. */
+	/** [history] without started films and episodes that Simkl says were watched later, somewhere else, and without shows put aside since. */
 	fun stillOpen(history: List<Watched>, library: List<app.thelauncher.progress.LibraryEntry>): List<Watched> {
 		val entries = library.associateBy { it.id }
 		return history.filterNot { w ->
 			val entry = entries[w.item.id] ?: return@filterNot false
-			!w.finished && w.positionMs > 0 && entry.at > w.at + 60_000 &&
-				(entry.status == app.thelauncher.progress.Library.COMPLETED || "${w.season}:${w.episode}" in entry.watched)
+			!w.finished && (entry.asideSince(w.at) || w.positionMs > 0 && entry.at > w.at + 60_000 &&
+				(entry.status == app.thelauncher.progress.Library.COMPLETED && entry.seasons.isEmpty() || entry.has("${w.season}:${w.episode}")))
 		}
 	}
 
@@ -109,7 +109,8 @@ object Playback {
 	fun resumePoint(context: Context, id: String): ResumePoint? {
 		val mine = Repos.history(context).of(id)
 		val fromSimkl = Repos.simkl(context).items.value.firstNotNullOfOrNull { item ->
-			card(item)?.takeIf { it.id == id }?.let { ResumePoint(it.season, it.episode, 0, item.progress ?: 0f, item.lastEngagement) }
+			// What has only just come out hasn't been begun.
+			card(item)?.takeIf { it.id == id && !item.key.startsWith(app.thelauncher.progress.SimklRepository.OUT) }?.let { ResumePoint(it.season, it.episode, 0, item.progress ?: 0f, item.lastEngagement) }
 		}
 		val local = mine?.let { ResumePoint(it.season, it.episode, it.positionMs, it.fraction, it.at) }
 		return when {
@@ -131,13 +132,13 @@ object Playback {
 
 	/**
 	 * Plays [item], continuing where it was left unless [fromStart]. Without an episode a series
-	 * continues with the right one. [pick]: a version chosen by hand.
+	 * continues with the right one. [pick]: a version chosen by hand. [again]: seen before, and it should count once more.
 	 */
-	fun intent(context: Context, item: HeroItem, season: Int? = null, episode: Int? = null, fromStart: Boolean = false, pick: String? = null, fraction: Float = 0f): Intent {
+	fun intent(context: Context, item: HeroItem, season: Int? = null, episode: Int? = null, fromStart: Boolean = false, pick: String? = null, fraction: Float = 0f, again: Boolean = false): Intent {
 		val resume = if (item.id.startsWith("tt")) resumePoint(context, item.id) else null
 		val s = if (item.type == "movie") null else season ?: resume?.season
 		val e = if (item.type == "movie") null else episode ?: resume?.episode
 		val here = resume?.takeIf { !fromStart && it.season == s && it.episode == e }
-		return PlayerActivity.intent(context, item, s, e, here?.positionMs ?: 0L, here?.fraction ?: if (fromStart) 0f else fraction, pick)
+		return PlayerActivity.intent(context, item, s, e, here?.positionMs ?: 0L, here?.fraction ?: if (fromStart) 0f else fraction, pick, again)
 	}
 }

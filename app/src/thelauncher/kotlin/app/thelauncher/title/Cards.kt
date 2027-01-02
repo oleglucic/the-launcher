@@ -142,9 +142,9 @@ private fun LogoOnPicture(item: HeroItem, wide: Boolean) = Box(Modifier.fillMaxS
 	else if (url != null) BasicText(item.title, Modifier.padding(8.dp), style = LauncherType.CardTitle.copy(textAlign = TextAlign.Center), maxLines = 4, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextPrimary })
 }
 
-/** [hidden]: spoiler-free, the picture is only a soft blur. [menu] opens next to the picture. */
+/** [hidden]: spoiler-free, the picture is only a soft blur; [nameless]: its name isn't told either. [menu] opens next to the picture. */
 @Composable
-internal fun EpisodeCard(episode: Episode, caption: String?, progress: Float?, hidden: Boolean, watched: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier, menuOpen: Boolean = false, menu: @Composable () -> Unit = {}) {
+internal fun EpisodeCard(episode: Episode, caption: String?, progress: Float?, hidden: Boolean, watched: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier, menuOpen: Boolean = false, nameless: Boolean = false, menu: @Composable () -> Unit = {}) {
 	val source = remember { MutableInteractionSource() }
 	val focused by source.collectIsFocusedAsState()
 	val dark = animateFloatAsState(if (watched && !focused && !menuOpen) 0.58f else 0f, tween(300), label = "watched")
@@ -179,7 +179,7 @@ internal fun EpisodeCard(episode: Episode, caption: String?, progress: Float?, h
 			}
 		}
 		Spacer(Modifier.height(8.dp))
-		BasicText(listOfNotNull("${episode.number}.", episode.name).joinToString(" "), style = LauncherType.CardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextPrimary })
+		BasicText(if (nameless) L10n.tr(R.string.title_episode_number, episode.number) else listOfNotNull("${episode.number}.", episode.name).joinToString(" "), style = LauncherType.CardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextPrimary })
 		BasicText(caption.orEmpty(), style = LauncherType.CardSubtitle, maxLines = 1, color = { LauncherColors.TextTertiary })
 	}
 }

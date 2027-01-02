@@ -139,7 +139,7 @@ object Profiles {
 		"account" to false, "torbox_token" to false, "torbox_added" to false, "streams" to false,
 		"watch_history.json" to false, "progress_outbox.json" to false, "preparing.json" to false,
 		"hero_catalog.json" to true, "simkl_progress.json" to true, "simkl_library.json" to true, "simkl_ratings.json" to true,
-		"simkl_watchlist.json" to true, "simkl_seen.json" to true, "tmdb_cache.json" to true, "translations.json" to true,
+		"simkl_watchlist.json" to true, "simkl_extras.json" to true, "simkl_seen.json" to true, "tmdb_cache.json" to true, "translations.json" to true,
 		"stopped.jpg" to false, "badges.json" to true, "screensaver_photos_v3.json" to true,
 	)
 

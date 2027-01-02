@@ -96,6 +96,8 @@ import app.thelauncher.home.requestWithRetry
 import app.thelauncher.player.Playback
 import app.thelauncher.progress.Marks
 import app.thelauncher.progress.Ratings
+import app.thelauncher.progress.Rewatches
+import app.thelauncher.progress.Spoilers
 import app.thelauncher.progress.Watchlist
 import app.thelauncher.sources.StreamingServices
 import app.thelauncher.stream.Title
@@ -110,7 +112,8 @@ import java.time.format.DateTimeFormatter
 private const val EPISODES = 1
 
 interface TitleActions {
-	fun play(item: HeroItem, season: Int?, episode: Int?, fromStart: Boolean = false, pick: String? = null)
+	/** [again]: seen before, and it should count once more. */
+	fun play(item: HeroItem, season: Int?, episode: Int?, fromStart: Boolean = false, pick: String? = null, again: Boolean = false)
 	fun nuvio(item: HeroItem, season: Int?, episode: Int?)
 	fun service(item: HeroItem)
 	fun trailer(item: HeroItem, video: String?)
@@ -246,6 +249,9 @@ private fun Hero(details: TitleDetails, loaded: Boolean, visit: Int, onTitle: (T
 	var menu by remember { mutableStateOf(false) }
 	LaunchedEffect(title) { onTitle(title) }
 
+	val noRating = remember(item.id, visit, seen, resume) { Spoilers.hidesRating(context, item.id) }
+	val again = remember(visit) { Rewatches.offered(context) } && (if (item.type == "movie") seen.film else next != null && seen.episode("${next.first}:${next.second}"))
+
 	var late by remember { mutableStateOf(false) }
 	LaunchedEffect(Unit) { kotlinx.coroutines.delay(SETTLE_MS); late = true }
 	var list by remember { mutableStateOf<Watchlist.State?>(null) }
@@ -279,11 +285,11 @@ private fun Hero(details: TitleDetails, loaded: Boolean, visit: Int, onTitle: (T
 					item.runtime,
 					details.certificate,
 				),
-				rating = item.rating,
+				rating = item.rating.takeIf { !noRating },
 				modifier = Modifier.alignByBaseline(),
 			)
 			// At the end of the line, so nothing moves when they arrive.
-			AnimatedVisibility(scores.isNotEmpty(), Modifier.alignByBaseline(), enter = fadeIn(tween(ARRIVE_MS)), exit = ExitTransition.None) { FactsRow(scores, null) }
+			AnimatedVisibility(scores.isNotEmpty() && !noRating, Modifier.alignByBaseline(), enter = fadeIn(tween(ARRIVE_MS)), exit = ExitTransition.None) { FactsRow(scores, null) }
 		}
 		Spacer(Modifier.height(10.dp))
 		// Two lines to decide by; the longest text is under About.
@@ -320,6 +326,7 @@ private fun Hero(details: TitleDetails, loaded: Boolean, visit: Int, onTitle: (T
 						title = null,
 						entries = buildList {
 							add(MenuEntry(L10n.tr(R.string.title_start_over)) { close(); actions.play(item, next?.first, next?.second, fromStart = true) })
+							if (again) add(MenuEntry(L10n.tr(R.string.title_watch_again)) { close(); actions.play(item, next?.first, next?.second, fromStart = true, again = true) })
 							add(MenuEntry(L10n.tr(R.string.title_versions)) { close(); onVersions() })
 							if (nuvio) add(MenuEntry(L10n.tr(R.string.title_open_in_nuvio)) { close(); actions.nuvio(item, next?.first, next?.second) })
 						},
@@ -438,6 +445,8 @@ private fun MarkMenu(title: String?, episodes: Set<String>, seen: Marks.State, o
 @Composable
 private fun About(details: TitleDetails) {
 	val item = details.item
+	val context = LocalContext.current
+	val facts = remember(details) { if (Spoilers.hidesRating(context, item.id)) details.facts.filter { it.first != R.string.fact_rating } else details.facts }
 	val source = remember { MutableInteractionSource() }
 	Column(Modifier.padding(horizontal = LauncherSpacing.SafeHorizontal).padding(bottom = 10.dp)) {
 		BasicText(L10n.tr(R.string.title_about), style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
@@ -450,9 +459,9 @@ private fun About(details: TitleDetails) {
 					BasicText((details.story ?: item.description).orEmpty(), style = LauncherType.Body, color = { LauncherColors.TextSecondary })
 				}
 			}
-			if (details.facts.isNotEmpty()) Row(Modifier.weight(1f).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+			if (facts.isNotEmpty()) Row(Modifier.weight(1f).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
 				// Read down, then across: the most interesting first.
-				details.facts.chunked((details.facts.size + 1) / 2).forEach { column ->
+				facts.chunked((facts.size + 1) / 2).forEach { column ->
 					Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
 						column.forEach { (name, value) ->
 							Column {
@@ -508,7 +517,8 @@ private fun Episodes(details: TitleDetails, visit: Int, actions: TitleActions, c
 	// Cinemeta's list at once; TMDB's texts and pictures when they arrive.
 	var episodes by remember(details, season) { mutableStateOf(details.episodes.filter { it.season == season }.sortedBy { it.number }) }
 	LaunchedEffect(details, season) { episodes = Repos.titles(context).season(details, season) }
-	val spoilerFree = remember(visit) { LauncherConfig(context).spoilerFree }
+	val spoilers = remember(visit) { Spoilers.of(context) }
+	val rewatches = remember(visit) { Rewatches.offered(context) && Playback.ready(context) }
 	val dates = remember { DateTimeFormatter.ofPattern(if (L10n.serbian) "d. MMMM yyyy." else "d MMMM yyyy", L10n.dateLocale) }
 	var described by remember(season) { mutableStateOf<Episode?>(null) }
 	Column(Modifier.padding(bottom = 6.dp).onFocusChanged { inside[0] = it.hasFocus }) {
@@ -561,7 +571,8 @@ private fun Episodes(details: TitleDetails, visit: Int, actions: TitleActions, c
 						else -> (e.minutes ?: details.minutes)?.let(Durations::minutes)
 					},
 					progress = if (here && resume?.started == true) resume?.fraction else null,
-					hidden = spoilerFree && !done,
+					hidden = spoilers.pictures && !done,
+					nameless = spoilers.titles && !done,
 					watched = done,
 					onLongClick = { if (canMark && known) menu = true },
 					menuOpen = menu,
@@ -579,6 +590,7 @@ private fun Episodes(details: TitleDetails, visit: Int, actions: TitleActions, c
 										// Seen: on to the next one, unless the seat has already moved.
 										if (!done) scope.launch { delay(SEEN_MS); if (on[0] == key) keys.moveFocus(FocusDirection.Right) }
 									})
+									if (done && rewatches) add(MenuEntry(L10n.tr(R.string.title_watch_again)) { close(); actions.play(item, e.season, e.number, fromStart = true, again = true) })
 									if (before.count { !seen.episode(it) } > 1) add(MenuEntry(L10n.tr(R.string.title_mark_up_to)) { close(); actions.mark(details, before, true) })
 								},
 								onDismiss = close,
@@ -594,7 +606,7 @@ private fun Episodes(details: TitleDetails, visit: Int, actions: TitleActions, c
 					},
 					modifier = Modifier
 						.then(if (index == current) Modifier.focusRequester(currentFocus) else Modifier)
-						.onFocusChanged { if (it.hasFocus) on[0] = key; if (it.hasFocus) described = e.takeIf { !spoilerFree || done } },
+						.onFocusChanged { if (it.hasFocus) on[0] = key; if (it.hasFocus) described = e.takeIf { !spoilers.texts || done } },
 				)
 			}
 		}

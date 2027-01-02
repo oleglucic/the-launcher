@@ -8,7 +8,7 @@ import java.net.URL
 
 /** Tiny HTTPS GET helper (no extra library): JSON in, string out. Never call on the main thread path to Home. */
 object Http {
-	const val USER_AGENT = "TheLauncher/1.0 (Android TV)"
+	val USER_AGENT = "TheLauncher/${nl.ndat.tvlauncher.BuildConfig.VERSION_NAME} (Android TV)"
 
 	val json = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true }
 

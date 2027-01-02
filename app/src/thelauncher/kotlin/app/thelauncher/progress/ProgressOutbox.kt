@@ -29,6 +29,8 @@ data class Watching(
 	val year: Int? = null,
 	val season: Int? = null,
 	val episode: Int? = null,
+	/** Seen before, and the person asked for it to count again. */
+	val again: Boolean = false,
 ) {
 	val key: String get() = "$imdb:$season:$episode"
 }
@@ -40,7 +42,7 @@ interface ProgressService {
 	/** [action]: start, pause or stop. */
 	suspend fun send(action: String, watching: Watching, percent: Double): Reply
 
-	/** Set by hand. [action]: [ProgressOutbox.WATCHED], UNWATCHED or RESET. [episodes] ("season:episode"): empty for a film. */
+	/** Set by hand. [action]: [ProgressOutbox.WATCHED], UNWATCHED, RESET, or for a whole show HOLD, DROPPED, WATCHING. [episodes] ("season:episode"): empty for a film. */
 	suspend fun mark(action: String, watching: Watching, episodes: List<String>, at: Long): Reply
 
 	enum class Reply {
@@ -76,7 +78,7 @@ class ProgressOutbox(private val file: File, private val services: List<Progress
 		/** For marks: "season:episode". */
 		val episodes: List<String> = emptyList(),
 	) {
-		val isMark: Boolean get() = action == WATCHED || action == UNWATCHED || action == RESET
+		val isMark: Boolean get() = action in MARKS
 	}
 
 	private val format = ListSerializer(Entry.serializer())
@@ -218,6 +220,11 @@ class ProgressOutbox(private val file: File, private val services: List<Progress
 		const val WATCHED = "watched"
 		const val UNWATCHED = "unwatched"
 		const val RESET = "reset"
+		/** Simkl's lists, in its own words. */
+		const val HOLD = "hold"
+		const val DROPPED = "dropped"
+		const val WATCHING = "watching"
+		private val MARKS = setOf(WATCHED, UNWATCHED, RESET, HOLD, DROPPED, WATCHING)
 		private const val MAX = 200
 		private const val MAX_AGE_MS = 60L * 24 * 60 * 60 * 1000
 		private val RETRY_MS = listOf(0L, 25_000L, 60_000L, 300_000L, 900_000L, 1_800_000L)
@@ -225,8 +232,8 @@ class ProgressOutbox(private val file: File, private val services: List<Progress
 }
 
 /** The body Simkl, MDBList and Trakt-style services share. */
-internal fun Watching.body(percent: Double, nested: Boolean): JsonObject = buildJsonObject {
-	put("progress", Math.round(percent * 100) / 100.0)
+internal fun Watching.body(percent: Double?, nested: Boolean): JsonObject = buildJsonObject {
+	percent?.let { put("progress", Math.round(it * 100) / 100.0) }
 	val ids = buildJsonObject {
 		put("imdb", imdb)
 		tmdb?.toIntOrNull()?.let { put("tmdb", it) }
@@ -243,12 +250,30 @@ internal fun Watching.body(percent: Double, nested: Boolean): JsonObject = build
 	if (!nested && season != null) put("episode", buildJsonObject { put("season", season); put("number", episode) })
 }
 
-/** The body of "watched" and "not watched", the same for Simkl and MDBList. Episodes are always named one by one. */
-internal fun Watching.markBody(episodes: List<String>, at: Long?): JsonObject = buildJsonObject {
+/** Puts a whole show on another of Simkl's lists. */
+internal fun Watching.listBody(to: String): JsonObject = buildJsonObject {
+	put("shows", buildJsonArray {
+		add(buildJsonObject {
+			put("to", to)
+			if (name.isNotBlank()) put("title", name)
+			year?.let { put("year", it) }
+			put("ids", buildJsonObject { put("imdb", imdb) })
+		})
+	})
+}
+
+/**
+ * The body of "watched" and "not watched", the same for Simkl and MDBList. Episodes are always named one by one.
+ * [simkl]: it counts anime in its own way, unless told that these are the usual seasons.
+ */
+internal fun Watching.markBody(episodes: List<String>, at: Long?, simkl: Boolean = false): JsonObject = buildJsonObject {
 	val time = at?.let { java.time.Instant.ofEpochMilli(it).truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString() }
 	put(if (episodes.isEmpty()) "movies" else "shows", buildJsonArray {
 		add(buildJsonObject {
+			if (simkl && name.isNotBlank()) put("title", name)
+			if (simkl) year?.let { put("year", it) }
 			put("ids", buildJsonObject { put("imdb", imdb) })
+			if (simkl && episodes.isNotEmpty()) put("use_tvdb_anime_seasons", true)
 			if (episodes.isEmpty()) time?.let { put("watched_at", it) }
 			else put("seasons", buildJsonArray {
 				episodes.map { it.substringBefore(':').toInt() to it.substringAfter(':').toInt() }.sortedWith(compareBy({ it.first }, { it.second })).groupBy { it.first }.forEach { (season, list) ->
@@ -277,6 +302,8 @@ class MdbListProgress(private val config: LauncherConfig) : ProgressService {
 	}
 
 	override suspend fun mark(action: String, watching: Watching, episodes: List<String>, at: Long): ProgressService.Reply {
+		// It has no such lists.
+		if (action == ProgressOutbox.HOLD || action == ProgressOutbox.DROPPED || action == ProgressOutbox.WATCHING) return ProgressService.Reply.Done
 		val key = java.net.URLEncoder.encode(config.raw("mdblist_key").orEmpty(), "UTF-8")
 		val (path, body) = when (action) {
 			ProgressOutbox.WATCHED -> "sync/watched" to watching.markBody(episodes, at)

@@ -403,7 +403,9 @@ class PlayerActivity : ComponentActivity() {
 		Diagnostics.count(when { found.ready.isNotEmpty() -> "streams_ready"; found.addonsAnswered == 0 -> "streams_no_answer"; else -> "streams_none_ready" })
 		if (found.ready.isEmpty()) return prepare(item, title, found.unprepared, found.addonsAnswered > 0)
 		Repos.preparer(this).remove(title.id)
-		reporter = WatchReporter(this, item, s, e, details.tmdb, following?.episode?.let { it.season to it.number })
+		// Episode after episode, as long as they have been seen before.
+		val again = intent.getBooleanExtra(EXTRA_AGAIN, false) && Playback.marks(this, item.id).let { if (s != null && e != null) it.episode("$s:$e") else it.film }
+		reporter = WatchReporter(this, item, s, e, details.tmdb, following?.episode?.let { it.season to it.number }, again)
 		val pick = intent.getStringExtra(EXTRA_PICK)
 		// How long the version was that was watched last time: another cut would go on in another scene.
 		val length = if (at > 60_000 && share > 0.01f) (at / share / 60_000).toInt() else null
@@ -547,6 +549,7 @@ class PlayerActivity : ComponentActivity() {
 		season = next.episode?.season
 		episode = next.episode?.number
 		next.film?.let { film ->
+			intent.removeExtra(EXTRA_AGAIN) // asked for the other film
 			item = film
 			ui.heading = film.title
 			ui.details = TitleDetails(film)
@@ -751,6 +754,7 @@ class PlayerActivity : ComponentActivity() {
 		private const val EXTRA_POSITION = "position"
 		private const val EXTRA_FRACTION = "fraction"
 		private const val EXTRA_PICK = "pick"
+		private const val EXTRA_AGAIN = "again"
 		private val IMDB = Regex("tt\\d{5,10}")
 		private const val HIDE_MS = 4_000L
 		private const val SEEK_REST_MS = 700L
@@ -764,7 +768,7 @@ class PlayerActivity : ComponentActivity() {
 		private const val OFFER_S = 10
 
 		/** Use [Playback.intent], which knows where to continue. */
-		internal fun intent(context: Context, item: HeroItem, season: Int?, episode: Int?, positionMs: Long, fraction: Float, pick: String?): Intent =
+		internal fun intent(context: Context, item: HeroItem, season: Int?, episode: Int?, positionMs: Long, fraction: Float, pick: String?, again: Boolean = false): Intent =
 			Intent(context, PlayerActivity::class.java)
 				.putExtra(EXTRA_ITEM, Http.json.encodeToString(HeroItem.serializer(), item))
 				.putExtra(EXTRA_SEASON, season ?: -1)
@@ -772,5 +776,6 @@ class PlayerActivity : ComponentActivity() {
 				.putExtra(EXTRA_POSITION, positionMs)
 				.putExtra(EXTRA_FRACTION, fraction)
 				.putExtra(EXTRA_PICK, pick)
+				.putExtra(EXTRA_AGAIN, again)
 	}
 }

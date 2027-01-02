@@ -10,7 +10,6 @@ import android.graphics.drawable.BitmapDrawable
 import android.os.Process
 import android.os.SystemClock
 import androidx.core.content.edit
-import app.thelauncher.config.LauncherConfig
 import app.thelauncher.diag.Diagnostics
 import app.thelauncher.images.Images
 import app.thelauncher.progress.ProgressItem
@@ -49,7 +48,7 @@ internal object Stopped {
 		// Shortly after the start the row may simply not be read yet.
 		if (item == null) { if (SystemClock.uptimeMillis() - Process.getStartUptimeMillis() > 20_000) forget(context); return@withContext }
 		// Without spoilers no picture of an episode either.
-		val url = item.artUri?.takeIf { !(item.episode && LauncherConfig(context).spoilerFree) } ?: return@withContext forget(context)
+		val url = item.artUri?.takeIf { !(item.episode && app.thelauncher.progress.Spoilers.of(context).pictures) } ?: return@withContext forget(context)
 		val prefs = Profiles.prefs(context, PREFS)
 		val file = Profiles.file(context, FILE)
 		if (prefs.getString(KEY_OF, null) == url && file.exists()) return@withContext

@@ -300,9 +300,10 @@ private fun androidx.compose.foundation.layout.RowScope.Sentence(item: HeroItem)
 			}
 		}
 		Column {
+			val noRating = remember(item.id) { app.thelauncher.progress.Spoilers.hidesRating(context, item.id) }
 			FactsRow(
 				listOfNotNull(item.genres.firstOrNull()?.lowercase(app.thelauncher.designsystem.L10n.dateLocale), item.runtime),
-				rating = item.rating?.takeIf { item.ratingSource != "tmdb" },
+				rating = item.rating?.takeIf { item.ratingSource != "tmdb" && !noRating },
 				badges = badges,
 			)
 			if (story.isNotEmpty()) {

@@ -25,6 +25,7 @@ import app.thelauncher.diag.Diagnostics
 import app.thelauncher.hero.HeroItem
 import app.thelauncher.home.Repos
 import app.thelauncher.player.Playback
+import app.thelauncher.progress.Library
 import app.thelauncher.progress.Marks
 import app.thelauncher.progress.Watchlist
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +39,7 @@ private const val REST_MS = 600L
 private const val TOLD_MS = 2_000L
 
 /** What the menu needs to know, read before it opens so it never changes under the focus. */
-private class PosterState(val list: Watchlist.State, val watched: Boolean, val play: Boolean, val resume: Boolean)
+private class PosterState(val list: Watchlist.State, val watched: Boolean, val play: Boolean, val resume: Boolean, /** Of a series on Simkl: where it is now. */ val status: String?)
 
 /** A poster whose menu (hold OK, or the menu key) slides out beside it, over its neighbours. */
 @Composable
@@ -53,7 +54,8 @@ internal fun MenuPoster(item: HeroItem, onOpen: (HeroItem) -> Unit, modifier: Mo
 		scope.launch {
 			menu = withContext(Dispatchers.IO) {
 				val seen = Marks.state(item.id, Repos.history(context).items.value, listOfNotNull(Repos.library(context).entry(item.id)?.copy(id = item.id)))
-				PosterState(Watchlist.state(context, item), seen.film, Playback.ready(context), Playback.resumePoint(context, item.id)?.started == true)
+				val status = if (item.type != "movie" && item.id.startsWith("tt") && Marks.canMove(context)) Repos.library(context).entry(item.id)?.status else null
+				PosterState(Watchlist.state(context, item), seen.film, Playback.ready(context), Playback.resumePoint(context, item.id)?.started == true, status)
 			}
 			Diagnostics.count("poster_menu")
 		}
@@ -95,6 +97,10 @@ internal fun MenuPoster(item: HeroItem, onOpen: (HeroItem) -> Unit, modifier: Mo
 						val now = Watchlist.state(context, item).listed
 						if (now != state.list.listed) told = Told(LauncherIcons.MyList, LauncherIcons.MyListFilled, now)
 					} }
+				}
+				when (state.status) {
+					Library.WATCHING -> entry(R.string.show_hold) { later { Marks.move(context, item, Library.HOLD) } }
+					Library.HOLD, Library.DROPPED -> entry(R.string.show_resume) { later { Marks.move(context, item, Library.WATCHING) } }
 				}
 				entry(
 					when {

@@ -128,6 +128,7 @@ class HomeActivity : ComponentActivity() {
 			start(app.thelauncher.title.TitleActivity.intent(this@HomeActivity, HeroItem(id = card.id, type = card.type, title = item.title, backdropUrl = item.artUri)))
 		}
 		override fun markProgress(item: ProgressItem, watched: Boolean) = model.markProgress(item, watched)
+		override fun asideProgress(item: ProgressItem, to: String) = model.asideProgress(item, to)
 		override fun progressRest(item: ProgressItem) { if (playerOn.value) model.lookAhead(item) }
 		override fun arrived() {
 			if (firstAsked || app.thelauncher.profile.Profiles.list(this@HomeActivity).isGuest) return

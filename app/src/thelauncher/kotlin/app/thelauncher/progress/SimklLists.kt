@@ -9,31 +9,22 @@ import app.thelauncher.net.Http
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.SetSerializer
 import kotlinx.serialization.builtins.serializer
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 import nl.ndat.tvlauncher.R
 import timber.log.Timber
 import java.io.File
-import java.time.OffsetDateTime
 
 /**
  * What Simkl knows beyond Continue watching, saved to files so the hero can read them without
  * depending on [SimklRepository] (filled by [Library]):
  * - the watchlist ("Plan to watch") → hero slides "From your watchlist";
- * - what's been watched (completed movies and shows) → left out of the hero;
- * - Simkl's public episode calendar (no sign-in) → "New episode" on Continue watching.
- * Fetched only when Simkl reports a change (/sync/activities); the calendar at most every 6 h.
+ * - what's been watched (completed movies and shows) → left out of the hero.
  */
 object SimklLists {
-	private const val CALENDAR = "https://data.simkl.in/calendar/tv.json"
-	private const val CALENDAR_TTL_MS = 6 * 60 * 60 * 1000L
-	private const val NEW_FOR_MS = 7L * 24 * 60 * 60 * 1000
-
 	private fun watchlistFile(c: Context) = Profiles.file(c, "simkl_watchlist.json")
 	private fun seenFile(c: Context) = Profiles.file(c, "simkl_seen.json")
-	private fun calendarFile(c: Context) = File(c.filesDir, "simkl_calendar.json")
+
+	/** Older versions kept Simkl's calendar of everything for "new episode". The library says it now. */
+	fun dropCalendar(c: Context) { File(c.filesDir, "simkl_calendar.json").delete() }
 
 	fun watchlist(context: Context): List<HeroItem> = runCatching {
 		Http.json.decodeFromString(ListSerializer(HeroItem.serializer()), watchlistFile(context).readText())
@@ -63,35 +54,4 @@ object SimklLists {
 		Diagnostics.gauge("simkl_watchlist", plan.size.toLong())
 		Diagnostics.gauge("simkl_seen", seen.size.toLong())
 	}.onFailure { Timber.w(it, "Simkl lists not saved") }
-
-	/**
-	 * Marks "next up" cards whose episode aired in the last week ([ProgressItem.newEpisode]),
-	 * from Simkl's public calendar (cached 6 h).
-	 */
-	suspend fun markNew(context: Context, items: List<ProgressItem>): List<ProgressItem> {
-		if (items.none { it.key.startsWith("simkl:n:") }) return items
-		val file = calendarFile(context)
-		if (!file.exists() || System.currentTimeMillis() - file.lastModified() > CALENDAR_TTL_MS) {
-			runCatching { file.writeText(Http.get(CALENDAR, timeoutMs = 15_000)) }.onFailure { Diagnostics.count("simkl_calendar_fail"); Timber.w(it, "Simkl calendar failed") }
-		}
-		val now = System.currentTimeMillis()
-		// simkl show id → "S2 E5" for episodes that aired within the last week.
-		val recent = runCatching {
-			(Http.json.parseToJsonElement(file.readText()) as? JsonArray).orEmpty().mapNotNull { e ->
-				val o = e as? JsonObject ?: return@mapNotNull null
-				val at = o.str("date")?.let { runCatching { OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() } ?: return@mapNotNull null
-				if (at > now || now - at > NEW_FOR_MS) return@mapNotNull null
-				val id = (o["ids"] as? JsonObject)?.str("simkl_id") ?: return@mapNotNull null
-				val ep = o["episode"] as? JsonObject ?: return@mapNotNull null
-				id to "S${ep.str("season")} E${ep.str("episode")}"
-			}.groupBy({ it.first }, { it.second })
-		}.getOrDefault(emptyMap())
-		return items.map { item ->
-			val show = item.key.removePrefix("simkl:n:").takeIf { item.key.startsWith("simkl:n:") } ?: return@map item
-			val isNew = recent[show].orEmpty().any { ep -> item.subtitle?.contains(ep) == true }
-			if (isNew != item.newEpisode) item.copy(newEpisode = isNew) else item
-		}.also { marked -> Diagnostics.gauge("progress_new_episodes", marked.count { it.newEpisode }.toLong()) }
-	}
-
-	private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 }

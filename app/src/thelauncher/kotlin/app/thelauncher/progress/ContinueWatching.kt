@@ -36,6 +36,8 @@ data class ProgressItem(
 	val episode: Boolean = false,
 	/** Simkl "next up" whose episode aired in the last week. */
 	val newEpisode: Boolean = false,
+	/** When that episode aired; 0: not known. */
+	val airedAt: Long = 0,
 )
 
 /**

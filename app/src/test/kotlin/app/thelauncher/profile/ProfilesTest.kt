@@ -139,7 +139,7 @@ class ProfilesTest {
 
 	private val tvFiles = setOf(
 		"diagnostics", "diagnostics/pending-crash.txt",
-		// Simkl's calendar of all series, the same for everyone; and an old one that is only deleted.
+		// Two from older versions, which are only deleted.
 		"simkl_calendar.json", "screensaver_photos_v2.json",
 	)
 

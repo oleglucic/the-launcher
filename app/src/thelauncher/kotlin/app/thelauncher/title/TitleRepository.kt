@@ -301,6 +301,13 @@ class TitleRepository(context: Context) {
 		}
 	}
 
+	/** When a film came out for the home, by its TMDB number: the first of all countries. null: nobody knows, or no TMDB key. */
+	suspend fun digital(tmdb: String): Long? = withContext(Dispatchers.Default) {
+		val key = config.tmdbKey ?: return@withContext null
+		get("${Tmdb.API}/movie/$tmdb/release_dates?api_key=$key").objects("results").flatMap { it.objects("release_dates") }
+			.filter { it.str("type") == "4" }.mapNotNull { date(it.str("release_date")) }.minOrNull()
+	}
+
 	/** null: nothing could be reached (as opposed to nothing found). */
 	suspend fun search(text: String): List<HeroItem>? = withContext(Dispatchers.Default) {
 		coroutineScope {
