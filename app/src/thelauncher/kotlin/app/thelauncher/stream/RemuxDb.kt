@@ -117,7 +117,7 @@ object RemuxDb {
 		while (asked.size >= 4) asked.remove(asked.keys.first())
 		scope.async {
 			val started = System.nanoTime()
-			val facts = Http.read("https://$HOST/api/media/$title/versions", mapOf("x-client-id" to caller), timeoutMs = 10_000, max = 16L * 1024 * 1024, block = ::parse) ?: TitleFacts.NONE
+			val facts = Http.read("https://$HOST/api/media/$title/versions", mapOf("x-client-id" to caller), timeoutMs = 10_000, wholeMs = 60_000, max = 16L * 1024 * 1024, block = ::parse) ?: TitleFacts.NONE
 			Diagnostics.timing("streams_facts_ms", (System.nanoTime() - started) / 1_000_000)
 			facts
 		}.also { asked[title] = Asked(it, now) }

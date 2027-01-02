@@ -15,8 +15,6 @@ import kotlinx.serialization.json.put
 import nl.ndat.tvlauncher.BuildConfig
 import timber.log.Timber
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 import java.time.LocalDate
 import java.util.UUID
 
@@ -146,20 +144,9 @@ object Reports {
 		return Target("$url/report", key)
 	}
 
-	private fun send(target: Target, report: JsonObject) {
-		val c = URL(target.url).openConnection() as HttpURLConnection
-		try {
-			c.requestMethod = "POST"
-			c.doOutput = true
-			c.connectTimeout = 10_000
-			c.readTimeout = 10_000
-			c.setRequestProperty("Content-Type", "application/json")
-			c.setRequestProperty("X-Report-Key", target.key)
-			c.outputStream.use { it.write(report.toString().toByteArray()) }
-			check(c.responseCode in 200..299) { "HTTP ${c.responseCode}" }
-		} finally {
-			c.disconnect()
-		}
+	private suspend fun send(target: Target, report: JsonObject) {
+		val (code, _) = Http.request("POST", target.url, mapOf("X-Report-Key" to target.key), report.toString().toByteArray(), "application/json", timeoutMs = 10_000, wholeMs = 30_000)
+		check(code in 200..299) { "HTTP $code" }
 	}
 
 	private fun installId(context: Context): String {

@@ -22,7 +22,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.analytics.AnalyticsListener
@@ -567,10 +567,8 @@ class PlayerSession(
 	private fun build(gate: Gate? = null, beside: FilmLoad? = null): ExoPlayer {
 		if (gate == null) scrubbing = false
 		val store = beside ?: FilmLoad.of(storeBytes, storeMs, beside = false).also { load = it }
-		val http = DefaultHttpDataSource.Factory()
+		val http = OkHttpDataSource.Factory(app.thelauncher.net.Http.films)
 			.setUserAgent("TheLauncher/1.0 (Android TV)")
-			.setConnectTimeoutMs(8_000)
-			.setReadTimeoutMs(10_000)
 			.setTransferListener(meter)
 		return ExoPlayer.Builder(context, PlayerRenderers(context, gate).setEnableDecoderFallback(true))
 			// Steady small steps: sleeping between them leaves the TV's small store of Dolby sound too close to empty.

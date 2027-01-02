@@ -1,9 +1,9 @@
 package app.thelauncher.stream
 
+import app.thelauncher.net.Http
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
+import okhttp3.Request
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -29,21 +29,15 @@ data class FileHash(val hash: String, val size: Long) {
 			return java.lang.Long.toHexString(sum).padStart(16, '0')
 		}
 
-		private fun part(url: String, range: String): Pair<ByteArray, Long>? {
-			val connection = URL(url).openConnection() as? HttpURLConnection ?: return null
-			try {
-				connection.connectTimeout = 4_000
-				connection.readTimeout = 4_000
-				connection.setRequestProperty("Range", range)
-				connection.setRequestProperty("User-Agent", "TheLauncher/1.0 (Android TV)")
+		private suspend fun part(url: String, range: String): Pair<ByteArray, Long>? {
+			val request = Request.Builder().url(Http.address(url)).header("Range", range).header("User-Agent", Http.USER_AGENT).build()
+			return Http.ask(request, timeoutMs = 4_000, with = Http.films) { response ->
 				// Anything else would send the whole film.
-				if (connection.responseCode != 206) return null
-				val size = connection.getHeaderField("Content-Range")?.substringAfterLast('/')?.toLongOrNull() ?: return null
+				if (response.code != 206) return@ask null
+				val size = response.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull() ?: return@ask null
 				val bytes = ByteArray(PART)
-				java.io.DataInputStream(connection.inputStream).readFully(bytes)
-				return bytes to size
-			} finally {
-				connection.disconnect()
+				java.io.DataInputStream(response.body.byteStream()).readFully(bytes)
+				bytes to size
 			}
 		}
 	}

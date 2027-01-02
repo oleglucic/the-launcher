@@ -117,14 +117,14 @@ class SimklAccount(private val prefs: SharedPreferences, private val config: Lau
 	 * Every request made as this person; null: not signed in. A 401 mostly means that another TV with the same sign-in
 	 * has renewed it: once more with a new token. Only when Simkl refuses to renew is the sign-in over.
 	 */
-	private suspend fun call(method: String, path: String, query: String = "", body: JsonObject? = null, timeoutMs: Int = 10_000): Pair<Int, String>? {
+	private suspend fun call(method: String, path: String, query: String = "", body: JsonObject? = null, timeoutMs: Int = 10_000, wholeMs: Int = timeoutMs): Pair<Int, String>? {
 		val clientId = config.simklClientId ?: return null
 		val wait = prefs.getLong(KEY_LIMIT, 0L) - System.currentTimeMillis()
 		if (wait in 1..DAY_MS) return 429 to DAILY // used up for today: asking again is no use
 		suspend fun ask(token: String) = Http.request(
 			method, "$API/$path${if ('?' in path) '&' else '?'}client_id=$clientId&$APP$query",
 			headers = mapOf("simkl-api-key" to clientId, "Authorization" to "Bearer $token"),
-			body = body?.toString()?.toByteArray(), contentType = body?.let { "application/json" }, timeoutMs = timeoutMs,
+			body = body?.toString()?.toByteArray(), contentType = body?.let { "application/json" }, timeoutMs = timeoutMs, wholeMs = wholeMs,
 		)
 		val token = validToken(clientId) ?: return null
 		var answer = ask(token)
@@ -148,7 +148,7 @@ class SimklAccount(private val prefs: SharedPreferences, private val config: Lau
 
 	/** [path] may have a query of its own. Throws when there is no answer to use. */
 	suspend fun read(path: String): JsonElement {
-		val (code, text) = call("GET", path, timeoutMs = 20_000) ?: error("Not signed in")
+		val (code, text) = call("GET", path, timeoutMs = 20_000, wholeMs = 60_000) ?: error("Not signed in")
 		check(code == 200) { "HTTP $code" }
 		return Http.json.parseToJsonElement(text)
 	}

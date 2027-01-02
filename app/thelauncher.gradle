@@ -85,6 +85,10 @@ dependencies {
 	// Our player: ExoPlayer on the TV's hardware decoders; -ui only for the picture and subtitles.
 	implementation "androidx.media3:media3-exoplayer:1.11.2"
 	implementation "androidx.media3:media3-ui:1.11.2"
+	// Tries a server's IPv6 and IPv4 addresses side by side, and a request can really be stopped (net/Http).
+	// The pictures (Coil) bring it along anyway, in an older version that can't.
+	implementation "com.squareup.okhttp3:okhttp:5.5.1"
+	implementation "androidx.media3:media3-datasource-okhttp:1.11.2"
 	// Stream choice is plain Kotlin: tested in CI (never play a wrong episode or a cinema recording).
 	testImplementation "junit:junit:4.13.2"
 }

@@ -4,10 +4,8 @@ import app.thelauncher.profile.Profiles
 import android.content.Context
 import app.thelauncher.config.LauncherConfig
 import app.thelauncher.designsystem.L10n
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonArray
@@ -18,8 +16,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import timber.log.Timber
-import java.net.HttpURLConnection
-import java.net.URL
 
 /**
  * English → Serbian (Latin) for text the services only have in English: hero descriptions TMDB
@@ -86,26 +82,19 @@ class Translator(context: Context) {
 	private suspend fun microsoft(text: String): String? {
 		val key = config.translatorKey ?: return null
 		return runCatching {
-			withContext(Dispatchers.IO) {
-				val c = URL("https://api.cognitive.microsofttranslator.com/translate?api-version=3.0&from=en&to=sr-Latn").openConnection() as HttpURLConnection
-				try {
-					c.requestMethod = "POST"
-					c.doOutput = true
-					c.connectTimeout = 6_000
-					c.readTimeout = 6_000
-					c.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-					c.setRequestProperty("Ocp-Apim-Subscription-Key", key)
-					config.translatorRegion?.let { c.setRequestProperty("Ocp-Apim-Subscription-Region", it) }
-					val body = buildJsonArray { add(buildJsonObject { put("Text", text) }) }.toString()
-					c.outputStream.use { it.write(body.toByteArray()) }
-					check(c.responseCode == 200) { "HTTP ${c.responseCode}" }
-					val root = Http.json.parseToJsonElement(c.inputStream.bufferedReader().use { it.readText() }) as JsonArray
-					(((root.firstOrNull() as? JsonObject)?.get("translations") as? JsonArray)?.firstOrNull() as? JsonObject)
-						?.get("text")?.let { (it as? JsonPrimitive)?.contentOrNull }
-				} finally {
-					c.disconnect()
-				}
+			val headers = buildMap {
+				put("Ocp-Apim-Subscription-Key", key)
+				config.translatorRegion?.let { put("Ocp-Apim-Subscription-Region", it) }
 			}
+			val body = buildJsonArray { add(buildJsonObject { put("Text", text) }) }.toString()
+			val (code, reply) = Http.request(
+				"POST", "https://api.cognitive.microsofttranslator.com/translate?api-version=3.0&from=en&to=sr-Latn",
+				headers, body.toByteArray(), "application/json; charset=UTF-8", timeoutMs = 6_000,
+			)
+			check(code == 200) { "HTTP $code" }
+			val root = Http.json.parseToJsonElement(reply) as JsonArray
+			(((root.firstOrNull() as? JsonObject)?.get("translations") as? JsonArray)?.firstOrNull() as? JsonObject)
+				?.get("text")?.let { (it as? JsonPrimitive)?.contentOrNull }
 		}.onFailure { Timber.w(it, "Microsoft Translator failed") }.getOrNull()
 	}
 

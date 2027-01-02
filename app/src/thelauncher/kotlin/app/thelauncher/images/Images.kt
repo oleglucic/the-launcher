@@ -3,7 +3,6 @@ package app.thelauncher.images
 import coil.decode.DecodeResult
 import coil.decode.Decoder
 import coil.request.Options
-import okhttp3.OkHttpClient
 import app.thelauncher.net.Http
 import android.app.ActivityManager
 import android.content.Context
@@ -51,7 +50,7 @@ object Images {
 			.components { add(SvgDecoder.Factory()) }
 			// Wikimedia refuses (403) whoever doesn't say what they are.
 			.okHttpClient {
-				OkHttpClient.Builder().addInterceptor { chain ->
+				Http.pictures.newBuilder().addInterceptor { chain ->
 					chain.proceed(chain.request().newBuilder().header("User-Agent", Http.USER_AGENT).build())
 				}.build()
 			}

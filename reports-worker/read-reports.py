@@ -164,7 +164,7 @@ GROUPS = [
 ]
 GAUGES = ("hero_src:", "hero_pool", "hero_fetch_ms", "hero_seen_left_out", "provider_items:", "simkl_watchlist",
           "simkl_seen", "simkl_library", "badges_pictures", "streams_listed", "streams_unchecked", "progress_new_episodes", "quick_inputs")
-SHOWN = ("films", "frames", "memory_pss_kb", "start_cold_ms", "home_open_ms", "crash", "warn:", "error:", "net_", "setup")
+SHOWN = ("films", "frames", "memory_pss_kb", "start_cold_ms", "home_open_ms", "crash", "warn:", "error:", "net_", "ip_", "setup")
 
 
 def fmt(key, stat):

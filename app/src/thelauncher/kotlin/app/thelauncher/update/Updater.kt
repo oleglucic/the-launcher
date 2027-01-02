@@ -28,15 +28,12 @@ import app.thelauncher.net.Http
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import nl.ndat.tvlauncher.BuildConfig
 import timber.log.Timber
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 import java.security.MessageDigest
 
 /** How "check for updates" in settings goes. */
@@ -259,31 +256,11 @@ class Updater(private val context: Context) {
 
 	val readyVersion: String? get() = prefs.getString(KEY_READY_VERSION, null)?.takeIf { apk.exists() }
 
-	private suspend fun download(url: String, to: File) = withContext(Dispatchers.IO) {
-		var current = URL(url)
-		repeat(5) { // follow GitHub's redirects to its CDN (HTTPS only)
-			val c = current.openConnection() as HttpURLConnection
-			c.instanceFollowRedirects = false
-			c.connectTimeout = 15_000
-			c.readTimeout = 30_000
-			try {
-				when (c.responseCode) {
-					in 300..399 -> {
-						val next = URL(current, c.getHeaderField("Location"))
-						check(next.protocol == "https") { "Insecure redirect" }
-						current = next
-					}
-					200 -> {
-						c.inputStream.use { input -> to.outputStream().use { input.copyTo(it) } }
-						return@withContext
-					}
-					else -> error("HTTP ${c.responseCode}")
-				}
-			} finally {
-				c.disconnect()
-			}
-		}
-		error("Too many redirects")
+	/** GitHub sends us on to its CDN; never to anything but HTTPS. */
+	private suspend fun download(url: String, to: File) {
+		Http.read(url, emptyMap(), timeoutMs = 30_000, wholeMs = 30 * 60_000, max = 200L * 1024 * 1024) { input ->
+			to.outputStream().use { input.copyTo(it) }
+		} ?: error("HTTP 404")
 	}
 
 	private fun sha256(file: File): String {
