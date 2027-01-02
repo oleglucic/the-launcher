@@ -273,8 +273,10 @@ private fun androidx.compose.foundation.layout.RowScope.Sentence(item: HeroItem)
 	// As it was when the title came: nothing is added while someone is looking.
 	val badges = remember(item.id) { HomeBadges.of(context, item.id) }
 	var logoFailed by remember(item.logoUrl) { mutableStateOf(false) }
-	if (item.logoUrl != null && !logoFailed) AsyncImage(
-		model = logoRequest(context, item.logoUrl),
+	// As it was when the title came, like the badges.
+	val logo = remember(item.logoUrl) { item.logoUrl?.let { app.thelauncher.images.BlackLogos.known(context, it) ?: it } }
+	if (logo != null && !logoFailed) AsyncImage(
+		model = logoRequest(context, logo),
 		imageLoader = Images.loader(context),
 		contentDescription = item.title,
 		contentScale = ContentScale.Fit,
@@ -322,9 +324,11 @@ internal fun HeroTitle(item: HeroItem?, logoHeight: androidx.compose.ui.unit.Dp 
 	val context = LocalContext.current
 	if (item == null) return
 	var logoFailed by remember(item.logoUrl) { mutableStateOf(false) }
+	val logo = app.thelauncher.images.rememberLogo(item.logoUrl, patienceMs = 1_500)
 	if (item.logoUrl != null && !logoFailed) {
-		AsyncImage(
-			model = logoRequest(context, item.logoUrl, fade),
+		if (logo == null) Spacer(Modifier.fillMaxWidth().height(logoHeight))
+		else AsyncImage(
+			model = logoRequest(context, logo, fade),
 			imageLoader = Images.loader(context),
 			contentDescription = item.title,
 			contentScale = ContentScale.Fit,
@@ -337,8 +341,9 @@ internal fun HeroTitle(item: HeroItem?, logoHeight: androidx.compose.ui.unit.Dp 
 	}
 }
 
-internal fun logoRequest(context: android.content.Context, url: String, fade: Boolean = false): ImageRequest =
-	ImageRequest.Builder(context).data(Images.tmdbSized(context, url))
+/** [logo]: as [app.thelauncher.images.BlackLogos] says. */
+internal fun logoRequest(context: android.content.Context, logo: Any, fade: Boolean = false): ImageRequest =
+	ImageRequest.Builder(context).data(if (logo is String) Images.tmdbSized(context, logo) else logo)
 		.size(if (Images.highRes(context)) 1000 else 500, if (Images.highRes(context)) 400 else 200).crossfade(if (fade) 260 else 0).build()
 
 /** Page for a title on the phone: IMDb when known, else TMDB. */

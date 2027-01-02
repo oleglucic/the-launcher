@@ -73,7 +73,7 @@ internal data class Leg(
 internal object FilmLog {
 	private const val FIRST_EVENTS = 60
 	private const val LAST_EVENTS = 30
-	private val PARTS = listOf("player_", "stream_", "streams_", "torbox_", "subtitle_", "sound_", "segments_", "prepare_", "memory_", "frozen_ms", "net_fail", "net_http", "warn:", "error:")
+	private val PARTS = listOf("player_", "stream_", "streams_", "torbox_", "subtitle_", "sound_", "segments_", "prepare_", "memory_", "frozen_ms", "net_fail", "net_late", "net_http", "warn:", "error:")
 	/** Counted all the time, or already in the [Leg]. */
 	private val LEFT_OUT = listOf("player_dropped_frames", "player_memory_pss_kb", "player_minutes", "player_line_kbit", "player_shows:", "player_decoder:", "memory_pss_kb", "subtitle_kind:", "subtitle_draw_ms")
 

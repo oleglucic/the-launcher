@@ -216,53 +216,107 @@ internal class WhiteRule private constructor(private val d: IntArray, private va
 		return cut
 	}
 
+	/** Which part is the letters? The light part, if it's more than thin edges. */
+	private inner class Letters(m: ByteArray, hist: IntArray, val solid: Int) {
+		val hi: Double
+		val lo: Double
+		val light: Boolean
+		val pieces = parts(m)
+		private val l: ByteArray
+		private val edge = box(ByteArray(n) { (1 - m[it]).toByte() }, 4, false)
+
+		init {
+			fun at(place: Int): Int { var left = place; for (x in 0..255) { left -= hist[x]; if (left < 0) return x }; return 255 }
+			hi = at((solid * .95).toInt()).toDouble()
+			lo = minOf(at((solid * .03).toInt()).toDouble(), hi * .5)
+			l = ByteArray(n) { if (al(it) > 150 && v(it) > lo + .45 * (hi - lo)) 1 else 0 }
+			val open = box(box(l, 2, true), 2, false)
+			var lit = 0
+			var thick = 0
+			for (i in 0 until n) if (l[i].toInt() != 0) { lit++; thick += open[i] }
+			val body = thick.toDouble() / lit
+			val share = lit.toDouble() / solid
+			light = body > .5 && share > .15 && !(share < .45 && body < .75)
+		}
+
+		/** Is this piece a black letter? In a light logo only a letter-sized one with a light edge: without the edge it's a shadow. */
+		fun black(from: Int, to: Int): Boolean {
+			val size = to - from
+			var sum = 0
+			var e = 0
+			var el = 0
+			for (k in from until to) { val i = pieces.pixels[k]; sum += l[i]; if (edge[i].toInt() != 0) { e++; el += l[i] } }
+			val own = sum.toDouble() / size
+			return if (light) size > 400 && size < .25 * solid && own < .4 && el.toDouble() / e > .35 else own < .75
+		}
+
+		/** The darker, the more the film shows through: shadows, ghosts and edges disappear by themselves. */
+		fun see(i: Int) = (((v(i) - lo) / (hi - lo) - .12) / .7).unit()
+
+		/** Black letters are turned around: black is pure white, and their light edge becomes the shade. */
+		fun turn(i: Int) = 1 - .85 * (((v(i) - lo) / (maxOf(hi, lo + 60) - lo) - .15) / .85).unit()
+	}
+
+	private fun letters(m: ByteArray): Letters? {
+		val hist = IntArray(256)
+		var solid = 0
+		for (i in 0 until n) if (al(i) > 200) { hist[v(i)]++; solid++ }
+		return if (solid == 0) null else Letters(m, hist, solid)
+	}
+
 	private fun make(): Result {
 		val m = ByteArray(n) { if (al(it) >= 128) 1 else 0 }
 		val alpha = FloatArray(n) { al(it) / 255f }
 		stamps(m, count(m))?.let { cut -> for (i in 0 until n) alpha[i] *= cut[i]; return Result(alpha, "stamp") }
 
-		// Which part is the letters? The light part, if it's more than thin edges.
-		val hist = IntArray(256)
-		var solid = 0
-		for (i in 0 until n) if (al(i) > 200) { hist[v(i)]++; solid++ }
-		if (solid == 0) return Result(alpha, "plain")
-		fun at(place: Int): Int { var left = place; for (x in 0..255) { left -= hist[x]; if (left < 0) return x }; return 255 }
-		val hi = at((solid * .95).toInt()).toDouble()
-		val lo = minOf(at((solid * .03).toInt()).toDouble(), hi * .5)
-		val l = ByteArray(n) { if (al(it) > 150 && v(it) > lo + .45 * (hi - lo)) 1 else 0 }
-		val open = box(box(l, 2, true), 2, false)
-		var lit = 0
-		var thick = 0
-		for (i in 0 until n) if (l[i].toInt() != 0) { lit++; thick += open[i] }
-		val body = thick.toDouble() / lit
-		val share = lit.toDouble() / solid
-		val light = body > .5 && share > .15 && !(share < .45 && body < .75)
-		// The darker, the more the film shows through: shadows, ghosts and edges disappear by themselves.
-		fun see(i: Int) = (((v(i) - lo) / (hi - lo) - .12) / .7).unit()
-		// Black letters are turned around: black is pure white, and their light edge becomes the shade.
-		fun turn(i: Int) = 1 - .85 * (((v(i) - lo) / (maxOf(hi, lo + 60) - lo) - .15) / .85).unit()
-		val edge = box(ByteArray(n) { (1 - m[it]).toByte() }, 4, false)
-		val letters = parts(m)
-		for (q in 0 until letters.size) {
-			val from = letters.from[q]
-			val to = letters.from[q + 1]
-			val size = to - from
-			var sum = 0
-			var e = 0
-			var el = 0
-			for (k in from until to) { val i = letters.pixels[k]; sum += l[i]; if (edge[i].toInt() != 0) { e++; el += l[i] } }
-			val own = sum.toDouble() / size
-			// In a light logo only a letter-sized black piece with a light edge: without the edge it's a shadow.
-			val dark = if (light) size > 400 && size < .25 * solid && own < .4 && el.toDouble() / e > .35 else own < .75
-			for (k in from until to) { val i = letters.pixels[k]; if (dark) alpha[i] = (alpha[i] * turn(i)).toFloat() else if (light) alpha[i] = (alpha[i] * see(i)).toFloat() }
+		val its = letters(m) ?: return Result(alpha, "plain")
+		for (q in 0 until its.pieces.size) {
+			val from = its.pieces.from[q]
+			val to = its.pieces.from[q + 1]
+			val dark = its.black(from, to)
+			for (k in from until to) { val i = its.pieces.pixels[k]; if (dark) alpha[i] = (alpha[i] * its.turn(i)).toFloat() else if (its.light) alpha[i] = (alpha[i] * its.see(i)).toFloat() }
 		}
 		// The soft rim.
-		for (i in 0 until n) if (m[i].toInt() == 0) alpha[i] = (alpha[i] * if (light) see(i) else turn(i)).toFloat()
-		return Result(alpha, if (light) "light letters" else "black letters")
+		for (i in 0 until n) if (m[i].toInt() == 0) alpha[i] = (alpha[i] * if (its.light) its.see(i) else its.turn(i)).toFloat()
+		return Result(alpha, if (its.light) "light letters" else "black letters")
+	}
+
+	/** Only the black letters in white, everything else as it is; null when there's nothing to turn. */
+	private fun blackToWhite(): IntArray? {
+		val m = ByteArray(n) { if (al(it) >= 128) 1 else 0 }
+		val its = letters(m) ?: return null
+		val black = ByteArray(n)
+		var size = 0
+		var sum = 0L
+		for (q in 0 until its.pieces.size) {
+			val from = its.pieces.from[q]
+			val to = its.pieces.from[q + 1]
+			if (its.hi > 90 && !its.black(from, to)) continue
+			val hist = IntArray(256)
+			for (k in from until to) { val i = its.pieces.pixels[k]; hist[v(i)]++; black[i] = 1 }
+			var left = (to - from) / 2
+			var middle = 0
+			while (true) { left -= hist[middle]; if (left < 0) break; middle++ }
+			size += to - from
+			sum += middle.toLong() * (to - from)
+		}
+		// Really black, not dark red or blue. All of them or none, so no single letter stands out.
+		// In a light logo they must be at least a fifth of it, as the second word in "Get Out".
+		if (size == 0 || sum.toDouble() / size > 60 || its.light && size < .2 * its.solid) return null
+		// Letters on a box or a circle can be read already. Asked last: it's the long part, and nearly no logo gets here.
+		if (stamps(m, count(m)) != null) return null
+		val near = box(black, 3, false)
+		val out = d.copyOf()
+		for (i in 0 until n) if (black[i].toInt() != 0 || m[i].toInt() == 0 && near[i].toInt() != 0 && al(i) > 0 && v(i) <= 60)
+			out[i] = (al(i) * its.turn(i) + .5).toInt() shl 24 or 0xffffff
+		return out
 	}
 
 	companion object {
 		/** [argb]: as Bitmap.getPixels gives them, not premultiplied. */
 		fun of(argb: IntArray, w: Int, h: Int): Result = WhiteRule(argb, w, h).make()
+
+		/** Outside the player: black logos turn white, null for all others. */
+		fun blackToWhite(argb: IntArray, w: Int, h: Int): IntArray? = WhiteRule(argb, w, h).blackToWhite()
 	}
 }

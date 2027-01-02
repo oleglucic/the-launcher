@@ -61,7 +61,7 @@ import coil.request.ImageRequest
 import nl.ndat.tvlauncher.R
 
 @Composable
-internal fun Picture(url: String?, width: Int, height: Int, modifier: Modifier, scale: ContentScale = ContentScale.Crop, alignment: Alignment = Alignment.Center, onError: () -> Unit = {}) {
+internal fun Picture(url: Any?, width: Int, height: Int, modifier: Modifier, scale: ContentScale = ContentScale.Crop, alignment: Alignment = Alignment.Center, onError: () -> Unit = {}) {
 	if (url == null) return
 	val context = LocalContext.current
 	AsyncImage(
@@ -138,7 +138,9 @@ private fun LogoOnPicture(item: HeroItem, wide: Boolean) = Box(Modifier.fillMaxS
 	var logo by remember(item.id) { mutableStateOf(item.logoUrl) }
 	LaunchedEffect(item.id) { logo = Repos.titles(context).logo(item) }
 	val url = logo
-	if (!url.isNullOrEmpty()) Picture(url, 250, 120, if (wide) Modifier.size(124.dp, 56.dp) else Modifier.size(84.dp, 60.dp), ContentScale.Fit, onError = { logo = "" })
+	// Only what's known already: nothing is worked out while someone moves through a row.
+	val drawn = remember(url) { url?.takeIf { it.isNotEmpty() }?.let { app.thelauncher.images.BlackLogos.known(context, it) ?: it } }
+	if (drawn != null) Picture(drawn, 250, 120, if (wide) Modifier.size(124.dp, 56.dp) else Modifier.size(84.dp, 60.dp), ContentScale.Fit, onError = { logo = "" })
 	else if (url != null) BasicText(item.title, Modifier.padding(8.dp), style = LauncherType.CardTitle.copy(textAlign = TextAlign.Center), maxLines = 4, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextPrimary })
 }
 

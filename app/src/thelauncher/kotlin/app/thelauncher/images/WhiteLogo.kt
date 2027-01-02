@@ -26,6 +26,7 @@ import java.nio.ByteBuffer
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /** A logo in white, only the part that can be seen, one byte a pixel. [width] and [height]: in dp, so that all look equally big. */
@@ -71,7 +72,12 @@ object WhiteLogos {
 	}
 
 	/** In the middle of a picture of 800 x 310, as the rule was found. The file is the one Home or the film's page has shown. */
-	internal suspend fun picture(context: Context, url: String, download: Boolean): IntArray? {
+	internal suspend fun picture(context: Context, url: String, download: Boolean): IntArray? = frame(context, url, download)?.pixels
+
+	/** [w] and [h]: how much of the picture the logo's file fills. */
+	internal class Frame(val pixels: IntArray, val w: Int, val h: Int)
+
+	internal suspend fun frame(context: Context, url: String, download: Boolean): Frame? {
 		val request = ImageRequest.Builder(context).data(Images.tmdbSized(context, url)).size(W, H).scale(Scale.FIT).allowHardware(false)
 			.memoryCachePolicy(CachePolicy.DISABLED).networkCachePolicy(if (download) CachePolicy.ENABLED else CachePolicy.DISABLED).build()
 		val source = ((Images.loader(context).execute(request) as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap ?: return null
@@ -80,7 +86,8 @@ object WhiteLogos {
 		val h = source.height * by
 		val canvas = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
 		Canvas(canvas).drawBitmap(source, null, RectF((W - w) / 2, (H - h) / 2, (W + w) / 2, (H + h) / 2), Paint(Paint.FILTER_BITMAP_FLAG))
-		return IntArray(W * H).also { canvas.getPixels(it, 0, W, 0, 0, W, H); canvas.recycle() }
+		val pixels = IntArray(W * H).also { canvas.getPixels(it, 0, W, 0, 0, W, H); canvas.recycle() }
+		return Frame(pixels, w.roundToInt().coerceIn(1, W), h.roundToInt().coerceIn(1, H))
 	}
 
 	/** For comparing with the drawing the rule was made with: what went in, what came out, and how long it took. */
@@ -93,11 +100,14 @@ object WhiteLogos {
 			if (pixels == null) { File(folder, "times.txt").appendText("$i none\n"); return@forEachIndexed }
 			val made = WhiteRule.of(pixels, W, H)
 			val t2 = SystemClock.elapsedRealtime()
+			val turned = WhiteRule.blackToWhite(pixels, W, H)
+			val t3 = SystemClock.elapsedRealtime()
 			val (w, h) = Seen.of(made.alpha, W, H)?.let { size(it.w / it.h.toFloat(), it.density) } ?: (0f to 0f)
-			File(folder, "times.txt").appendText("$i open=${t1 - t0} white=${t2 - t1} kind=${made.kind} size=${w}x$h\n")
+			File(folder, "times.txt").appendText("$i open=${t1 - t0} white=${t2 - t1} black=${t3 - t2} turned=${turned != null} kind=${made.kind} size=${w}x$h\n")
 			val buffer = ByteBuffer.allocate(pixels.size * 4)
 			buffer.asIntBuffer().put(pixels)
 			File(folder, "$i.in").writeBytes(buffer.array())
+			if (turned != null) File(folder, "$i.home").writeBytes(ByteBuffer.allocate(turned.size * 4).also { it.asIntBuffer().put(turned) }.array())
 			File(folder, "$i.out").writeBytes(ByteArray(pixels.size) { (made.alpha[it] * 255 + .5f).toInt().toByte() })
 		}
 		File(folder, "times.txt").appendText("done\n")

@@ -56,7 +56,30 @@ class WhiteRuleTest {
 		}
 	}
 
+	/** The same for the rule outside the player (the designer's home-logo.js): what is left of the logo, as alpha and as colour. */
+	@Test fun onlyBlackOnesTurnOutsideThePlayer() {
+		val lines = javaClass.getResource("/black-logo.txt")!!.readText().lines().filter { it.isNotBlank() }.associate { it.substringBefore("=") to it.substringAfter("=") }
+		val more: Map<String, Pen.() -> Unit> = linkedMapOf(
+			"dark red" to { for (i in 0..4) letter(20 + i * 70, 40, 0xff601010) },
+			"nearly black" to { for (i in 0..4) letter(20 + i * 70, 40, 0xff373737) },
+			"dark grey" to { for (i in 0..4) letter(20 + i * 70, 40, 0xff484848) },
+			"one black letter" to { for (i in 0..3) letter(20 + i * 70, 40, 0xff90c0e0); edged(300, 40, 0xff080808, 0xff80a0c0) },
+		)
+		assertEquals(lines.keys, (logos + more).keys)
+		for ((name, draw) in logos + more) {
+			val before = Pen(w, h).apply(draw).d
+			val made = WhiteRule.blackToWhite(before.copyOf(), w, h)
+			if (lines[name] == "as it is") { assertEquals(name, null, made); continue }
+			lines.getValue(name).split(" ").map { it.toLong() }.forEachIndexed { k, want ->
+				var sum = 0L
+				for (y in k / 10 * 40 until k / 10 * 40 + 40) for (x in k % 10 * 40 until k % 10 * 40 + 40) { val c = made!![y * w + x]; sum += (c ushr 24) * 1000L + (c shr 16 and 255) + (c shr 8 and 255) + (c and 255) }
+				assertEquals("$name, square $k", want, sum)
+			}
+		}
+	}
+
 	@Test fun nothingThereIsNoTrouble() {
+		assertEquals(null, WhiteRule.blackToWhite(IntArray(60 * 40), 60, 40))
 		assertEquals("plain", WhiteRule.of(IntArray(60 * 40), 60, 40).kind)
 		assertEquals(0f, WhiteRule.of(IntArray(60 * 40), 60, 40).alpha.maxOf { abs(it) })
 	}

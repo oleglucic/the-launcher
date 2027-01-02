@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import app.thelauncher.diag.Diagnostics
 import app.thelauncher.home.HomeActivity
 import app.thelauncher.home.Repos
+import app.thelauncher.images.BlackLogos
 import app.thelauncher.images.Images
 import app.thelauncher.player.PlayerActivity
 import kotlinx.coroutines.Job
@@ -78,11 +79,12 @@ object HomeTitle {
 
 	fun logoReady(item: HeroItem): Boolean = item.logoUrl == null || item.logoUrl in logos
 
-	/** Loads the logo, so its width is known before it's shown. */
+	/** Loads the logo, a black one already in white, so its width and colour are known before it's shown. */
 	suspend fun logo(context: Context, item: HeroItem) {
 		val url = item.logoUrl ?: return
 		if (url in logos) return
-		runCatching { Images.loader(context).execute(logoRequest(context, url)) }
+		val logo = BlackLogos.of(context, url)
+		runCatching { Images.loader(context).execute(logoRequest(context, logo)) }
 		if (logos.size > 60) logos.clear()
 		logos += url
 	}
