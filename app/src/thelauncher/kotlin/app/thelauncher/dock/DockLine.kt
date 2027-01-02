@@ -199,12 +199,12 @@ private fun DockName(
 					Key.DirectionLeft -> { onMoveBy(-1); true }
 					Key.DirectionRight -> { onMoveBy(1); true }
 					Key.DirectionUp, Key.DirectionDown -> true
-					Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> { onMoveEnd(true); true }
+					// Not OK: the press that began the move is still held down and repeats. tvClickable knows a new one.
 					Key.Back -> { onMoveEnd(false); true }
 					else -> false
 				}
 			}
-			.tvClickable(interaction, onLongClick = onLongPress) {
+			.tvClickable(interaction, onLongClick = { if (moving) onMoveEnd(true) else onLongPress() }) {
 				if (moving) onMoveEnd(true)
 				else if (page != null) page.onOpen(app)
 				else {
