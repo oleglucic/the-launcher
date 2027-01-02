@@ -224,8 +224,12 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 			if (!force && upToDate && all != null && all == prefs.getString(KEY_ACTIVITY, null) && _items.value.isNotEmpty()) {
 				prefs.edit { putLong(KEY_AT, now) }
 				// Nothing new on Simkl, but fill in TMDB art for cached cards that lack it.
-				if (_items.value.any { it.artUri?.contains("image.tmdb.org") != true }) {
-					_items.value = _items.value.map { withArt(it) }
+				if (_items.value.any { it.artUri?.contains("image.tmdb.org") != true || untimed(it) && it.key !in askedTime }) {
+					val filled = _items.value.map { completed(it) }
+					if (filled != _items.value) {
+						keep(filled)
+						_items.value = filled
+					}
 				}
 				return@runCatching
 			}
@@ -245,8 +249,8 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 				.map { it.second }
 				.sortedByDescending { it.lastEngagement }
 				.take(MAX_ITEMS)
-			val withArt = merged.map { item -> withArt(item) }
-			cacheFile.writeText(Http.json.encodeToString(ListSerializer(Cached.serializer()), withArt.map(Cached::from)))
+			val withArt = merged.map { item -> completed(item) }
+			keep(withArt)
 			prefs.edit {
 				putLong(KEY_AT, now)
 				all?.let { putString(KEY_ACTIVITY, it) }
@@ -280,8 +284,8 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 		)
 	}
 
-	/** "1 h 20 min left" when Simkl says how long it is; never guessed. */
-	private fun timeLeft(minutes: Int?, progress: Float): String? = minutes?.takeIf { it > 0 && progress >= 0.01f }?.let { app.thelauncher.player.Playback.timeLeft((it * 60_000L * (1f - progress)).toLong()) }
+	/** "1 h 20 min left" when it's known how long it is; never guessed. */
+	private fun timeLeft(minutes: Int?, progress: Float): String? = minutes?.takeIf { it > 0 && progress > 0f }?.let { app.thelauncher.player.Playback.timeLeft((it * 60_000L * (1f - progress)).toLong()) }
 
 	private fun paused(o: JsonObject): Pair<String, ProgressItem>? {
 		val isMovie = o.str("type") == "movie"
@@ -294,7 +298,7 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 		return m.key to ProgressItem(
 			key = "simkl:p:${m.key}",
 			title = m.title,
-			subtitle = listOfNotNull(ep, timeLeft(((if (isMovie) o["movie"] else o["show"]) as? JsonObject)?.str("runtime")?.toIntOrNull(), progress)).joinToString(", "),
+			subtitle = listOfNotNull(ep, timeLeft(((if (isMovie) o["movie"] else o["show"]) as? JsonObject)?.str("runtime")?.toIntOrNull(), progress)).joinToString(", ").ifEmpty { null },
 			progress = progress.takeIf { it > 0f },
 			artUri = m.poster,
 			intentUri = playIntent(m, season, number),
@@ -326,13 +330,36 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 		return NuvioLinks.play(m.type, id, m.title, season, episode).toUri(Intent.URI_INTENT_SCHEME)
 	}
 
-	/** Prefer a textless 16:9 TMDB backdrop over Simkl's portrait poster. */
-	private suspend fun withArt(item: ProgressItem): ProgressItem {
+	/** Asked for how long it is since the launcher started; not everything has an answer. */
+	private val askedTime = mutableSetOf<String>()
+
+	private fun keep(items: List<ProgressItem>) = cacheFile.writeText(Http.json.encodeToString(ListSerializer(Cached.serializer()), items.map(Cached::from)))
+
+	/**
+	 * What Simkl leaves out: a textless 16:9 TMDB backdrop instead of its portrait poster, and how much is left,
+	 * since it only sends the share that was watched.
+	 */
+	private suspend fun completed(item: ProgressItem): ProgressItem {
 		val id = item.intentUri?.let { Regex("S\\.contentId=([^;]+)").find(it)?.groupValues?.get(1) }
 			?.let { Uri.decode(it) } ?: return item
 		val type = if (item.intentUri?.contains("S.contentType=movie") == true) "movie" else "series"
-		val backdrop = hero.backdropFor(id, type) ?: return item
-		return item.copy(artUri = backdrop)
+		val facts = hero.factsFor(id, type)
+		val pictured = facts?.first?.let { item.copy(artUri = it) } ?: item
+		if (!untimed(item)) return pictured
+		askedTime += item.key
+		val length = runCatching { minutes(app.thelauncher.hero.HeroItem(id = id, type = type, title = item.title), item, facts?.second) }.getOrNull()
+		val left = timeLeft(length, item.progress ?: 0f)
+		app.thelauncher.diag.Diagnostics.count(if (left != null) "progress_time_found" else "progress_time_unknown")
+		return if (left == null) pictured else pictured.copy(subtitle = listOfNotNull(item.subtitle?.ifEmpty { null }, left).joinToString(", "))
+	}
+
+	/** An episode's own length: a show's usual one would be a guess. */
+	private suspend fun minutes(title: app.thelauncher.hero.HeroItem, item: ProgressItem, film: Int?): Int? {
+		val titles = Repos.titles(appContext)
+		if (title.type == "movie") return film ?: titles.details(title)?.minutes
+		val (season, number) = EPISODE.matchEntire(item.subtitle.orEmpty())?.destructured ?: return null
+		val details = titles.details(title) ?: return null
+		return titles.season(details, season.toInt()).firstOrNull { it.number == number.toInt() }?.minutes
 	}
 
 	// --- cache
@@ -363,5 +390,9 @@ class SimklRepository(context: Context, private val hero: HeroRepository) {
 		private const val KEY_AT = "fetched_at"
 		private const val MIN_INTERVAL_MS = 60_000L
 		private const val MAX_ITEMS = 10
+		private val EPISODE = Regex("S(\\d+) E(\\d+)")
+
+		/** It has been started, but the card can't say how much is left. */
+		internal fun untimed(item: ProgressItem): Boolean = item.progress != null && (item.subtitle.isNullOrEmpty() || EPISODE.matches(item.subtitle))
 	}
 }

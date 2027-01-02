@@ -340,18 +340,18 @@ class HeroRepository(context: Context) {
 		val v: Int = 0,
 	)
 
-	/** Textless TMDB backdrop for any title (also used by Continue watching), cached 30 days. */
-	suspend fun backdropFor(id: String, type: String): String? {
+	/** Textless TMDB backdrop and running time in minutes for any title (for Continue watching), cached 30 days. */
+	suspend fun factsFor(id: String, type: String): Pair<String?, Int?>? {
 		val key = config.tmdbKey ?: return null
 		return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { tmdbMutex.withLock {
 			val cache = readTmdbCache().toMutableMap()
 			val now = System.currentTimeMillis()
-			cache[artKey(id)]?.takeIf { it.v >= ART_VERSION && now - it.at < TMDB_TTL_MS }?.let { return@withLock it.backdrop }
+			cache[artKey(id)]?.takeIf { it.v >= ART_VERSION && now - it.at < TMDB_TTL_MS }?.let { return@withLock it.backdrop to app.thelauncher.designsystem.Durations.parse(it.runtime) }
 			val art = runCatching { fetchArt(key, HeroItem(id = id, type = type, title = "")) }
 				.onFailure { Timber.w(it, "TMDB failed for %s", id) }.getOrNull() ?: return@withLock null
 			cache[artKey(id)] = art.copy(at = now, v = ART_VERSION)
 			writeTmdbCache(cache)
-			art.backdrop
+			art.backdrop to app.thelauncher.designsystem.Durations.parse(art.runtime)
 		} }
 	}
 
