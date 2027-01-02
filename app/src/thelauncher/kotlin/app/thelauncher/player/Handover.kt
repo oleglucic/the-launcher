@@ -55,6 +55,16 @@ internal class FilmLoad private constructor(private val store: DefaultAllocator,
 	/** The same before its first picture, for a version that was changed to because of the line. */
 	@Volatile var startMs = 0L
 
+	/** Enough is there, but the loader's light is still on its way: the film stands on its first picture and goes on loading. */
+	@Volatile var held = false
+		private set
+	@Volatile private var onEnough: (() -> Unit)? = null
+
+	/** Nothing plays until [letGo]. [onEnough]: it could begin now; told once, not on the main thread. */
+	fun hold(onEnough: () -> Unit) { this.onEnough = onEnough; held = true }
+
+	fun letGo() { held = false; onEnough = null }
+
 	private val enough = bytes / 10 * 8
 
 	/** How much of what it needs before it goes on is there, 0 to 1. [first]: before its first picture. */
@@ -68,7 +78,10 @@ internal class FilmLoad private constructor(private val store: DefaultAllocator,
 		val wanted = if (parameters.rebuffering) patienceMs else startMs
 		// Never more than fits: then it would wait for ever.
 		if (wanted > 0 && parameters.bufferedDurationUs < wanted * 1_000 && store.totalBytesAllocated < enough) return false
-		return super.shouldStartPlayback(parameters)
+		if (!super.shouldStartPlayback(parameters)) return false
+		if (!held) return true
+		onEnough?.let { onEnough = null; it() }
+		return false
 	}
 
 	override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean {

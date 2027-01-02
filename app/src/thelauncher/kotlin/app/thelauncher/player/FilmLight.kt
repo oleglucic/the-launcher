@@ -132,11 +132,36 @@ private fun Modifier.risen(light: () -> Float, top: () -> Float, bottom: () -> F
 	if (l > 0f) clipRect(top = size.height * (bottom() - (bottom() - top()) * l)) { this@drawWithContent.drawContent() }
 }
 
-/** Rises to what is really loaded and never goes back, also not when another version takes over. */
+/** The light before a film. */
+internal object Sunrise {
+	/** From the bottom to the top. */
+	const val WHOLE_MS = 2_000
+	/** Full: it stays a moment before the film comes. */
+	const val FULL_MS = 250L
+	/** Whatever happens, the film doesn't wait longer than this. */
+	const val LONGEST_MS = 3_000L
+
+	/** The rest of the way at the same pace, but never a jump. */
+	fun left(light: Float, whole: Int): Int = (whole * (1f - light.coerceIn(0f, 1f))).toInt().coerceAtLeast(minOf(300, whole))
+}
+
+/**
+ * Rises to what is really loaded and never goes back, also not when another version takes over.
+ * [finish]: the film is ready and waits for the light to get to the top.
+ */
 @Composable
-private fun rising(to: Float, from: Any?): Animatable<Float, *> {
+private fun rising(to: Float, from: Any?, ui: PlayerUi? = null, finish: PlayerSession? = null): Animatable<Float, *> {
 	val light = remember(from) { Animatable(0f) }
-	LaunchedEffect(light, to) { if (to > light.value) light.animateTo(to, tween(900, easing = LauncherMotion.EaseOut)) }
+	LaunchedEffect(light, if (finish != null) 1f else to, finish) {
+		if (finish != null) {
+			// Nothing to light up yet: the film isn't held up for an empty screen.
+			if (ui != null && withTimeoutOrNull(500) { snapshotFlow { ui.logo != null || ui.noLogo }.first { it } } != null) {
+				light.animateTo(1f, tween(finish.riseLeft(light.value), easing = LauncherMotion.EaseOut))
+				delay(Sunrise.FULL_MS)
+			}
+			finish.letGo()
+		} else if (to > light.value) light.animateTo(to, tween(900, easing = LauncherMotion.EaseOut))
+	}
 	return light
 }
 
@@ -148,7 +173,7 @@ internal fun BoxScope.BeforeFilm(session: PlayerSession?, ui: PlayerUi, calm: Bo
 	val loaded = session?.loaded ?: 0f
 	val offline = ui.offline || session?.offline == true
 	LaunchedEffect(looking, loaded, calm, offline) { if (calm) high = 1f else if (!looking && !offline && loaded > high) high = loaded }
-	val light = rising(high, null)
+	val light = rising(high, null, ui, session?.takeIf { it.finishing && !calm })
 	// Without internet nothing rises and nothing breathes.
 	val begun = calm || !looking || offline || high > 0f
 	val dim = breath(begun)

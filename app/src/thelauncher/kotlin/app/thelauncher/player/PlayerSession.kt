@@ -84,6 +84,8 @@ class PlayerSession(
 	private val resort: ((Double) -> List<Stream>)? = null,
 	/** How fast films really arrive here (Mbit/s), and true when watched long enough to rely on. */
 	private val onSpeed: ((Double, Boolean) -> Unit)? = null,
+	/** How long the loader's light takes from the bottom to the top. The film waits for it, once; 0: it doesn't. */
+	private val riseMs: Int = 0,
 ) {
 	var player by mutableStateOf<ExoPlayer?>(null)
 		private set
@@ -137,6 +139,9 @@ class PlayerSession(
 	/** While it waits: how much of what it needs to go on is there, 0 to 1. */
 	var loaded by mutableStateOf(0f)
 		private set
+	/** The film could begin: the light rises to the top first, and the film goes on loading. See [letGo]. */
+	var finishing by mutableStateOf(false)
+		private set
 	/** Height of a lighter version that took over because of the line, once its picture is there; 0: none. */
 	var lighter by mutableIntStateOf(0)
 		private set
@@ -187,7 +192,10 @@ class PlayerSession(
 	private var slowStops = 0
 	private var easing = false
 	/** Before this version's film goes on for the first time; its first picture can be there already. */
-	private val starting: Boolean get() = !firstFrame || (load?.startMs ?: 0L) > 0
+	private val starting: Boolean get() = !firstFrame || rises || (load?.startMs ?: 0L) > 0
+	/** The light hasn't been to the top yet. */
+	private var rises = riseMs > 0
+	private var finishingAt = 0L
 	private var weighing: Job? = null
 	private var lengthMs = 0L
 	private var lastSeekAt = 0L
@@ -228,6 +236,7 @@ class PlayerSession(
 		val p = player ?: return
 		dropHeir()
 		weighing?.cancel()
+		notFinishing()
 		linking = false
 		tellSpeed()
 		closeWatch("left")
@@ -459,9 +468,51 @@ class PlayerSession(
 		p.playWhenReady = play
 	}
 
+	private fun waitForLight() {
+		val l = load ?: return
+		if (rises) l.hold { main.post { if (l === load && l.held) finish() } } else l.letGo()
+	}
+
+	/** Enough of the film is there. */
+	private fun finish() {
+		val p = player ?: return
+		// A clip that says "not ready" is no film: it is dropped as soon as the player gets to it.
+		if (duration in 1 until (stream?.shortestMs ?: 0)) { load?.letGo(); return }
+		finishingAt = SystemClock.elapsedRealtime()
+		FilmLog.fact("store_ready_ms", p.totalBufferedDuration)
+		loaded = 1f
+		slowLine = false
+		finishing = true
+		main.postDelayed(longEnough, Sunrise.LONGEST_MS)
+	}
+
+	private val longEnough = Runnable { Diagnostics.count("player_loader_too_long"); letGo() }
+
+	private fun notFinishing() {
+		main.removeCallbacks(longEnough)
+		finishing = false
+	}
+
+	/** How long the light still needs from where it is. */
+	fun riseLeft(light: Float): Int = Sunrise.left(light, riseMs)
+
+	/** The light is at the top, or nobody wants to wait for it: the film begins as soon as it can. */
+	fun letGo() {
+		if (!rises) return
+		rises = false
+		if (finishing) {
+			val held = SystemClock.elapsedRealtime() - finishingAt
+			Diagnostics.timing("player_loader_held_ms", held)
+			FilmLog.fact("held_ms", held)
+		}
+		notFinishing()
+		load?.letGo()
+	}
+
 	/** Lands on a picture the decoder can start from at once, always in the direction asked for. */
 	fun seekTo(ms: Long) {
 		val p = player ?: return
+		letGo()
 		p.setSeekParameters(if (ms >= p.currentPosition) SeekParameters.NEXT_SYNC else SeekParameters.PREVIOUS_SYNC)
 		lastSeekAt = SystemClock.elapsedRealtime()
 		p.seekTo(ms)
@@ -470,6 +521,7 @@ class PlayerSession(
 	/** Exactly there: nothing of what comes after a skipped part is lost. */
 	fun skipTo(ms: Long) {
 		val p = player ?: return
+		letGo()
 		p.setSeekParameters(SeekParameters.EXACT)
 		lastSeekAt = SystemClock.elapsedRealtime()
 		jumpedAt = lastSeekAt
@@ -540,6 +592,7 @@ class PlayerSession(
 		val stream = streams.getOrNull(index) ?: return fail()
 		dropHeir()
 		weighing?.cancel()
+		notFinishing()
 		linking = true
 		// The one before must not go on loading, or show a picture that counts as this one's.
 		p.stop()
@@ -547,6 +600,8 @@ class PlayerSession(
 		slowStops = 0
 		loaded = 0f
 		load?.let { it.patienceMs = 0; it.startMs = if (easing) SlowLine.patience(1) else 0L }
+		// A place known only as a share is looked up first: the player has to be ready for that.
+		if (fraction == 0f) waitForLight() else load?.letGo()
 		openedAt = SystemClock.elapsedRealtime()
 		bufferingSince = openedAt
 		firstFrame = false
@@ -726,13 +781,18 @@ class PlayerSession(
 		val p = player
 		paused = p != null && !p.playWhenReady && p.playbackState != Player.STATE_ENDED
 		// Through a change of version it's still the same evening with the same film.
-		watching = p != null && (firstFrame || opened) && p.playWhenReady && p.playbackState != Player.STATE_ENDED && (linking || p.playbackState != Player.STATE_IDLE)
+		watching = p != null && (firstFrame && !rises || opened) && p.playWhenReady && p.playbackState != Player.STATE_ENDED && (linking || p.playbackState != Player.STATE_IDLE)
 	}
 
 	/** The film itself is on the screen now. */
 	private fun shown() {
 		opened = true
-		if (firstOpenedAt == 0L) firstOpenedAt = SystemClock.elapsedRealtime()
+		if (firstOpenedAt == 0L) {
+			firstOpenedAt = SystemClock.elapsedRealtime()
+			val store = player?.totalBufferedDuration ?: 0L
+			Diagnostics.timing("player_start_store_ms", store)
+			FilmLog.fact("store_start_ms", store)
+		}
 		updateWatching()
 	}
 
@@ -782,7 +842,7 @@ class PlayerSession(
 					open(p) // Android's check can be wrong: see for ourselves
 				}
 			}
-			if (p.playbackState == Player.STATE_BUFFERING && !linking) {
+			if (p.playbackState == Player.STATE_BUFFERING && !linking && !finishing) {
 				loaded = load?.share(p.totalBufferedDuration, first = starting) ?: 0f
 				if (now - bufferingSince > 2_000 && !meter.silent && SlowLine.tooSlow(need(stream), meter.mbit)) slowLine = true
 			}
@@ -838,12 +898,14 @@ class PlayerSession(
 				val at = (duration * fraction).toLong()
 				fraction = 0f
 				lastSeekAt = now
+				waitForLight()
 				player?.seekTo(at)
 				positionMs = at
 				return
 			}
 			if (state == Player.STATE_READY) {
 				retried = false
+				letGo() // it goes on now, whatever it waited for
 				// Only a jump that had to load; one inside the buffer is there at once.
 				if (jumpedAt > 0 && bufferingSince > 0 && bufferingSince - jumpedAt < 1_000) Diagnostics.timing("player_jump_ms", now - jumpedAt)
 				jumpedAt = 0

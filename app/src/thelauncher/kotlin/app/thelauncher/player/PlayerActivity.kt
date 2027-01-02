@@ -212,7 +212,7 @@ class PlayerActivity : ComponentActivity() {
 					ui.evening = Evening(ui.episode?.name?.takeIf { it.isNotBlank() } ?: "S$season E$episode", following?.episode != null)
 					Diagnostics.count("evening_shown")
 					waitForGoodNight()
-				} else if (following?.episode != null && !nextRefused && LauncherConfig(this@PlayerActivity).nextEpisode) playNext() else finish()
+				} else if (following?.episode != null && !nextRefused && LauncherConfig(this@PlayerActivity).nextEpisode) playNext(asked = false) else finish()
 			}
 			LaunchedEffect(ui.menu) { if (ui.menu == TrackMenu.Subtitles) now?.let { subtitles?.look(it) } }
 			PlayerScreen(now, subtitles, ui, message, buttons)
@@ -431,6 +431,8 @@ class PlayerActivity : ComponentActivity() {
 			applicationContext, streams, positionMs, if (positionMs > 0) 0f else fraction,
 			audioLanguages = Lang.audio(config, title?.original), forceFrameRate = config.raw("frame_rate") == "force",
 			usualMs = (title?.minutes ?: 0) * 60_000L, resort = resort, onSpeed = { mbit, sure -> Repos.streamFinder(applicationContext).saw(mbit, sure) },
+			// Asked for by someone: the loader finishes before the film. What follows by itself doesn't wait.
+			riseMs = if (byItself || app.thelauncher.home.animationsOff(this)) 0 else intent.getIntExtra(EXTRA_RISE, Sunrise.WHOLE_MS),
 		)
 		val texts = PlayerSubtitles(applicationContext, lifecycleScope, title, subtitleChoice)
 		made.onTracks = { texts.tracksChanged(made, it) }
@@ -503,7 +505,7 @@ class PlayerActivity : ComponentActivity() {
 			ui.next = next
 			ui.countdown = COUNTDOWN
 			Diagnostics.count("player_next_shown")
-		} else if (next.episode != null && --ui.countdown <= 0) playNext()
+		} else if (next.episode != null && --ui.countdown <= 0) playNext(asked = false)
 	}
 
 	private fun offerSkip(session: PlayerSession, part: Segment?) {
@@ -530,8 +532,12 @@ class PlayerActivity : ComponentActivity() {
 	}
 	private val skipMode by lazy { LauncherConfig(this).skipSegments }
 
-	private fun playNext() {
+	/** This episode followed the one before without anybody asking. */
+	private var byItself = false
+
+	private fun playNext(asked: Boolean = true) {
 		val next = following ?: return
+		byItself = !asked
 		Diagnostics.count(if (next.film != null) "player_next_film" else "player_next_episode")
 		reporter?.stopped()
 		reporter = null
@@ -714,6 +720,15 @@ class PlayerActivity : ComponentActivity() {
 			if (first) session.retry()
 			return true
 		}
+		// Before the film OK skips the rest of the light. It never stops a film nobody sees yet.
+		if (!session.opened && event.keyCode in SelectKeys) {
+			if (first) {
+				if (session.finishing) Diagnostics.count("player_loader_skipped")
+				session.letGo()
+				if (session.paused) session.setPlay(true)
+			}
+			return true
+		}
 		if (ui.menu != null) return false
 		if (ui.next != null && event.keyCode in SelectKeys) {
 			if (first) playNext()
@@ -746,6 +761,8 @@ class PlayerActivity : ComponentActivity() {
 		private const val EXTRA_TITLE = "title"
 		/** Tests of the change to a better version while playing. */
 		private const val EXTRA_BETTER = "better"
+		/** Tests: how long the light takes, in ms; 0: nothing waits for it. */
+		private const val EXTRA_RISE = "rise"
 		private const val EXTRA_HASH = "hash"
 		private const val EXTRA_LINES = "lines"
 		private const val EXTRA_IMDB = "imdb"
