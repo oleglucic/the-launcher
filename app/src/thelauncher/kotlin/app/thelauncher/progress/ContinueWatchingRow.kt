@@ -87,6 +87,20 @@ fun ContinueWatchingRow(
 		// The focus is nowhere for a moment on its way from card to card.
 		else read?.let { kotlinx.coroutines.delay(600); KeptAt.tell(context, it); read = null }
 	}
+	/** A card about to leave because of its menu, and where it stood. Its focus belongs to the card that takes its place, not to whatever is nearest on Home. */
+	var leaving by remember { androidx.compose.runtime.mutableStateOf<Leaving?>(null) }
+	var heir by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+	val heirFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+	androidx.compose.runtime.LaunchedEffect(items) {
+		val gone = leaving ?: return@LaunchedEffect
+		if (items.any { it.key == gone.key }) return@LaunchedEffect
+		leaving = null
+		if (android.os.SystemClock.elapsedRealtime() - gone.at > 5_000) return@LaunchedEffect
+		app.thelauncher.diag.Diagnostics.count("home_row_card_left")
+		if (items.isEmpty()) return@LaunchedEffect onUp()
+		heir = items[gone.index.coerceAtMost(items.lastIndex)].key
+		app.thelauncher.home.requestWithRetry(heirFocus)
+	}
 	Column(modifier.onFocusChanged { inside = it.hasFocus }) {
 		BasicText(app.thelauncher.designsystem.L10n.tr(nl.ndat.tvlauncher.R.string.progress_continue_watching), style = LauncherType.SectionTitle, color = { LauncherColors.TextPrimary })
 		Spacer(Modifier.height(8.dp))
@@ -105,6 +119,7 @@ fun ContinueWatchingRow(
 				}
 				.onPreviewKeyEvent { e ->
 					if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+					leaving = null // someone goes on by themselves
 					when (e.key) {
 						Key.DirectionDown -> { onDown(); true }
 						Key.DirectionUp -> { onUp(); true }
@@ -113,7 +128,12 @@ fun ContinueWatchingRow(
 				},
 		) {
 			itemsIndexed(items, key = { _, it -> it.key }, contentType = { _, _ -> "cw" }) { index, item ->
-				Card(item, if (index == 0) kept?.let(KeptAt::text) else null, if (index == 0) Modifier.focusRequester(first) else Modifier, onOpen, onRemove, onHideShow, onDetails, onMark, onRest)
+				val goes = { leaving = Leaving(item.key, index, android.os.SystemClock.elapsedRealtime()) }
+				Card(
+					item, if (index == 0) kept?.let(KeptAt::text) else null,
+					(if (index == 0) Modifier.focusRequester(first) else Modifier).then(if (item.key == heir) Modifier.focusRequester(heirFocus) else Modifier),
+					onOpen, { goes(); onRemove(it) }, { goes(); onHideShow(it) }, onDetails, { which, watched -> goes(); onMark(which, watched) }, onRest,
+				)
 			}
 			// Offer Simkl after what's already there (Android's own list works without it).
 			if (simkl is SimklState.SignedOut || simkl is SimklState.Pin) {
@@ -122,6 +142,8 @@ fun ContinueWatchingRow(
 		}
 	}
 }
+
+private class Leaving(val key: String, val index: Int, val at: Long)
 
 @Composable
 private fun Card(
