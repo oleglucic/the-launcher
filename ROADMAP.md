@@ -283,6 +283,23 @@ works: cheaply, natively, automatically. Replaces Nuvio with a built-in, unclutt
 - Only the user's own accounts and services; the launcher ships no sources. Nuvio stays supported
   until this is ready; personal config (addons, debrid keys) never in the repo/APK.
 
+## The loader finishes before the film (FIX, asked 2027-01-02)
+**Built for 0.8.16, still to be looked at on a TV:** the fade through black, and other lengths than 2 seconds.
+Before, when a film loads quickly, the light in its logo was cut off and the screen jumped to the picture.
+- **Wanted:** the light always rises to the top, then the loader fades into the film. The few seconds
+  this takes are used to load more of the film, so it starts with a bigger buffer.
+- **This replaces the older rule** in the loader's guide ("it never holds up the film"), for the start of a film only.
+- The film waits paused on its first picture, without sound, and starts with the fade. Nobody misses a second of it.
+- When the film is ready early, the light goes calmly from where it is to full: 2 seconds for the whole rise,
+  then the loader goes dark (0.5 s) and the film comes out of the black (0.9 s). Never more than 3.5 seconds of extra waiting.
+- Measured on the family TV, two starts with 2 seconds, before the dark part: held 2.3 and 2.7 s, 3 to 6 s more of the film loaded.
+- Through black, because straight into the film one saw its edges through the loader; and the first version
+  built the controls in the same moment, which froze the screen for 0.7 s and swallowed the fade.
+- Keys still work at once: Back leaves, OK skips the rest of the light.
+- Not after a stop in the middle, a jump, or when the next episode follows by itself. With "remove animations" nothing waits.
+- Diagnostics: how long the loader held the film, and how much was buffered when it started.
+- Where: `shown()` in `player/PlayerSession.kt`, `Loading` in `player/PlayerScreen.kt`.
+
 ## Settings overhaul (requested 2026-12-17, again 2026-12-23: "this is too much"; first big job after New Year)
 **Written 2026-12-27, first in test17: check on both TVs.** Six groups on one screen, per the setl branding.
 Rework Launcher settings as a whole once the features settle: clear grouping and order, every
@@ -567,4 +584,5 @@ so there is no direct film file to give to our player, and pulling one out of Yo
 
 ## Other open items
 - Baseline profiles in CI; All apps slide (~43 fps) to 60 fps (hero now holds still underneath; measure per screen in the reports, then next maintenance).
+- **Fixed for 0.8.16, to be checked on a TV:** logos with their own colours (two pictures, one per state) lost their text description with the focus, so a screen reader had nothing to say. Seen 2027-01-02 on the Nuvio tile.
 - Tests for Simkl/Spotify parsing and Nuvio links.
