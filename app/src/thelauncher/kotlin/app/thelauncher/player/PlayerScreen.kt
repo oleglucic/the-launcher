@@ -118,6 +118,7 @@ import app.thelauncher.stream.Badges
 import app.thelauncher.stream.TvAbilities
 import app.thelauncher.stream.Lang
 import app.thelauncher.title.Segment
+import app.thelauncher.title.pauseText
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import kotlinx.coroutines.delay
@@ -365,8 +366,8 @@ private fun Paused(session: PlayerSession, ui: PlayerUi, modifier: Modifier) {
 				val tv by produceState<TvAbilities?>(null, session) { value = session.abilities.await() }
 				MediaBadges(listOfNotNull(details?.certificate) + tv?.let { Badges.of(session.tracks, session.streamName, it) }.orEmpty())
 			}
-			val text = ui.episode?.overview ?: details?.item?.description
-			if (!text.isNullOrBlank()) BasicText(text, Modifier.padding(top = 12.dp), style = LauncherType.Body, maxLines = 4, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextPrimary.copy(alpha = 0.62f) })
+			val text = pauseText(details, ui.series, ui.episode)
+			if (text != null) BasicText(text, Modifier.padding(top = 12.dp), style = LauncherType.Body, maxLines = 4, overflow = TextOverflow.Ellipsis, color = { LauncherColors.TextPrimary.copy(alpha = 0.62f) })
 		}
 	}
 }

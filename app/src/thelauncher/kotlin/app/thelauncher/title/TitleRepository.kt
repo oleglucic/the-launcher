@@ -83,6 +83,14 @@ data class TitleDetails(
 	fun episode(season: Int?, number: Int?): Episode? = episodes.firstOrNull { it.season == season && it.number == number }
 }
 
+/** Without a text of its own an episode gets the English one, to be translated by [TitleRepository.told]. */
+internal fun withEnglish(episode: Episode, text: String?): Episode =
+	if (episode.overview != null || text == null) episode else episode.copy(overview = text, english = true)
+
+/** What the pause screen tells: of an episode only its own text. The series' would look like the episode's. */
+internal fun pauseText(details: TitleDetails?, series: Boolean, episode: Episode?): String? =
+	(if (series) episode?.overview else details?.item?.description)?.takeIf { it.isNotBlank() }
+
 /**
  * Films and series: Cinemeta (Stremio's public catalogue, no key) is the base; with the user's TMDB
  * key, TMDB fills in what Cinemeta doesn't have: cast photos and roles, textless pictures, Serbian
@@ -266,7 +274,8 @@ class TitleRepository(context: Context) {
 		if (key == null || id == null) return@withContext known
 		val cacheKey = "$id:$season:${L10n.serbian}"
 		seasonCache.get(cacheKey)?.let { return@withContext it }
-		val more = quietly("tmdb") { get("${Tmdb.API}/tv/$id/season/$season?api_key=$key&language=${language()}") }.objects("episodes").mapNotNull { e ->
+		suspend fun asked(language: String) = quietly("tmdb") { get("${Tmdb.API}/tv/$id/season/$season?api_key=$key&language=$language") }.objects("episodes")
+		val more = asked(language()).mapNotNull { e ->
 			Episode(
 				season = season,
 				number = e.str("episode_number")?.toIntOrNull() ?: return@mapNotNull null,
@@ -288,7 +297,12 @@ class TitleRepository(context: Context) {
 				minutes = other.minutes,
 			)
 		}
-		(merged + more.values.filter { m -> known.none { it.number == m.number } }.sortedBy { it.number })
+		val all = merged + more.values.filter { m -> known.none { it.number == m.number } }.sortedBy { it.number }
+		// Hardly any episode has a Serbian text, and for many series Cinemeta has none at all: then TMDB's English one.
+		val english = if (L10n.serbian && more.isNotEmpty() && all.any { it.overview == null }) asked("en-US").mapNotNull { e ->
+			(e.str("episode_number")?.toIntOrNull() ?: return@mapNotNull null) to (e.str("overview") ?: return@mapNotNull null)
+		}.toMap() else emptyMap()
+		all.map { withEnglish(it, english[it.number]) }
 			.also { if (more.isNotEmpty()) seasonCache.put(cacheKey, it) }
 	}
 

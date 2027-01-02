@@ -380,8 +380,11 @@ class PlayerActivity : ComponentActivity() {
 		// The pause screen speaks the user's language too.
 		if (s != null && e != null) lifecycleScope.launch {
 			val titles = Repos.titles(this@PlayerActivity)
-			val better = titles.season(details, s).firstOrNull { it.number == e } ?: return@launch
+			// The film didn't wait for the details; the pause screen can.
+			val known = if (details.episodes.isNotEmpty()) details else titles.details(given) ?: details
+			val better = titles.season(known, s).firstOrNull { it.number == e } ?: run { Diagnostics.count("pause_episode_unknown"); return@launch }
 			val text = titles.told(better)
+			if (text == null) Diagnostics.count("pause_episode_no_text")
 			if (season != s || episode != e) return@launch
 			ui.episode = better.copy(overview = text, english = false)
 			ui.subheading = listOfNotNull("S$s E$e", better.name).joinToString(" · ")

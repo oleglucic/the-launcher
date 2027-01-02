@@ -18,6 +18,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TitleTest {
+	@Test fun thePauseScreenTellsOfTheEpisodeAndNeverOfTheSeries() {
+		val series = TitleDetails(HeroItem(id = "tt1", type = "series", title = "A", description = "the series"))
+		assertEquals("this episode", pauseText(series, true, Episode(1, 2, overview = "this episode")))
+		assertNull(pauseText(series, true, Episode(1, 2)))
+		assertNull(pauseText(series, true, null))
+		assertEquals("the series", pauseText(series, false, null)) // a film's own text
+	}
+
+	@Test fun anEpisodeWithoutATextGetsTheEnglishOne() {
+		assertEquals(Episode(1, 2, overview = "text", english = true), withEnglish(Episode(1, 2), "text"))
+		assertEquals(Episode(1, 2, overview = "tekst"), withEnglish(Episode(1, 2, overview = "tekst"), "text"))
+		assertEquals(Episode(1, 2), withEnglish(Episode(1, 2), null))
+	}
+
 	private val past = 1_000L
 	private val future = System.currentTimeMillis() + 86_400_000L
 	private val show = TitleDetails(
