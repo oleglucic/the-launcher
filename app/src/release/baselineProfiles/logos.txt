@@ -1,0 +1,5 @@
+# By hand, beside the recorded one in generated/: the recording never comes across a black logo. Long loops, needed before a title shows.
+HSPLapp/thelauncher/images/WhiteRule;->**(**)**
+HSPLapp/thelauncher/images/WhiteRule$**;->**(**)**
+Lapp/thelauncher/images/WhiteRule;
+Lapp/thelauncher/images/WhiteRule$**;

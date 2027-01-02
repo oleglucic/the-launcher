@@ -78,6 +78,15 @@ class WhiteRuleTest {
 		}
 	}
 
+	/** Empty rows above and below are left out of the work, and change nothing. */
+	@Test fun emptyRowsChangeNothing() {
+		for ((name, draw) in logos) {
+			val small = WhiteRule.blackToWhite(Pen(w, h).apply(draw).d, w, h)
+			val tall = WhiteRule.blackToWhite(IntArray(w * 100) + Pen(w, h).apply(draw).d + IntArray(w * 100), w, h + 200)
+			assertEquals(name, small?.toList(), tall?.copyOfRange(w * 100, w * (100 + h))?.toList())
+		}
+	}
+
 	@Test fun nothingThereIsNoTrouble() {
 		assertEquals(null, WhiteRule.blackToWhite(IntArray(60 * 40), 60, 40))
 		assertEquals("plain", WhiteRule.of(IntArray(60 * 40), 60, 40).kind)

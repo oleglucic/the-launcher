@@ -317,6 +317,26 @@ internal class WhiteRule private constructor(private val d: IntArray, private va
 		fun of(argb: IntArray, w: Int, h: Int): Result = WhiteRule(argb, w, h).make()
 
 		/** Outside the player: black logos turn white, null for all others. */
-		fun blackToWhite(argb: IntArray, w: Int, h: Int): IntArray? = WhiteRule(argb, w, h).blackToWhite()
+		fun blackToWhite(argb: IntArray, w: Int, h: Int): IntArray? {
+			// Most logos have next to nothing dark in them: known after one look.
+			var dark = 0
+			var top = h
+			var bottom = -1
+			for (y in 0 until h) for (i in y * w until (y + 1) * w) {
+				val c = argb[i]
+				val a = c ushr 24
+				if (a == 0) continue
+				if (top > y) top = y
+				bottom = y
+				if (a >= 128 && c shr 16 and 255 <= 60 && c shr 8 and 255 <= 60 && c and 255 <= 60) dark++
+			}
+			if (dark < 200) return null
+			// A wide logo is mostly empty rows. Enough of them stay for the widest step (13 and back).
+			val from = maxOf(0, top - 30)
+			val to = minOf(h, bottom + 31)
+			if (from == 0 && to == h) return WhiteRule(argb, w, h).blackToWhite()
+			val part = WhiteRule(argb.copyOfRange(from * w, to * w), w, to - from).blackToWhite() ?: return null
+			return argb.copyOf().also { part.copyInto(it, from * w) }
+		}
 	}
 }
