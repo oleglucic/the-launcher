@@ -81,7 +81,7 @@ Nothing heavy on the laptop (8 GB): no Android Studio, no emulator, no local Gra
 - Everything must be reversible. Put back every setting you change for a test.
 - **Check that nobody is watching** before you touch one: what is in front, is something playing, when was the last key.
 - Wake the TV and go Home before `adb install`. During the screensaver an install turns the TV off, and every install makes it jump to its last HDMI input for a moment, which can switch on a console.
-- Press keys only through the guard in `local/tools/g.sh`.
+- **Drive a TV only through `python local/tools/tv.py <tv> <command>`**, never with raw adb: it guards, waits and puts back. Start with `status`, end with `put-back`.
 - Play tests under 30 seconds, so nothing reaches Oleg's Simkl. Don't rate or mark anything on his account.
 - The guest TV gets no personal accounts.
 
