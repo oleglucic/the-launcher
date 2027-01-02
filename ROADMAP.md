@@ -300,6 +300,66 @@ Before, when a film loads quickly, the light in its logo was cut off and the scr
 - Diagnostics: how long the loader held the film, and how much was buffered when it started.
 - Where: `shown()` in `player/PlayerSession.kt`, `Loading` in `player/PlayerScreen.kt`.
 
+## Search becomes a place to discover (asked 2027-01-02)
+Oleg: the search screen is crowded with categories, yet no catalogs show and there is no discovery
+(horror, romance and so on). **The plan below is proposed, its look is not decided.**
+
+**Why it feels crowded:** before typing, up to six lists stand in one row (popular now, trending on Simkl,
+my list, watching, on hold, watched). Five of them are about what you already know or what Simkl counts;
+none helps with "what shall we watch?". The user's own catalogs only feed Home's titles.
+
+**The screen before typing**
+- Two words instead of six: **discover** and **yours**. Letters stay on the left as they are.
+- **discover:** the genres as plain words, then rows of posters below: popular now, then the user's own
+  catalogs under their own names, then popular on the services installed here. Trending on Simkl is one of the rows.
+- **yours:** my list, watching, on hold and watched, as rows. An empty one isn't there, except my list.
+- Typing works as today: the results take the place of all this.
+
+**A genre**
+- Its name on top, posters below, more of them while going down. Back returns to the same word.
+- **filter** stands beside the name and opens the whole filter below, with this genre already chosen.
+- To start with about twelve: comedy, drama, thriller, crime, horror, romance, action, sci-fi, fantasy, family,
+  animation, documentary. The ones this person opens often come first, but the order only changes while nobody looks.
+
+**The filter** (asked by Oleg the same day)
+- One word, **filter**, in discover, in a genre and on every catalog's own page. It opens a panel from the right, one row
+  per choice, and the posters behind it change at once. Nothing of it is on the screen until it is opened.
+- **Kind:** film, series, anime. **Genre:** one or more, and "not this one". **Year:** this year, then decades, or from and to.
+  **Rating:** from 6, 7 or 8. **Length:** under 90 minutes, under two hours, longer. **Country or language.**
+  **Where:** the services installed here. **Seen:** everything, or only what this person hasn't watched.
+  **Order:** popular, best rated, new.
+- What is chosen stands in one quiet line above the posters ("horror, 1990s, from 7"), and "clear" takes it all off.
+  A choice that would leave nothing says so, and offers to take off the last one.
+- It stays as it was while search is open, and starts empty the next time. Later: keep a filter as a row of one's own in discover.
+- Best rated always needs enough votes, so a film with three votes never comes first.
+
+**Later, one at a time**
+- Evenings instead of genres: under 90 minutes, a short series, for the whole family, highly rated and not seen yet.
+- "Because you watched ..." as a row, from TMDB's similar titles.
+- People: an actor or director as a result, with their films.
+
+**Where the titles come from** (checked 2027-01-02)
+- Without any key: Cinemeta has 19 genres for films and 22 for series, popular and by rating, with paging. Horror and
+  romance answered in 0.2 to 0.6 s on the laptop. Its "by rating" lists were full of new titles, so they can't be used as "best rated".
+- With the user's TMDB key: `discover` filters by genre, length, year, votes and streaming service, so "best rated" and the evenings need it.
+  Without a key those choices aren't shown.
+- **The filter in full needs the TMDB key:** its `discover` can combine genre, years, rating, votes, length, country, language and
+  service. Anime there is animation with Japanese as the original language. Seen or not is decided on the TV.
+- **Without a key** Cinemeta can't combine: asked for horror of 1999 it gave all horror. But nearly every title comes with its
+  genres, year, rating, length and country, so setl can sort out what it has read, page after page with a limit. Slower and
+  never complete, so it says "from the popular ones". To look at first: Simkl's lists by genre, which include anime.
+- The user's addons: the same catalog code as Home's (`HeroRepository.fetchCatalog`), moved so that both can use it.
+
+**Rules**
+- Nothing is loaded before it is opened or close to the screen. One genre of series is about 0.6 MB: one answer at a time, and
+  only the fields a poster needs are kept. Lists stay for a day. Measure memory and scrolling on the weakest TV.
+- "Hide what you've watched" counts here too. The guest sees no list of anybody else.
+- Each part can be turned off (the genres, the catalog rows, yours); which rows and in what order is chosen on the phone page.
+- Genre names from a hand-written list in English and Serbian, never from the translator.
+- Diagnostics: which genre, row and kind of filter is used, how long it took, and lists that failed or came back empty. Never titles.
+
+**Order:** 1. two words instead of six, and the genres. 2. the filter. 3. the catalog rows. 4. the "later" list.
+
 ## Settings overhaul (requested 2026-12-17, again 2026-12-23: "this is too much"; first big job after New Year)
 **Written 2026-12-27, first in test17: check on both TVs.** Six groups on one screen, per the setl branding.
 Rework Launcher settings as a whole once the features settle: clear grouping and order, every
@@ -585,7 +645,10 @@ so there is no direct film file to give to our player, and pulling one out of Yo
 ## Other open items
 - Baseline profiles in CI; All apps slide (~43 fps) to 60 fps (hero now holds still underneath; measure per screen in the reports, then next maintenance).
 - **Fixed for 0.8.16, checked on the family TV:** logos with their own colours (two pictures, one per state) lost their text description with the focus, so a screen reader had nothing to say. Seen 2027-01-02 on the Nuvio tile.
-- **Bug:** requests from setl sometimes hang for 60 to 180 seconds, while the TV's own connection is fine (family TV, 2027-01-02: TMDB once 80 s,
-  addons 39 s on average, a TorBox link 71 s already with 0.8.15). Cause not found. And `withTimeoutOrNull` doesn't help: it can't interrupt a
-  request in `net/Http`, so a film waited 20 s for its details instead of 5, on a black screen.
+- **Changed for 0.8.16, cause not proven:** requests from setl sometimes hung for 60 to 180 seconds (family TV, 2027-01-02). Likely: the TV had an
+  IPv6 address that led nowhere, and Android's own client tries one address after another, each for the whole limit. Now OkHttp 5 tries IPv6 and
+  IPv4 side by side, a limit is the limit for the whole request, and closing a page or film ends its requests. While testing, the TV only used IPv4, so
+  the broken case was only seen in the tests. To watch in the reports: `ip_lost:v6`, `net_late`.
+- **Built for 0.8.16:** black film logos turn white outside the player. On the family TV nine logos from TMDB were looked at, and none was black, so a
+  turned one was only seen in the tests. In the reports: `black_logo:turned`. Cards only know the answer once the film's page or Home has shown that logo.
 - Tests for Simkl/Spotify parsing and Nuvio links.
