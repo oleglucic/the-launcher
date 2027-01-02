@@ -75,7 +75,7 @@ a{color:#fff}
 "living subtitles":"živi titlovi","every voice looks the way it sounds":"svaki glas izgleda onako kako zvuči","online subtitles":"titlovi sa interneta","when the file has none":"kad ih nema u fajlu","fix subtitle timing by itself":"sam uskladi titlove",
 "picture and versions":"slika i verzije","changes to a better one while playing":"prelazi na bolju tokom filma","stays with the first one":"ostaje pri prvoj",
 "switch to a better version while playing":"pređi na bolju verziju tokom filma","which cut of a film":"koja verzija filma","usual":"obična","extended":"duža",
-"match the film's frame rate":"prilagodi ritam slike filmu","the screen can go black for a moment":"ekran može kratko da se zacrni","when seamless":"kad je neprimetno",
+"match the film's frame rate":"prilagodi ritam slike filmu","true black bars":"prave crne trake","turn off if you see a bright line there":"isključi ako tamo vidiš svetlu liniju","the screen can go black for a moment":"ekran može kratko da se zacrni","when seamless":"kad je neprimetno",
 "show the picture while seeking":"slika tokom premotavanja","turn off if your internet is slow":"isključi ako ti je internet spor","check what's inside the files":"proveri šta je u fajlovima",
 "show every stream":"prikaži sve streamove","also what this TV can't play":"i ono što ovaj televizor ne može da pusti","tidy up TorBox":"pospremi TorBox","removes what setl added, after 30 days":"uklanja ono što je setl dodao, posle 30 dana",
 "{0} on this TV":"na ovom televizoru: {0}","only you":"samo ti",
@@ -210,7 +210,7 @@ words:{up:"watching",mine:1,t:()=>t("language and subtitles"),now:()=>lang(val("
  sw("living_subtitles",t("living subtitles"),t("every voice looks the way it sounds")),sw("online_subtitles",t("online subtitles"),t("when the file has none")),sw("subtitle_sync",t("fix subtitle timing by itself"))])]},
 versions:{up:"watching",t:()=>t("picture and versions"),now:()=>val("better_stream")==="on"?t("changes to a better one while playing"):t("stays with the first one"),r:()=>[
  sw("better_stream",t("switch to a better version while playing")),ch("film_cut",t("which cut of a film"),[["usual",t("usual")],["extended",t("extended")]]),
- ch("frame_rate",t("match the film's frame rate"),[["auto",t("when seamless")],["force",t("always")]],t("the screen can go black for a moment")),sw("seek_preview",t("show the picture while seeking"),t("turn off if your internet is slow")),
+ ch("frame_rate",t("match the film's frame rate"),[["auto",t("when seamless")],["force",t("always")]],t("the screen can go black for a moment")),sw("true_black",t("true black bars"),t("turn off if you see a bright line there")),sw("seek_preview",t("show the picture while seeking"),t("turn off if your internet is slow")),
  sw("file_facts",t("check what's inside the files")),sw("show_all_streams",t("show every stream"),t("also what this TV can't play")),sw("torbox_cleanup",t("tidy up TorBox"),t("removes what setl added, after 30 days"))]},
 people:{get up(){return two()?null:"tv"},t:()=>t("people"),now:()=>two()?t("{0} on this TV",D.people.length):t("only you"),r:()=>[{k:"p",t:t("each person has their own sources, services, lists and place in films. nobody sees the others' things.")},
  h(t("you")),{k:"me",id:"me"},...(two()?[h(t("also on this TV")),{k:"others"},sw("ask_on_wake",t("ask when the TV wakes"),t("when off, it opens with whoever watched last"))]:[]),

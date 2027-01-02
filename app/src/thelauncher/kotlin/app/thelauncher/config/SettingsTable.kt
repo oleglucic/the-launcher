@@ -147,6 +147,8 @@ object SettingsTable {
 		switch("youtube_camouflage", Owner.TV),
 		// "force": the film's 24 pictures a second, even with a short black screen.
 		Setting("frame_rate", Owner.TV, values = listOf("auto", "force")),
+		// "on": the bars beside a film are left unpainted, for real black in HDR.
+		switch("true_black", Owner.TV, OFF),
 		switch("ps_nudge", Owner.TV),
 		Setting("settings_button", Owner.TV, values = listOf("panel", "settings")),
 		// "on": it asks who is there when it wakes.

@@ -301,6 +301,8 @@
 	<string name="settings_subtitle_sync_hint">compares downloaded subtitles with the film and moves them into place.</string>
 	<string name="settings_content_warning">age rating at the start</string>
 	<string name="settings_content_warning_hint">for a few seconds in the corner: age rating, violence, nudity and similar.</string>
+	<string name="settings_true_black">true black bars</string>
+	<string name="settings_true_black_hint">the bars above and below a film get the TV\'s own black, best in HDR. turn off if you see a bright line there.</string>
 	<string name="settings_seek_preview">show the picture while seeking</string>
 	<string name="settings_seek_preview_hint">turn off if seeking is slow on your internet.</string>
 	<string name="player_skip_intro">skip intro</string>

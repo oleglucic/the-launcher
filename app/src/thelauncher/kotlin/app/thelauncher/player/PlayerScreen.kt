@@ -69,6 +69,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -145,7 +146,8 @@ fun PlayerScreen(session: PlayerSession?, subtitles: PlayerSubtitles?, ui: Playe
 	/** The layer for subtitles that aren't in the film's own file. */
 	var lines by remember { mutableStateOf<SubtitleView?>(null) }
 	val raise = with(LocalDensity.current) { SubtitlesUp.toPx() }
-	Box(Modifier.fillMaxSize().background(LauncherColors.Black)) {
+	// "True black bars": beside the film nothing is painted, so the TV shows its own black there.
+	Box(Modifier.fillMaxSize().then(if (ui.trueBlack) Modifier else Modifier.background(LauncherColors.Black))) {
 		// PlayerView only for its picture (right shape, own hardware layer) and subtitles.
 		AndroidView(
 			factory = { context ->
@@ -213,9 +215,29 @@ fun PlayerScreen(session: PlayerSession?, subtitles: PlayerSubtitles?, ui: Playe
 		}
 		val problem = message ?: if (session?.failed == true) L10n.tr(R.string.player_failed_retry) else null
 		// The film's picture and logo until the film itself is there; both stay behind a message.
-		AnimatedVisibility(session?.opened != true || problem != null, enter = fadeIn(tween(200)), exit = fadeOut(tween(700))) {
-			Loading(session, ui, calm = problem != null)
+		val covered = session?.opened != true || problem != null
+		val veil = remember { Animatable(1f) }
+		// 1: of the loader only black is left.
+		val dark = remember { Animatable(0f) }
+		suspend fun goDark(ms: Int) {
+			dark.animateTo(1f, tween((ms * (1f - dark.value)).toInt(), easing = LauncherMotion.EaseInOut))
+			// Nobody sees anything now: the moment to build what lies over the film. During the fade it would cost the fade.
+			session?.near = true
+			repeat(3) { withFrameNanos { } }
 		}
+		// Another version has to be tried after all, or there is something to say: the loader is back.
+		LaunchedEffect(session?.near == true, problem != null) { if (covered && (session?.near != true || problem != null)) dark.snapTo(0f) }
+		LaunchedEffect(covered) {
+			if (covered) {
+				dark.snapTo(0f)
+				veil.animateTo(1f, tween(200))
+			} else {
+				goDark(300)
+				veil.animateTo(0f, tween(ui.fadeMs, easing = LauncherMotion.EaseInOut))
+			}
+		}
+		val seen by remember { derivedStateOf { veil.value > 0f } }
+		if (covered || seen) Box(Modifier.fillMaxSize().graphicsLayer { alpha = veil.value }) { Loading(session, ui, calm = problem != null, light = { 1f - dark.value }) { goDark(Sunrise.DARK_MS) } }
 		val getting = ui.getting
 		if (problem != null && getting != null) { GettingReady(getting, problem); return@Box }
 		if (problem != null) {
@@ -227,10 +249,11 @@ fun PlayerScreen(session: PlayerSession?, subtitles: PlayerSubtitles?, ui: Playe
 			return@Box
 		}
 		if (session == null) return@Box
-		if (!session.opened) return@Box
+		// Built a moment before the film is there; nothing of it shows until then.
+		if (!session.opened && !session.near) return@Box
 		ui.evening?.let { EveningOver(it, actions); return@Box }
 		// Paused for a while, the line bends into the path of the sun. All of it follows from [day].
-		val resting = !ui.visible && session.paused && ui.menu == null
+		val resting = session.opened && !ui.visible && session.paused && ui.menu == null
 		val day = remember(session) { Animatable(0f) }
 		LaunchedEffect(session, resting) {
 			if (resting) {
@@ -243,7 +266,7 @@ fun PlayerScreen(session: PlayerSession?, subtitles: PlayerSubtitles?, ui: Playe
 			Box(Modifier.fillMaxSize().drawBehind { drawRect(LauncherColors.Black, alpha = 0.86f * part(day.value, 0f, 900f)) })
 			Paused(session, ui, Modifier.graphicsLayer { alpha = part(day.value, 550f, DAY_MS) })
 		}
-		AnimatedVisibility(ui.visible || resting || risen, enter = fadeIn(tween(220)), exit = fadeOut(tween(300))) { Controls(session, ui, actions, day) }
+		AnimatedVisibility(session.opened && (ui.visible || resting || risen), enter = fadeIn(tween(220)), exit = fadeOut(tween(300))) { Controls(session, ui, actions, day) }
 		// Over the dark the controls lie on, so both rows stay as light; with the resting screen it goes dark like the picture.
 		if (subtitles != null && !subtitles.tvLook) Said(session, subtitles, ui, raise, Modifier.graphicsLayer {
 			alpha = 1f - 0.86f * part(day.value, 0f, 900f)
@@ -252,7 +275,7 @@ fun PlayerScreen(session: PlayerSession?, subtitles: PlayerSubtitles?, ui: Playe
 		ContentWarning(session, ui)
 		SimplerPicture(session, ui)
 		ui.next?.let { if (ui.menu == null) NextCard(it, ui.countdown, Modifier.align(Alignment.BottomEnd).padding(end = LauncherSpacing.SafeHorizontal, bottom = if (ui.visible) 130.dp else LauncherSpacing.SafeVertical)) }
-		val offer = ui.skip.takeIf { ui.skipOffered && !ui.visible && !session.paused && ui.menu == null && ui.next == null }
+		val offer = ui.skip.takeIf { session.opened && ui.skipOffered && !ui.visible && !session.paused && ui.menu == null && ui.next == null }
 		var part by remember { mutableStateOf(offer) }
 		if (offer != null) part = offer
 		AnimatedVisibility(offer != null, Modifier.align(Alignment.BottomEnd), enter = fadeIn(tween(250)), exit = fadeOut(tween(200))) { part?.let { SkipOffer(it) } }
@@ -308,10 +331,10 @@ private fun SubtitleView.size(scale: Float) {
 
 /** The film's own picture, dark, and its logo. */
 @Composable
-private fun Loading(session: PlayerSession?, ui: PlayerUi, calm: Boolean) {
+private fun Loading(session: PlayerSession?, ui: PlayerUi, calm: Boolean, light: () -> Float, goDark: suspend () -> Unit) {
 	val context = LocalContext.current
 	val item = ui.details?.item
-	Box(Modifier.fillMaxSize().background(LauncherColors.Black)) {
+	Box(Modifier.fillMaxSize().background(LauncherColors.Black).graphicsLayer { alpha = light() }) {
 		if (item?.backdropUrl != null) AsyncImage(
 			model = ImageRequest.Builder(context).data(item.backdropUrl).size(960, 540).crossfade(300).build(),
 			imageLoader = Images.loader(context),
@@ -319,7 +342,7 @@ private fun Loading(session: PlayerSession?, ui: PlayerUi, calm: Boolean) {
 			contentScale = ContentScale.Crop,
 			modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.38f },
 		)
-		BeforeFilm(session, ui, calm)
+		BeforeFilm(session, ui, calm, goDark)
 	}
 }
 
@@ -464,8 +487,9 @@ private fun ContentWarning(session: PlayerSession, ui: PlayerUi) {
 	val age = ui.details?.certificate
 	if (ui.warningsShown || age == null && ui.warnings.isEmpty()) return
 	var on by remember { mutableStateOf(false) }
-	LaunchedEffect(session) {
-		delay(1_200) // the loading screen has gone
+	LaunchedEffect(session, session.opened) {
+		if (!session.opened) return@LaunchedEffect
+		delay(Sunrise.FADE_MS + 500L) // the loading screen has gone
 		on = true
 		ui.ageNote = true
 		delay(7_000)

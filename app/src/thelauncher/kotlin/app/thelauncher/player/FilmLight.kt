@@ -136,10 +136,14 @@ private fun Modifier.risen(light: () -> Float, top: () -> Float, bottom: () -> F
 internal object Sunrise {
 	/** From the bottom to the top. */
 	const val WHOLE_MS = 2_000
+	/** The loader goes quite dark first: straight into the film one sees the film's edges through it. */
+	const val DARK_MS = 500
+	/** And the film comes out of the black. It plays from the start of it. */
+	const val FADE_MS = 900
 	/** Full: it stays a moment before the film comes. */
-	const val FULL_MS = 250L
+	const val FULL_MS = 150L
 	/** Whatever happens, the film doesn't wait longer than this. */
-	const val LONGEST_MS = 3_000L
+	const val LONGEST_MS = 3_500L
 
 	/** The rest of the way at the same pace, but never a jump. */
 	fun left(light: Float, whole: Int): Int = (whole * (1f - light.coerceIn(0f, 1f))).toInt().coerceAtLeast(minOf(300, whole))
@@ -147,10 +151,10 @@ internal object Sunrise {
 
 /**
  * Rises to what is really loaded and never goes back, also not when another version takes over.
- * [finish]: the film is ready and waits for the light to get to the top.
+ * [finish]: the film is ready and waits for the light to get to the top, and for [then].
  */
 @Composable
-private fun rising(to: Float, from: Any?, ui: PlayerUi? = null, finish: PlayerSession? = null): Animatable<Float, *> {
+private fun rising(to: Float, from: Any?, ui: PlayerUi? = null, finish: PlayerSession? = null, then: suspend () -> Unit = {}): Animatable<Float, *> {
 	val light = remember(from) { Animatable(0f) }
 	LaunchedEffect(light, if (finish != null) 1f else to, finish) {
 		if (finish != null) {
@@ -158,6 +162,7 @@ private fun rising(to: Float, from: Any?, ui: PlayerUi? = null, finish: PlayerSe
 			if (ui != null && withTimeoutOrNull(500) { snapshotFlow { ui.logo != null || ui.noLogo }.first { it } } != null) {
 				light.animateTo(1f, tween(finish.riseLeft(light.value), easing = LauncherMotion.EaseOut))
 				delay(Sunrise.FULL_MS)
+				then()
 			}
 			finish.letGo()
 		} else if (to > light.value) light.animateTo(to, tween(900, easing = LauncherMotion.EaseOut))
@@ -165,15 +170,15 @@ private fun rising(to: Float, from: Any?, ui: PlayerUi? = null, finish: PlayerSe
 	return light
 }
 
-/** Before the film: breathes while setl looks for it, then the light rises. [calm]: a message stands below it. */
+/** Before the film: breathes while setl looks for it, then the light rises, and at the top the loader [goDark]. [calm]: a message stands below it. */
 @Composable
-internal fun BoxScope.BeforeFilm(session: PlayerSession?, ui: PlayerUi, calm: Boolean) {
+internal fun BoxScope.BeforeFilm(session: PlayerSession?, ui: PlayerUi, calm: Boolean, goDark: suspend () -> Unit) {
 	var high by remember { mutableFloatStateOf(0f) }
 	val looking = session == null || session.linking
 	val loaded = session?.loaded ?: 0f
 	val offline = ui.offline || session?.offline == true
 	LaunchedEffect(looking, loaded, calm, offline) { if (calm) high = 1f else if (!looking && !offline && loaded > high) high = loaded }
-	val light = rising(high, null, ui, session?.takeIf { it.finishing && !calm })
+	val light = rising(high, null, ui, session?.takeIf { it.finishing && !calm }, goDark)
 	// Without internet nothing rises and nothing breathes.
 	val begun = calm || !looking || offline || high > 0f
 	val dim = breath(begun)

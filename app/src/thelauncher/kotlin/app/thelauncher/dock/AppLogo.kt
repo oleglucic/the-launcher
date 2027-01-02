@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.thelauncher.designsystem.LauncherType
@@ -36,8 +38,9 @@ internal fun AppLogo(app: DockApp, progress: Float, scale: Float, rest: Color = 
 	val tint = ColorFilter.tint(fg)
 	val wordmarkSize = Modifier.height((entry?.wordmarkHeight ?: 13.dp) * scale)
 	when {
-		entry?.wordmarkOnDark != null && entry.wordmarkOnLight != null -> Box(contentAlignment = Alignment.Center) {
-			Image(painterResource(entry.wordmarkOnDark), app.label, wordmarkSize.graphicsLayer { alpha = (1f - progress) * rest.alpha }, contentScale = ContentScale.FillHeight)
+		// The name belongs to the two together: a picture that can't be seen has none for a screen reader.
+		entry?.wordmarkOnDark != null && entry.wordmarkOnLight != null -> Box(Modifier.semantics { contentDescription = app.label }, contentAlignment = Alignment.Center) {
+			Image(painterResource(entry.wordmarkOnDark), null, wordmarkSize.graphicsLayer { alpha = (1f - progress) * rest.alpha }, contentScale = ContentScale.FillHeight)
 			Image(painterResource(entry.wordmarkOnLight), null, wordmarkSize.graphicsLayer { alpha = progress }, contentScale = ContentScale.FillHeight)
 		}
 		entry?.wordmark != null && entry.focusWordmark != null -> Image(

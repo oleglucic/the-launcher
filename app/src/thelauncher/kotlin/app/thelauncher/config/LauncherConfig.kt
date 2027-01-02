@@ -79,6 +79,9 @@ class LauncherConfig(context: Context, profile: String = Profiles.now(context)) 
 	/** Continue watching blurs episode pictures (stills can give the episode away). */
 	val spoilerFree: Boolean get() = text(KEY_SPOILER_FREE) == "on"
 
+	/** The bars beside a film stay unpainted. Some TVs show a bright line there, so only when asked for. */
+	val trueBlack: Boolean get() = raw("true_black") == "on"
+
 	/** Hides what the person hides on Simkl (see Spoilers). */
 	val simklSpoilers: Boolean get() = on("simkl_spoilers")
 

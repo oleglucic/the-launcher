@@ -410,6 +410,7 @@ internal class Rows(private val config: LauncherConfig, private val first: Focus
 		Switch("better_stream", R.string.settings_better_stream, R.string.settings_better_stream_hint)
 		Choice("film_cut", R.string.settings_film_cut, listOf("usual", "extended"), R.string.settings_film_cut_hint) { word(if (it == "extended") R.string.cut_extended else R.string.cut_usual) }
 		if (android.os.Build.VERSION.SDK_INT >= 31) Choice("frame_rate", R.string.settings_frame_rate, listOf("auto", "force"), R.string.settings_frame_rate_hint) { word(if (it == "force") R.string.settings_always else R.string.settings_frame_rate_auto) }
+		Switch("true_black", R.string.settings_true_black, R.string.settings_true_black_hint, default = false)
 		Switch("content_warning", R.string.settings_content_warning, R.string.settings_content_warning_hint)
 		Switch("seek_preview", R.string.settings_seek_preview, R.string.settings_seek_preview_hint)
 	}

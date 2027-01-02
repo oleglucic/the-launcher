@@ -50,6 +50,10 @@ import nl.ndat.tvlauncher.R
 
 /** What the controls show; the activity turns remote keys into changes here. */
 class PlayerUi {
+	/** How long the film takes to come out of the black, in ms. */
+	var fadeMs = Sunrise.FADE_MS
+	/** Nothing is painted beside the film. */
+	var trueBlack = false
 	var visible by mutableStateOf(false)
 	/** Film or series name; [subheading] is the episode. */
 	var heading by mutableStateOf("")
@@ -191,6 +195,8 @@ class PlayerActivity : ComponentActivity() {
 				while (true) { delay(1_000); everySecond() }
 			}
 		}
+		ui.trueBlack = LauncherConfig(this).trueBlack
+		if (ui.trueBlack) window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
 		setContent {
 			val now = session
 			// Screen stays on only while something plays or loads; paused, the screensaver may start.
@@ -265,6 +271,7 @@ class PlayerActivity : ComponentActivity() {
 		ui.heading = item?.title ?: intent.getStringExtra(EXTRA_TITLE).orEmpty()
 		ui.details = item?.let { TitleDetails(it) }
 		ui.series = season != null || item?.type == "series"
+		ui.fadeMs = intent.getIntExtra(EXTRA_FADE, Sunrise.FADE_MS)
 	}
 
 	/** The screensaver is over us. What played or was about to waits for someone to be back. */
@@ -763,6 +770,8 @@ class PlayerActivity : ComponentActivity() {
 		private const val EXTRA_BETTER = "better"
 		/** Tests: how long the light takes, in ms; 0: nothing waits for it. */
 		private const val EXTRA_RISE = "rise"
+		/** The same for the fade into the film. */
+		private const val EXTRA_FADE = "fade"
 		private const val EXTRA_HASH = "hash"
 		private const val EXTRA_LINES = "lines"
 		private const val EXTRA_IMDB = "imdb"

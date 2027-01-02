@@ -142,6 +142,8 @@ class PlayerSession(
 	/** The film could begin: the light rises to the top first, and the film goes on loading. See [letGo]. */
 	var finishing by mutableStateOf(false)
 		private set
+	/** The film comes in a moment: what lies over it can be built, unseen. */
+	var near by mutableStateOf(false)
 	/** Height of a lighter version that took over because of the line, once its picture is there; 0: none. */
 	var lighter by mutableIntStateOf(0)
 		private set
@@ -593,6 +595,7 @@ class PlayerSession(
 		dropHeir()
 		weighing?.cancel()
 		notFinishing()
+		near = false
 		linking = true
 		// The one before must not go on loading, or show a picture that counts as this one's.
 		p.stop()

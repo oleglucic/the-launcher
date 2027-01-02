@@ -36,6 +36,7 @@ object SetupSnapshot {
 			put("time_of_day", c.timeOfDay)
 			put("ps_nudge", c.playStationNudge)
 			put("spoiler_free", c.spoilerFree)
+			put("true_black", c.trueBlack)
 			put("simkl_spoilers", c.simklSpoilers)
 			put("finale_label", c.finaleLabel)
 			put("premieres", c.premieres)

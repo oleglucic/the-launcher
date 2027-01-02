@@ -301,6 +301,8 @@
 	<string name="settings_subtitle_sync_hint">uporedi preuzete titlove sa filmom i pomeri ih na pravo mesto.</string>
 	<string name="settings_content_warning">oznaka uzrasta na početku</string>
 	<string name="settings_content_warning_hint">nekoliko sekundi u uglu: uzrast, nasilje, golotinja i slično.</string>
+	<string name="settings_true_black">prave crne trake</string>
+	<string name="settings_true_black_hint">trake iznad i ispod filma dobijaju crnu boju samog TV-a, najbolje za HDR. isključi ako tamo vidiš svetlu liniju.</string>
 	<string name="settings_seek_preview">slika tokom premotavanja</string>
 	<string name="settings_seek_preview_hint">isključi ako je premotavanje sporo na tvom internetu.</string>
 	<string name="player_skip_intro">preskoči uvod</string>

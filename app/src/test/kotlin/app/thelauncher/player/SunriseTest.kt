@@ -18,6 +18,6 @@ class SunriseTest {
 
 	/** Otherwise the limit would cut off the light it is there for. */
 	@Test fun `the whole light fits into the longest wait`() {
-		assertTrue(500 + Sunrise.WHOLE_MS + Sunrise.FULL_MS < Sunrise.LONGEST_MS)
+		assertTrue(Sunrise.WHOLE_MS + Sunrise.FULL_MS + Sunrise.DARK_MS + 500 < Sunrise.LONGEST_MS)
 	}
 }
